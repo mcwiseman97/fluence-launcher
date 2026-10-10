@@ -29,8 +29,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher.ClipboardWatcher
         PRODUCT_NAME: ClipboardWatcher
         SWIFT_VERSION: "6.0"
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
+        # A stable signing identity keeps macOS privacy permissions (Accessibility etc.) across rebuilds.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: UHNE73C76E
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
@@ -81,7 +83,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher
         PRODUCT_NAME: Fluence Launcher
         SWIFT_VERSION: "6.0"
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
+        # A stable signing identity keeps macOS privacy permissions (Accessibility etc.) across rebuilds.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: UHNE73C76E
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
