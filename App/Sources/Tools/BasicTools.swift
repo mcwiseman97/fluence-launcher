@@ -132,23 +132,28 @@ final class ColorPickerModel {
 struct ColorScreen: View {
     let dismiss: () -> Void
     @State private var current: String?
+    @State private var startedAutomatically = false
+    @AppStorage(ColorOptions.autoPickKey) private var autoPick = true
     private let model = ColorPickerModel.shared
+
+    /// Puts the launcher away deliberately, lets the system eyedropper take the screen, then brings the
+    /// launcher back showing the color's formats.
+    private func startPicking() {
+        AppDelegate.shared?.suspendLauncher()
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            model.pick { picked in
+                if let picked { current = picked }
+                AppDelegate.shared?.resumeLauncher()
+            }
+        }
+    }
 
     var body: some View {
         ItemListScreen(prompt: "Pick a color, or type a hex code like #FF8800", empty: "No colors yet", leading: "Formats copy on ↩") { query in
             var rows: [ToolItem] = [
                 ToolItem(id: "pick", title: "Pick Color from Screen", subtitle: "Click anywhere on screen to sample a pixel",
-                         icon: .symbol("eyedropper")) {
-                    // Put the launcher away deliberately, then bring it back on the result.
-                    AppDelegate.shared?.suspendLauncher()
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(120))
-                        model.pick { picked in
-                            if let picked { current = picked }
-                            AppDelegate.shared?.resumeLauncher()
-                        }
-                    }
-                }
+                         icon: .symbol("eyedropper")) { startPicking() }
             ]
             let source = ColorFormats.parseHex(query).map { ColorFormats.hex(r: $0.r, g: $0.g, b: $0.b) } ?? current
             if let hex = source, let c = ColorFormats.parseHex(hex) {
@@ -171,6 +176,29 @@ struct ColorScreen: View {
             }
             return rows
         }
+        // Opening Color Picker goes straight to the eyedropper; the formats show once a color is picked.
+        .onAppear {
+            guard autoPick, !startedAutomatically, current == nil else { return }
+            startedAutomatically = true
+            startPicking()
+        }
+    }
+}
+
+enum ColorOptions {
+    static let autoPickKey = "colorAutoPick"
+}
+
+struct ColorPickerOptions: View {
+    @AppStorage(ColorOptions.autoPickKey) private var autoPick = true
+
+    var body: some View {
+        Section {
+            Toggle("Start the eyedropper as soon as Color Picker opens", isOn: $autoPick)
+                .accessibilityIdentifier("color-auto-pick")
+        } header: { Text("Picking") } footer: {
+            Text("When on, opening Color Picker shows the screen eyedropper straight away. Click a color and its HEX, RGB, HSL and palettes appear. Press Escape to skip the eyedropper and pick later.")
+        }
     }
 }
 
@@ -178,6 +206,7 @@ extension LauncherTool {
     @MainActor static let colorPicker = LauncherTool(
         id: "color-picker", title: "Color Picker", summary: "Sample any pixel and copy it as HEX, RGB or HSL",
         symbol: "eyedropper", tint: .pink, keywords: ["color", "colour", "eyedropper", "hex", "rgb", "hsl", "pick color", "sampler"],
-        screen: { dismiss in AnyView(ColorScreen(dismiss: dismiss)) }
+        screen: { dismiss in AnyView(ColorScreen(dismiss: dismiss)) },
+        options: { AnyView(ColorPickerOptions()) }
     )
 }
