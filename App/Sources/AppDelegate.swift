@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var panel: LauncherPanel?
     private var extensionWatcher: ExtensionWatcher?
+    private var signalSources: [DispatchSourceSignal] = []
     /// Live global shortcuts by feature id ("launcher", "tool:<id>"), with what each was registered as.
     private var hotKeys: [String: (shortcut: Shortcut, key: GlobalHotKey)] = [:]
 
@@ -59,6 +60,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.syncHotKeys()
         }
         syncHotKeys()
+        HyperKeyService.shared.apply()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown() }
+        }
+        // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
+        for signalNumber in [SIGTERM, SIGINT] {
+            signal(signalNumber, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+            source.setEventHandler {
+                MainActor.assumeIsolated { HyperKeyService.shared.shutdown() }
+                exit(0)
+            }
+            source.resume()
+            signalSources.append(source)
+        }
 
         // App indexing follows the folders chosen in Settings → Apps & Search.
         appIndex.scopeProvider = { ScopeStore.shared.scope }
@@ -121,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // Shortcuts using all four modifiers are also run directly by the Hyper key's event tap.
+        let hyperModifiers: Shortcut.Modifier = [.command, .option, .control, .shift]
+        HyperKeyService.shared.actions = Dictionary(
+            wanted.values.filter { $0.shortcut.modifierSet == hyperModifiers }.map { (UInt16($0.shortcut.keyCode), $0.action) },
+            uniquingKeysWith: { first, _ in first }
+        )
         // Drop what is gone or changed (the old key must be released before its replacement is taken).
         for (id, live) in hotKeys where wanted[id]?.shortcut != live.shortcut { hotKeys[id] = nil }
         var needsRetry = false

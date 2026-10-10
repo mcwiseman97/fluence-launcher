@@ -409,3 +409,62 @@ struct PaletteTests {
         #expect(SnippetTemplate.expand("{date}", now: date, calendar: calendar) == "2025-10-09")
     }
 }
+
+@Suite("Hyper key") struct HyperKeyTests {
+    @Test func holdingHyperAddsModifiersToOtherKeys() {
+        var machine = HyperKeyMachine()
+        #expect(machine.handle(keyCode: 2, isDown: true, time: 0) == .passThrough)      // before Hyper: untouched
+        #expect(machine.handle(keyCode: 79, isDown: true, time: 1) == .swallow)
+        #expect(machine.isHeld)
+        #expect(machine.handle(keyCode: 79, isDown: true, time: 1.1) == .swallow)       // auto-repeat
+        #expect(machine.handle(keyCode: 2, isDown: true, time: 1.2) == .addHyper)
+        #expect(machine.handle(keyCode: 2, isDown: false, time: 1.25) == .addHyper)
+        #expect(machine.handle(keyCode: 79, isDown: false, time: 1.4) == .swallow)      // used as modifier: no tap
+        #expect(!machine.isHeld)
+        #expect(machine.handle(keyCode: 2, isDown: true, time: 2) == .passThrough)
+    }
+
+    @Test func aQuickTapIsATapAndALongHoldIsNot() {
+        var machine = HyperKeyMachine(tapThreshold: 0.3)
+        _ = machine.handle(keyCode: 79, isDown: true, time: 10)
+        #expect(machine.handle(keyCode: 79, isDown: false, time: 10.1) == .tap)
+        _ = machine.handle(keyCode: 79, isDown: true, time: 20)
+        #expect(machine.handle(keyCode: 79, isDown: false, time: 21) == .swallow)       // held too long
+    }
+
+    @Test func releaseWithoutPressIsHarmless() {
+        var machine = HyperKeyMachine()
+        #expect(machine.handle(keyCode: 79, isDown: false, time: 0) == .swallow)
+        machine.reset()
+        #expect(!machine.isHeld)
+    }
+
+    @Test func hidMappingParsesMergesAndRemoves() {
+        let output = """
+        (
+                {
+                HIDKeyboardModifierMappingDst = 30064771181;
+                HIDKeyboardModifierMappingSrc = 30064771129;
+            },
+                {
+                HIDKeyboardModifierMappingDst = 30064771300;
+                HIDKeyboardModifierMappingSrc = 30064771298;
+            }
+        )
+        """
+        let pairs = HIDKeyMapping.parse(output)
+        #expect(pairs.count == 2)
+        #expect(pairs[0] == HIDKeyMapping.Pair(source: HyperSource.capsLock.hidUsage, destination: HIDKeyMapping.f18Usage))
+        #expect(HIDKeyMapping.parse("(null)").isEmpty)
+        // The same mapping reported for several devices counts once.
+        #expect(HIDKeyMapping.parse(output + "\n" + output).count == 2)
+        // The user's own remapping (the second pair) survives adding and removing Hyper.
+        let added = HIDKeyMapping.adding(.rightCommand, to: pairs)
+        #expect(added.count == 2)
+        #expect(added.contains(HIDKeyMapping.Pair(source: HyperSource.rightCommand.hidUsage, destination: HIDKeyMapping.f18Usage)))
+        let removed = HIDKeyMapping.removingHyper(from: added)
+        #expect(removed == [pairs[1]])
+        #expect(HIDKeyMapping.json(for: []) == "{\"UserKeyMapping\":[]}")
+        #expect(HIDKeyMapping.json(for: [pairs[0]]).contains("30064771129"))
+    }
+}
