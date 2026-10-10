@@ -235,6 +235,17 @@ struct WindowsOptions: View {
                      : "Moving other apps' windows needs your permission once: add Fluence Launcher under Privacy & Security → Accessibility. The launcher never reads window contents.")
             }
         }
+        Section {
+            ForEach(WindowShortcut.all) { action in
+                LabeledContent {
+                    ShortcutRecorder(id: action.key)
+                } label: {
+                    Label(action.title, systemImage: action.symbol)
+                }
+            }
+        } header: { Text("Keyboard Shortcuts") } footer: {
+            Text("Each layout can have its own global shortcut, for example ⌃⌥← for Left Half. It moves the window you are using without opening the launcher. A shortcut can't be used twice, or match one that macOS owns.")
+        }
         if !results.isEmpty {
             Section {
                 ForEach(results) { result in

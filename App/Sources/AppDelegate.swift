@@ -107,6 +107,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     wanted[key] = (shortcut, { [weak self] in self?.openTool(tool.id) })
                 }
             }
+            // Window layouts act on the front window directly; the launcher doesn't open.
+            if ToolSettings.shared.isEnabled(.windows) {
+                for action in WindowShortcut.all {
+                    guard let shortcut = store.map.bindings[action.key] else { continue }
+                    wanted[action.key] = (shortcut, {
+                        if let problem = action.perform() {
+                            NSLog("Window shortcut %@: %@", action.title, problem)
+                            NSSound.beep()
+                            if !WindowManager.isTrusted { WindowManager.requestAccess() }
+                        }
+                    })
+                }
+            }
         }
         // Drop what is gone or changed (the old key must be released before its replacement is taken).
         for (id, live) in hotKeys where wanted[id]?.shortcut != live.shortcut { hotKeys[id] = nil }

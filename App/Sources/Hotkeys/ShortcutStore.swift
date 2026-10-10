@@ -50,6 +50,7 @@ final class ShortcutStore {
     var titles: [String: String] {
         var result = [Self.launcherID: "Open the launcher"]
         for tool in ToolRegistry.tools { result[Self.toolKey(tool.id)] = tool.title }
+        for action in WindowShortcut.all { result[action.key] = "Window: " + action.title }
         return result
     }
 
@@ -104,5 +105,27 @@ final class ShortcutStore {
         if name.isEmpty { aliases[toolID] = nil } else { aliases[toolID] = name }
         defaults.set(aliases, forKey: Self.aliasesKey)
         return nil
+    }
+}
+
+/// One window action that can have its own global shortcut: a layout, Restore, or Move to Next Display.
+struct WindowShortcut: Identifiable {
+    let key: String
+    let title: String
+    let symbol: String
+    let layout: WindowLayout?
+    var id: String { key }
+
+    static let all: [WindowShortcut] = WindowLayout.allCases.map {
+        WindowShortcut(key: "window:" + $0.rawValue, title: $0.rawValue, symbol: $0.symbol, layout: $0)
+    } + [
+        WindowShortcut(key: "window:restore", title: "Restore Previous Size", symbol: "arrow.uturn.backward", layout: nil),
+        WindowShortcut(key: "window:next-display", title: "Move to Next Display", symbol: "rectangle.2.swap", layout: nil),
+    ]
+
+    /// Applies the action to the front app's window. Returns a message when it couldn't.
+    @MainActor func perform() -> String? {
+        if let layout { return WindowManager.apply(layout) }
+        return key == "window:restore" ? WindowManager.restore() : WindowManager.moveToNextDisplay()
     }
 }
