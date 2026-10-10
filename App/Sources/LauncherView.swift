@@ -323,10 +323,13 @@ private struct LauncherRootView: View {
                 }
                 .scrollIndicators(.never)
             }
+            .frame(maxWidth: .infinity)
             .overlay {
                 if results.isEmpty {
                     Text(navigation.query.isEmpty ? "Type to search apps and commands" : "No results for “\(navigation.query)”")
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
                 }
             }
             // Results change on every keystroke; they must snap, not animate.

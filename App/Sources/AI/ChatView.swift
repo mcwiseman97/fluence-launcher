@@ -164,6 +164,7 @@ struct ChatView: View {
             .scrollIndicators(.never)
             .onChange(of: messages.last?.content) { proxy.scrollTo("end", anchor: .bottom) }
             .onChange(of: messages.count) { proxy.scrollTo("end", anchor: .bottom) }
+            .frame(maxWidth: .infinity)
             .overlay {
                 if messages.isEmpty {
                     ContentUnavailableView("Ask Anything", systemImage: "sparkles",

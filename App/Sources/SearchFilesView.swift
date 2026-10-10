@@ -78,8 +78,9 @@ struct SearchFilesView: View {
                     if let first = ids.first { proxy.scrollTo(first, anchor: .top) }
                 }
             }
+            .frame(maxWidth: .infinity)
             .overlay {
-                if results.isEmpty { placeholder }
+                if results.isEmpty { placeholder.multilineTextAlignment(.center).padding(.horizontal, 24) }
             }
             .transaction { $0.animation = nil }
 

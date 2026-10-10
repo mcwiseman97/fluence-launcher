@@ -83,6 +83,7 @@ struct SnippetsView: View {
                     }
                     .scrollIndicators(.never)
                     .onChange(of: target) { _, t in if case .existing(let id)? = t { proxy.scrollTo(id) } }
+                    .frame(maxWidth: .infinity)
                     .overlay {
                         if items.isEmpty {
                             VStack(spacing: 8) {

@@ -467,6 +467,7 @@ struct EmojiScreen: View {
                 }
                 .scrollIndicators(.never)
                 .onChange(of: selection) { _, id in if let id { proxy.scrollTo(id) } }
+                .frame(maxWidth: .infinity)
                 .overlay { if list.isEmpty { Text("No match").foregroundStyle(.secondary) } }
             }
             .transaction { $0.animation = nil }

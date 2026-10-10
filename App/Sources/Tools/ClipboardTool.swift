@@ -322,10 +322,12 @@ struct ClipboardView: View {
             }
             .scrollIndicators(.never)
             .onChange(of: selection) { _, id in if let id { proxy.scrollTo(id) } }
+            .frame(maxWidth: .infinity)
             .overlay {
                 if items.isEmpty {
                     Text(query.isEmpty && filter == .all ? "Nothing copied yet" : "No matches")
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
             }
         }

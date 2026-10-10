@@ -75,7 +75,12 @@ struct ItemListScreen: View {
                 .scrollIndicators(.never)
                 .onChange(of: selection) { _, id in if let id { proxy.scrollTo(id) } }
                 .onChange(of: query) { if let first = items(query).first?.id { proxy.scrollTo(first, anchor: .top) } }
-                .overlay { if list.isEmpty { Text(empty).foregroundStyle(.secondary) } }
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if list.isEmpty {
+                        Text(empty).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
+                    }
+                }
             }
             .transaction { $0.animation = nil }
 
