@@ -1,0 +1,109 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2907
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica-Bold;\f1\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue0;}
+{\*\expandedcolortbl;;\cssrgb\c0\c0\c0;}
+{\*\listtable{\list\listtemplateid1\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid1\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid1}
+{\list\listtemplateid2\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid101\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid2}
+{\list\listtemplateid3\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid201\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid3}
+{\list\listtemplateid4\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid301\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid4}
+{\list\listtemplateid5\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid401\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid5}
+{\list\listtemplateid6\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid501\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid6}}
+{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}{\listoverride\listid2\listoverridecount0\ls2}{\listoverride\listid3\listoverridecount0\ls3}{\listoverride\listid4\listoverridecount0\ls4}{\listoverride\listid5\listoverridecount0\ls5}{\listoverride\listid6\listoverridecount0\ls6}}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\deftab720
+\pard\pardeftab720\sa321\partightenfactor0
+
+\f0\b\fs48 \cf0 \expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Architecture and Development Specification: Native macOS Command Palette\
+\pard\pardeftab720\sa240\partightenfactor0
+
+\fs24 \cf0 Objective:
+\f1\b0 \
+Build a high performance, zero footprint macOS command palette launcher using native Swift and SwiftUI. The application must act as a central productivity hub and strictly adhere to the macOS 27 Liquid Glass design language.\
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 1. Windowing and Application State\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls1\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 The Command Palette:
+\f1\b0  Do not use standard windows. The main launcher must be an NSPanel subclass. It requires the nonactivatingPanel style mask so it accepts keyboard input without stealing focus from the active workspace application. Set becomesKeyOnlyIfNeeded to true and collectionBehavior to canJoinAllSpaces.\
+\ls1\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 View Hierarchy:
+\f1\b0  The core interface must use a SwiftUI NavigationStack. All features, forms, and results live within this single unified view stack. When a user creates a reminder or inspects a calendar event, append a destination to the navigation path rather than opening new windows.\
+\ls1\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Settings Window:
+\f1\b0  The preferences and feature toggles must live in a completely separate window, accessible via a MenuBarExtra system tray icon.\
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 2. Design Language and Aesthetics\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls2\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 macOS 27 Liquid Glass:
+\f1\b0  The user interface must fully adopt the Liquid Glass visual paradigm. Implement floating, concentric shapes that adapt to background content. Use the glassEffect() view modifiers natively available in the modern Swift toolchain. \
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Material Toggles:
+\f1\b0  Provide a settings toggle allowing the user to switch the primary window material between the transparent Clear Liquid Glass variant and the standard frosted Regular Liquid Glass variant.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Animations and Containers:
+\f1\b0  Use GlassEffectContainer around the main navigation stack to allow child elements to share sampling regions and morph smoothly. Ensure controls reflect hardware geometry and capsule shapes. Apply vibrant text rendering over the glass materials to guarantee legibility regardless of the desktop wallpaper. \
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 3. Zero Footprint Modularity\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls3\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 XPC Services:
+\f1\b0  The architecture must be modular. The main SwiftUI application acts solely as the visual shell. Heavy background tasks like file indexing and clipboard history monitoring must exist as isolated XPC Services.\
+\ls3\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Toggle Mechanism:
+\f1\b0  When a user disables a feature in the settings window, the main application must invalidate the corresponding XPC connection. This allows the macOS kernel to immediately terminate the background process, ensuring unneeded features consume absolutely zero memory or CPU cycles.\
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 4. Native Productivity Integrations\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls4\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Apple Ecosystem:
+\f1\b0  Do not build custom databases for system features. Query EventKit directly to read and write Calendar events and Apple Reminders. This prevents data duplication and synchronization errors.\
+\ls4\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Inline Mathematics:
+\f1\b0  Implement a keystroke observer on the main search text field. Pass valid equations to an NSExpression parser and display the computed result as a primary list item instantly. Pressing the return key must copy the result to the system clipboard.\
+\ls4\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Notifications:
+\f1\b0  Use UNUserNotificationCenter to surface tasks natively in the macOS notification center.\
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 5. iOS Companion Preparedness\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls5\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 SwiftData Persistence:
+\f1\b0  For custom data like quick notes and clipboard history, use SwiftData configured with an NSPersistentCloudKitContainer.\
+\ls5\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Shared Packages:
+\f1\b0  Isolate the SwiftData models into a standalone Swift Package. The macOS launcher, background XPC services, and future iOS companion application will all import this single package to maintain perfect schema synchronization via iCloud.\
+\pard\pardeftab720\sa298\partightenfactor0
+
+\f0\b\fs36 \cf0 6. The Extension Engine\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
+\ls6\ilvl0
+\fs24 \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 JavaScriptCore:
+\f1\b0  Build a proprietary extension manager using the JavaScriptCore framework. Do not use React or web wrappers.\
+\ls6\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Declarative Interface:
+\f1\b0  Community developers will write JavaScript functions that fetch data and return a JSON object. The Swift application decodes this JSON and maps it to native SwiftUI views. Inject native Swift closures into the JavaScript virtual machine to grant extensions secure, sandboxed access to the system clipboard and application console.\
+\pard\pardeftab720\sa240\partightenfactor0
+\cf0 Please implement the foundation for this application, starting with the AppDelegate window configuration, the main view navigation stack utilizing Liquid Glass view modifiers, and the settings toggle for the material appearance. Include the setup for the isolated JavaScriptCore extension manager.\
+}

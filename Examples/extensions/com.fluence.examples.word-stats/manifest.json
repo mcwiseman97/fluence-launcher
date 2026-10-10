@@ -1,0 +1,13 @@
+{
+  "id": "com.fluence.examples.word-stats",
+  "name": "Text Statistics",
+  "version": "1.0.0",
+  "author": "Fluence",
+  "summary": "Count characters, words, lines and reading time",
+  "icon": "text.word.spacing",
+  "keywords": ["count", "words", "characters", "stats"],
+  "permissions": ["clipboard.read", "storage"],
+  "commands": [
+    { "id": "stats", "name": "Text Statistics", "summary": "Statistics for what you type, or for the clipboard" }
+  ]
+}

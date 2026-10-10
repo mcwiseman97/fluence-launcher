@@ -1,0 +1,12 @@
+{
+  "comment": "DEVELOPMENT ONLY. This key's private half is in the repository (Scripts/dev-keys), so anyone can sign with it. It is loaded only by Debug builds so the sample registry works. Never ship it.",
+  "keys": [
+    {
+      "id": "cffc459070873c38",
+      "name": "Fluence DEVELOPMENT key (not for production)",
+      "publicKey": "1Hh6/xROk/HgOKXcT+NHnTx1FMTpsq5yBjTYaeyfK/c=",
+      "revoked": false,
+      "note": "Throwaway key for local testing."
+    }
+  ]
+}

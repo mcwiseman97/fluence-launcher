@@ -1,0 +1,4 @@
+{
+  "comment": "Publisher keys trusted in release builds. Empty until a production publisher key is generated (see docs/extensions.md, 'Production signing key'). Revoke a key by setting \"revoked\": true in an app update.",
+  "keys": []
+}

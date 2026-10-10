@@ -1,0 +1,14 @@
+{
+  "id": "com.fluence.hello",
+  "name": "Text Tools",
+  "version": "1.1.0",
+  "author": "Fluence",
+  "summary": "Transform text and copy the result",
+  "icon": "textformat",
+  "keywords": ["uppercase", "lowercase", "reverse"],
+  "permissions": ["clipboard.read"],
+  "commands": [
+    { "id": "transform", "name": "Text Tools", "summary": "Uppercase, lowercase, reverse and count text" },
+    { "id": "slug", "name": "Make a Slug", "summary": "Turn text into a-url-friendly-slug", "keywords": ["slugify", "url"] }
+  ]
+}

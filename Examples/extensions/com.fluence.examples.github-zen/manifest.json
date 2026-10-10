@@ -1,0 +1,14 @@
+{
+  "id": "com.fluence.examples.github-zen",
+  "name": "GitHub Zen",
+  "version": "1.0.0",
+  "author": "Fluence",
+  "summary": "A line of wisdom from GitHub's public API",
+  "icon": "quote.bubble",
+  "keywords": ["zen", "quote", "github"],
+  "permissions": ["network"],
+  "hosts": ["api.github.com"],
+  "commands": [
+    { "id": "zen", "name": "GitHub Zen", "summary": "Fetches https://api.github.com/zen" }
+  ]
+}

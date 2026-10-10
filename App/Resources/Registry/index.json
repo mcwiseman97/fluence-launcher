@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "Fluence Sample Registry",
+  "extensions": [
+    {
+      "id": "com.fluence.examples.github-zen",
+      "name": "GitHub Zen",
+      "version": "1.0.0",
+      "author": "Fluence",
+      "summary": "A line of wisdom from GitHub's public API",
+      "icon": "quote.bubble",
+      "permissions": [
+        "network"
+      ],
+      "downloadURL": "com.fluence.examples.github-zen-1.0.0.zip",
+      "sha256": "d00009ca6d7375ec8d9471825e7e2c121499195488e56232bfb5b6f6f187782e",
+      "size": 849
+    },
+    {
+      "id": "com.fluence.examples.word-stats",
+      "name": "Text Statistics",
+      "version": "1.0.0",
+      "author": "Fluence",
+      "summary": "Count characters, words, lines and reading time",
+      "icon": "text.word.spacing",
+      "permissions": [
+        "clipboard.read",
+        "storage"
+      ],
+      "downloadURL": "com.fluence.examples.word-stats-1.0.0.zip",
+      "sha256": "dfda810aac43337e92a86612f26781eac5ed204a362071a2193aca25811eaf86",
+      "size": 1068
+    }
+  ]
+}

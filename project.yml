@@ -1,0 +1,87 @@
+name: Fluence Launcher
+options:
+  bundleIdPrefix: com.mcwiseman
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+packages:
+  FluenceKit:
+    path: Packages/FluenceKit
+targets:
+  ClipboardWatcher:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: App/ClipboardWatcher
+    dependencies:
+      - package: FluenceKit
+        product: FluenceXPC
+    info:
+      path: App/ClipboardWatcher/Info.plist
+      properties:
+        CFBundleDisplayName: Clipboard Watcher
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher.ClipboardWatcher
+        PRODUCT_NAME: ClipboardWatcher
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  Fluence Launcher:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources/Extensions
+        type: folder
+        buildPhase: resources
+      - path: App/Resources/Registry
+        type: folder
+        buildPhase: resources
+      - path: App/Resources/TrustedKeys.json
+        buildPhase: resources
+      - path: App/Resources/TrustedKeys.dev.json
+        buildPhase: resources
+      - path: docs
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: FluenceKit
+        product: FluenceExtensions
+      - package: FluenceKit
+        product: FluenceApps
+      - package: FluenceKit
+        product: FluenceData
+      - package: FluenceKit
+        product: FluenceXPC
+      - package: FluenceKit
+        product: FluenceTools
+      - package: FluenceKit
+        product: FluenceAI
+      - target: ClipboardWatcher
+        embed: true
+        codeSign: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Fluence Launcher
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher
+        PRODUCT_NAME: Fluence Launcher
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
