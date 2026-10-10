@@ -48,6 +48,9 @@ struct LauncherView: View {
         }
         .animation(.smooth, value: appearance.mode)
         .frame(width: LauncherPanel.contentSize.width, height: LauncherPanel.contentSize.height)
+        // The menu bar icon opens Settings through this.
+        .onAppear { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
+        .task { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
     }
 
     /// Opens the launcher menu: About, Settings, Restart and Quit.

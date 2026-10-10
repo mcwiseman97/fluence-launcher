@@ -516,15 +516,18 @@ struct CaffeineScreen: View {
 
 struct CaffeineOptions: View {
     @State private var caffeine = CaffeineService.shared
+    @AppStorage(StatusItemController.leftClickTogglesKey) private var leftClick = true
 
     var body: some View {
         Section {
             Toggle("Keep the display on as well", isOn: Binding(get: { caffeine.keepDisplayAwake }, set: { caffeine.keepDisplayAwake = $0 }))
                 .accessibilityIdentifier("caffeine-display")
+            Toggle("Left-click the menu bar icon to toggle Caffeine", isOn: $leftClick)
+                .accessibilityIdentifier("caffeine-left-click")
             LabeledContent("Status") { Text(caffeine.isActive ? "Keeping your Mac awake" : "Off").foregroundStyle(.secondary)
                 .accessibilityIdentifier("caffeine-status") }
             if caffeine.isActive { Button("Turn Off") { caffeine.stop() } }
-        } header: { Text("Caffeine") } footer: { Text("A menu bar cup shows while it is on.") }
+        } header: { Text("Caffeine") } footer: { Text("A menu bar cup shows while it is on. With the option above, a left click on the menu bar icon turns Caffeine on or off, and a right click opens the menu.") }
     }
 }
 

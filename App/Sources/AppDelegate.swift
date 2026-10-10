@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var panel: LauncherPanel?
     private var extensionWatcher: ExtensionWatcher?
+    private var statusItem: StatusItemController?
+    /// Set by a SwiftUI view, since only SwiftUI can open the Settings window scene.
+    var openSettingsHandler: (() -> Void)?
     private var signalSources: [DispatchSourceSignal] = []
     /// Live global shortcuts by feature id ("launcher", "tool:<id>"), with what each was registered as.
     private var hotKeys: [String: (shortcut: Shortcut, key: GlobalHotKey)] = [:]
@@ -59,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.syncHotKeys()
         }
+        statusItem = StatusItemController(appDelegate: self)
         syncHotKeys()
         HyperKeyService.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
@@ -195,6 +199,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.orderFrontStandardAboutPanel(options: [
             .credits: NSAttributedString(string: "A fast command palette for macOS, built with Liquid Glass.")
         ])
+    }
+
+    /// Opens the Settings window, from places outside SwiftUI such as the menu bar icon.
+    func openSettings() {
+        Self.bringToFront()
+        openSettingsHandler?()
     }
 
     func toggleLauncher() {
