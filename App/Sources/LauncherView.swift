@@ -418,7 +418,13 @@ private struct LauncherRootView: View {
             dismiss()
         case .tool(let tool, _):
             usage.recordLaunch(id: result.id, query: navigation.query)
-            navigation.path.append(tool.route)
+            if let action = tool.directAction {
+                dismiss()
+                // Let the launcher finish leaving before the action starts, so it isn't in the way.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { action() } }
+            } else {
+                navigation.path.append(tool.route)
+            }
         case .system(let command, _):
             usage.recordLaunch(id: result.id, query: navigation.query)
             command.perform(navigation: navigation, dismiss: dismiss)

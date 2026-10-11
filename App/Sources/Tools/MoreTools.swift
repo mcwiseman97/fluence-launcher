@@ -365,7 +365,12 @@ final class TextGrab {
         guard (try? process.run()) != nil else { status = "Could not start the screen capture."; return }
         await Task.detached { process.waitUntilExit() }.value
         await recognizeClipboard()
-        if let text = lastText { copyToPasteboard(text); NSSound(named: "Glass")?.play() }
+        if let text = lastText {
+            copyToPasteboard(text)
+            NSSound(named: "Glass")?.play()
+        } else if status != nil {
+            NSSound.beep()
+        }
     }
 }
 
@@ -381,8 +386,6 @@ struct TextGrabScreen: View {
                     dismiss()
                     Task { await grab.captureAndRecognize() }
                 },
-                ToolItem(id: "clipboard", title: "Read Text in the Clipboard Image", subtitle: "Use after copying a screenshot or image",
-                         icon: .symbol("photo.on.rectangle")) { Task { await grab.recognizeClipboard() } },
             ]
             if let text = grab.lastText {
                 rows.append(ToolItem(id: "result", title: text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text,
@@ -397,9 +400,10 @@ struct TextGrabScreen: View {
 
 extension LauncherTool {
     @MainActor static let textGrab = LauncherTool(
-        id: "text-grab", title: "Text Grab (OCR)", summary: "Copy the text out of any region of the screen or an image",
+        id: "text-grab", title: "Text Grab (OCR)", summary: "Drag a region of the screen and its text is copied",
         symbol: "text.viewfinder", tint: .purple, keywords: ["ocr", "text grab", "screenshot", "capture text", "scan text", "extract text", "read text"],
-        screen: { dismiss in AnyView(TextGrabScreen(dismiss: dismiss)) }
+        screen: { dismiss in AnyView(TextGrabScreen(dismiss: dismiss)) },
+        directAction: { Task { await TextGrab.shared.captureAndRecognize() } }
     )
 }
 

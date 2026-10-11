@@ -187,6 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opens a tool's screen directly, as its global shortcut does. Pressing it again while it is showing hides the panel.
     func openTool(_ id: String) {
+        if let action = ToolRegistry.tool(id: id)?.directAction {
+            hideLauncher()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { action() } }
+            return
+        }
         guard let panel else { return }
         if panel.isVisible, navigation.path == [.tool(id)] { hideLauncher(); return }
         showLauncher()

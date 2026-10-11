@@ -20,6 +20,8 @@ struct LauncherTool: Identifiable, Hashable {
     /// False when the tool's own commands appear in the main list instead (System Commands).
     var listedInSearch = true
     let screen: @MainActor (_ dismiss: @escaping () -> Void) -> AnyView
+    /// When set, choosing the tool runs this at once instead of opening its screen.
+    var directAction: (@MainActor () -> Void)?
     var options: (@MainActor () -> AnyView)?
 
     static func == (lhs: LauncherTool, rhs: LauncherTool) -> Bool { lhs.id == rhs.id }

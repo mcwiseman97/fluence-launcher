@@ -59,47 +59,67 @@ struct DockBarSettings: View {
                 Text("Packages built with the Dock widget SDK (or for Vehla) load from here. A package is native code that runs inside Fluence Launcher with its permissions, so it only loads after you approve it, and asks again if its code changes.")
             }
 
-            Section {
-                ForEach(controller.allWidgets()) { widget in
-                    HStack {
-                        Label(widget.title, systemImage: widget.symbol)
-                        Spacer()
-                        Picker("Side", selection: sideBinding(widget)) {
-                            Text("Left of Dock").tag(DockWidget.Side.left)
-                            Text("Right of Dock").tag(DockWidget.Side.right)
-                        }
-                        .labelsHidden()
-                        .frame(width: 140)
-                        .accessibilityIdentifier("dockbar-side-" + widget.id)
-                        Toggle("Show", isOn: enabledBinding(widget))
+            ForEach([DockWidget.Side.left, .right], id: \.self) { side in
+                Section {
+                    let group = controller.allWidgets().filter { controller.side(for: $0) == side }
+                    if group.isEmpty {
+                        Text("No widgets on this side.").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(group.enumerated()), id: \.element.id) { position, widget in
+                        HStack {
+                            Label(widget.title, systemImage: widget.symbol)
+                            Spacer()
+                            Button { controller.moveWidget(widget.id, by: -1); revision += 1 } label: { Image(systemName: "chevron.up") }
+                                .buttonStyle(.borderless)
+                                .disabled(position == 0)
+                                .accessibilityLabel("Move \(widget.title) toward the Dock")
+                                .accessibilityIdentifier("dockbar-up-" + widget.id)
+                            Button { controller.moveWidget(widget.id, by: 1); revision += 1 } label: { Image(systemName: "chevron.down") }
+                                .buttonStyle(.borderless)
+                                .disabled(position == group.count - 1)
+                                .accessibilityLabel("Move \(widget.title) away from the Dock")
+                                .accessibilityIdentifier("dockbar-down-" + widget.id)
+                            Picker("Side", selection: sideBinding(widget)) {
+                                Text("Left of Dock").tag(DockWidget.Side.left)
+                                Text("Right of Dock").tag(DockWidget.Side.right)
+                            }
                             .labelsHidden()
-                            .accessibilityLabel("Show \(widget.title)")
-                            .accessibilityIdentifier("dockbar-widget-" + widget.id)
-                        if widget.id.hasPrefix("folder:") {
-                            Button {
-                                controller.removeFolder(URL(fileURLWithPath: String(widget.id.dropFirst(7))))
-                                revision += 1
-                            } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove folder")
+                            .frame(width: 140)
+                            .accessibilityIdentifier("dockbar-side-" + widget.id)
+                            Toggle("Show", isOn: enabledBinding(widget))
+                                .labelsHidden()
+                                .accessibilityLabel("Show \(widget.title)")
+                                .accessibilityIdentifier("dockbar-widget-" + widget.id)
+                            if widget.id.hasPrefix("folder:") {
+                                Button {
+                                    controller.removeFolder(URL(fileURLWithPath: String(widget.id.dropFirst(7))))
+                                    revision += 1
+                                } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove folder")
+                            }
                         }
                     }
-                }
-                Button("Add Folder…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseFiles = false
-                    panel.canChooseDirectories = true
-                    panel.prompt = "Add"
-                    if panel.runModal() == .OK, let url = panel.url {
-                        controller.addFolder(url)
-                        revision += 1
+                    if side == .right {
+                        Button("Add Folder…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = false
+                            panel.canChooseDirectories = true
+                            panel.prompt = "Add"
+                            if panel.runModal() == .OK, let url = panel.url {
+                                controller.addFolder(url)
+                                revision += 1
+                            }
+                        }
+                        .accessibilityIdentifier("dockbar-add-folder")
                     }
+                } header: {
+                    Text(side == .left ? "Widgets Left of the Dock" : "Widgets Right of the Dock")
+                } footer: {
+                    Text(side == .left
+                         ? "Listed from the screen edge toward the Dock. Use the arrows to change the order."
+                         : "Listed from the Dock outward. Click a widget in the bar to open it above the Dock; its tile widens while open. Folders show their newest items.")
                 }
-                .accessibilityIdentifier("dockbar-add-folder")
-            } header: {
-                Text("Widgets")
-            } footer: {
-                Text("Click a widget in the bar to open it above the Dock. Its tile widens while it is open, to show live values. Folders show their newest items.")
             }
         }
         .formStyle(.grouped)

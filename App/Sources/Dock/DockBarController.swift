@@ -16,6 +16,7 @@ final class DockBarController {
     static let sidesKey = "dockWidgetSides"
     static let disabledKey = "dockWidgetDisabled"
     static let foldersKey = "dockFolders"
+    static let orderKey = "dockWidgetOrder"
 
     enum Status: Equatable {
         case off
@@ -41,8 +42,33 @@ final class DockBarController {
 
     // MARK: Widgets
 
-    /// Every widget that exists, in bar order.
+    /// Every widget that exists, in the order the user chose (new ones follow in their default order).
     func allWidgets() -> [DockWidget] {
+        let base = defaultWidgets()
+        guard let saved = UserDefaults.standard.stringArray(forKey: Self.orderKey), !saved.isEmpty else { return base }
+        let rank = Dictionary(uniqueKeysWithValues: saved.enumerated().map { ($1, $0) })
+        return base.enumerated().sorted { left, right in
+            let a = rank[left.element.id] ?? (saved.count + left.offset)
+            let b = rank[right.element.id] ?? (saved.count + right.offset)
+            return a < b
+        }.map(\.element)
+    }
+
+    /// Moves a widget one place earlier or later among the widgets on its own side of the Dock.
+    func moveWidget(_ id: String, by offset: Int) {
+        var ids = allWidgets().map(\.id)
+        guard let widget = allWidgets().first(where: { $0.id == id }) else { return }
+        let side = self.side(for: widget)
+        let sameSide = allWidgets().filter { self.side(for: $0) == side }.map(\.id)
+        guard let position = sameSide.firstIndex(of: id), sameSide.indices.contains(position + offset) else { return }
+        let neighbour = sameSide[position + offset]
+        guard let a = ids.firstIndex(of: id), let b = ids.firstIndex(of: neighbour) else { return }
+        ids.swapAt(a, b)
+        UserDefaults.standard.set(ids, forKey: Self.orderKey)
+        layout()
+    }
+
+    private func defaultWidgets() -> [DockWidget] {
         [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
          BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
