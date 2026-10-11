@@ -16,7 +16,6 @@ final class DockBarController {
     static let sidesKey = "dockWidgetSides"
     static let disabledKey = "dockWidgetDisabled"
     static let foldersKey = "dockFolders"
-    static let wideKey = "dockWidgetWide"
 
     enum Status: Equatable {
         case off
@@ -72,15 +71,9 @@ final class DockBarController {
         return saved.flatMap(DockWidget.Side.init(rawValue:)) ?? widget.defaultSide
     }
 
+    /// A tile widens only while its own popup is open, to show its live values beside the Dock.
     func isWide(_ widget: DockWidget) -> Bool {
-        widget.inline != nil && (UserDefaults.standard.stringArray(forKey: Self.wideKey) ?? []).contains(widget.id)
-    }
-
-    func setWide(_ wide: Bool, for widget: DockWidget) {
-        var ids = Set(UserDefaults.standard.stringArray(forKey: Self.wideKey) ?? [])
-        if wide { ids.insert(widget.id) } else { ids.remove(widget.id) }
-        UserDefaults.standard.set(ids.sorted(), forKey: Self.wideKey)
-        layout()
+        widget.inline != nil && openWidgetID == widget.id
     }
 
     /// Releases anything widgets hold, such as audio routes. Called when the app quits.
@@ -164,18 +157,15 @@ final class DockBarController {
             if panel.signature != signature {
                 panel.signature = signature
                 let wide = Set(widgets.filter { isWide($0) }.map(\.id))
-                var offsets: [CGFloat] = []
-                var running = padding
-                for width in widths { offsets.append(running + width / 2); running += width + tileSpacing }
-                for (index, widget) in widgets.enumerated() { placements[widget.id] = (frame, offsets[index]) }
                 panel.contentView = NSHostingView(rootView: DockBarView(
                     widgets: widgets, wide: wide, tileSize: tileSize, spacing: tileSpacing, padding: padding,
-                    select: { [weak self, weak panel] widget, index in
-                        guard let panel else { return }
-                        self?.toggle(widget, centerOffset: offsets[index], panelFrame: panel.frame)
-                    }
+                    select: { [weak self] widget, _ in self?.toggle(widget) }
                 ))
             }
+            var offsets: [CGFloat] = []
+            var running = padding
+            for width in widths { offsets.append(running + width / 2); running += width + tileSpacing }
+            for (index, widget) in widgets.enumerated() { placements[widget.id] = (frame, offsets[index]) }
             // Follows the Dock exactly, including while it slides in and out; a Dock off screen takes the bar with it.
             if panel.frame != frame { panel.setFrame(frame, display: false) }
             panel.alphaValue = 1
@@ -186,18 +176,24 @@ final class DockBarController {
 
     private func hideAll(_ new: Status) {
         panels.values.forEach { $0.orderOut(nil) }
-        closePopover()
+        closePopover(relayout: false)
         status = new
     }
 
     // MARK: Popover
 
-    private func toggle(_ widget: DockWidget, centerOffset: CGFloat, panelFrame: NSRect) {
+    private func toggle(_ widget: DockWidget) {
         if openWidgetID == widget.id {
             closePopover()
             return
         }
-        closePopover()
+        closePopover(relayout: false)
+        // The tile widens first, so the popup lines up with where the tile ends up.
+        openWidgetID = widget.id
+        layout()
+        guard let place = placements[widget.id] else { openWidgetID = nil; return }
+        let panelFrame = place.panelFrame
+        let centerOffset = place.centerOffset
         let size = widget.fittedSize.map { fitted in CGSize(width: min(fitted().width, widget.detailSize.width), height: min(fitted().height, widget.detailSize.height)) } ?? widget.detailSize
         let tileCenter = panelFrame.minX + centerOffset
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: tileCenter, y: panelFrame.midY)) } ?? NSScreen.main
@@ -216,7 +212,6 @@ final class DockBarController {
         panel.setFrame(rect, display: true)
         panel.makeKeyAndOrderFront(nil)
         popover = panel
-        openWidgetID = widget.id
     }
 
     /// Opens or closes a widget's popup on its own request.
@@ -226,21 +221,25 @@ final class DockBarController {
             return
         }
         guard openWidgetID != widgetID, let widget = allWidgets().first(where: { $0.id == widgetID }),
-              let place = placements[widgetID], isWidgetEnabled(widgetID) else { return }
-        toggle(widget, centerOffset: place.centerOffset, panelFrame: panels.values.first { $0.frame.minX <= place.panelFrame.midX && $0.frame.maxX >= place.panelFrame.midX }?.frame ?? place.panelFrame)
+              placements[widgetID] != nil, isWidgetEnabled(widgetID) else { return }
+        toggle(widget)
     }
 
-    func closePopover() {
+    func closePopover(relayout: Bool = true) {
+        let wasOpen = openWidgetID != nil
         popover?.onClose = nil
         popover?.orderOut(nil)
         popover = nil
         openWidgetID = nil
+        // The tile shrinks back as the popup goes away.
+        if wasOpen, relayout { layout() }
     }
 
     private func popoverClosed(_ id: String) {
         if openWidgetID == id {
             popover = nil
             openWidgetID = nil
+            layout()
         }
     }
 }

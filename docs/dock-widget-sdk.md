@@ -92,8 +92,8 @@ public final class ClockWidgetPlugin: NSObject, FluenceDockWidgetPlugin {
 ### Surfaces
 
 - **compact**: the tile, about 40 points square.
-- **inline**: a wider tile (240 points by default; set `preferredInlineWidth`). The user switches a widget to it with the Wide
-  switch in Settings → Dock Bar.
+- **inline**: a wider tile (240 points by default; set `preferredInlineWidth`). The tile shows this surface only while the
+  widget's own popup is open, so it can show live values beside the popup, and shrinks back when the popup closes.
 - **popup**: the view that opens above the bar. Its size is `preferredPopupWidth/Height`, limited to the screen.
 
 The app calls `makeViewController` once per surface, so keep your state in one model shared between them.
