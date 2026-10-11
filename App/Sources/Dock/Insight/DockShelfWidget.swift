@@ -88,7 +88,7 @@ private struct ShelfTile: View {
     var body: some View {
         DockTileLabel(symbol: "tray.and.arrow.down",
                       value: model.items.isEmpty ? "Shelf" : "\(model.items.count)",
-                      caption: model.items.isEmpty ? "drop" : "files")
+                      caption: model.items.isEmpty ? "drop" : "files", iconSize: 16)
     }
 }
 

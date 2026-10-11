@@ -232,15 +232,21 @@ private struct DoctorTile: View {
     var body: some View {
         let diagnosis = doctor.diagnosis
         let latency = NetworkDoctor.recentAverage(doctor.internet)
-        VStack(spacing: 2) {
-            Image(systemName: "stethoscope").font(.system(size: 19, weight: .medium)).foregroundStyle(diagnosis.health.color)
-            Text(diagnosis.health == .checking ? "…" : (latency.map { "\(Int($0)) ms" } ?? "Offline"))
-                .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
-            Text("ping").font(.system(size: 10)).foregroundStyle(.secondary)
+        VStack(spacing: 1) {
+            Image(systemName: "stethoscope").font(.system(size: 15, weight: .medium)).foregroundStyle(diagnosis.health.color)
+            Text(diagnosis.health == .checking ? "…" : (latency.map(Self.shortLatency) ?? "Offline"))
+                .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text("ping").font(.system(size: 9)).foregroundStyle(.secondary)
         }
         .padding(4)
         .onAppear { doctor.acquire() }
         .onDisappear { doctor.release() }
+    }
+
+    /// "42ms", or "1.3s" past a second, so it always fits the tile.
+    private static func shortLatency(_ milliseconds: Double) -> String {
+        milliseconds < 1000 ? "\(Int(milliseconds))ms" : String(format: "%.1fs", milliseconds / 1000)
     }
 }
 

@@ -119,7 +119,7 @@ private struct PortsTile: View {
     @State private var model = PortsModel.shared
     var body: some View {
         DockTileLabel(symbol: "point.3.connected.trianglepath.dotted",
-                      value: model.loaded ? "\(model.ports.count)" : "–", caption: "ports")
+                      value: model.loaded ? "\(model.ports.count)" : "–", caption: "ports", iconSize: 15)
             .onAppear { model.acquire() }
             .onDisappear { model.release() }
     }

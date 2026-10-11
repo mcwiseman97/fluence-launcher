@@ -155,7 +155,7 @@ private struct LedgerInline: View {
 private struct LedgerTile: View {
     @State private var ledger = FocusLedger.shared
     var body: some View {
-        DockTileLabel(symbol: "hourglass", value: LedgerFormat.duration(ledger.today.total), caption: "today")
+        DockTileLabel(symbol: "hourglass", value: LedgerFormat.duration(ledger.today.total), caption: "today", iconSize: 15)
             .onAppear { ledger.start() }
     }
 }

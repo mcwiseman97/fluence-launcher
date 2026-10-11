@@ -137,7 +137,8 @@ private struct ScenesTile: View {
     var body: some View {
         DockTileLabel(symbol: "square.stack.3d.up",
                       value: model.scenes.isEmpty ? "Scenes" : "\(model.scenes.count)",
-                      caption: model.scenes.isEmpty ? "set up" : (model.scenes.count == 1 ? "scene" : "scenes"))
+                      caption: model.scenes.isEmpty ? "set up" : (model.scenes.count == 1 ? "scene" : "scenes"),
+                      iconSize: 16)
     }
 }
 

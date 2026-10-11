@@ -74,7 +74,7 @@ struct DockTileLabel: View {
             }
             if let caption {
                 Text(caption)
-                    .font(.system(size: 10))
+                    .font(.system(size: 9))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
