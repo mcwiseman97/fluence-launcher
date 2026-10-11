@@ -70,6 +70,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HyperKeyService.shared.apply()
         ExternalDockWidgetHost.shared.reload()
         ShelfShake.shared.start()
+        RadialMenuController.shared.sync()
+        if CommandLine.arguments.contains("--show-radial") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                MainActor.assumeIsolated { RadialMenuController.shared.open(at: NSEvent.mouseLocation) }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { RadialMenuController.shared.sync() }
+        }
         DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown() }
