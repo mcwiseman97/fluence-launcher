@@ -20,6 +20,11 @@ enum PortedDockWidgets {
             tile: { live(.compact) },
             detail: { surface(.popup) },
             detailSize: CGSize(width: 560, height: 660),
+            fittedSize: {
+                let volumes = model.volumes
+                let height = 150 + CGFloat(model.displayedContainers.count) * 105 + CGFloat(volumes.count) * 152 + 80
+                return CGSize(width: 560, height: min(max(height, 320), 660))
+            },
             inline: { live(.inline) },
             close: { model.hide() }
         )
@@ -41,6 +46,10 @@ enum PortedDockWidgets {
             tile: { live(.compact) },
             detail: { surface(.popup) },
             detailSize: CGSize(width: 520, height: 620),
+            fittedSize: {
+                let height = 400 + CGFloat(model.applications.count) * 135
+                return CGSize(width: 520, height: min(max(height, 400), 620))
+            },
             inline: { live(.inline) },
             close: { model.close() }
         )
@@ -62,6 +71,10 @@ enum PortedDockWidgets {
             tile: { live(.compact) },
             detail: { surface(.popup) },
             detailSize: CGSize(width: 520, height: 620),
+            fittedSize: {
+                let height = 330 + CGFloat(max(model.devices.count, 1)) * 56 + (model.bridgeEnabled ? 160 + CGFloat(model.layers.count) * 200 : 60)
+                return CGSize(width: 520, height: min(max(height, 380), 620))
+            },
             inline: { live(.inline) },
             close: { model.close() }
         )

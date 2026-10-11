@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.shared = self
     }
 
+    /// The launcher lives in the menu bar and a hidden panel; closing the Settings window must not quit it.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppearanceMode.migrateLegacy()
         let panel = LauncherPanel(

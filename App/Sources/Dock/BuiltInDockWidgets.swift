@@ -10,14 +10,7 @@ enum BuiltInDockWidgets {
         id: "system-monitor", title: "System Monitor", symbol: "gauge.with.dots.needle.67percent",
         tile: { AnyView(SystemMonitorTile()) },
         detail: { AnyView(SystemMonitorDetail()) },
-        detailSize: CGSize(width: 340, height: 380)
-    )
-
-    static let notes = DockWidget(
-        id: "notes", title: "Quick Notes", symbol: "note.text",
-        tile: { AnyView(DockTileLabel(symbol: "note.text", value: "Notes", caption: "write")) },
-        detail: { AnyView(DockNotesDetail()) },
-        detailSize: CGSize(width: 420, height: 380)
+        detailSize: CGSize(width: 340, height: 330)
     )
 
     static func folder(_ url: URL) -> DockWidget {
@@ -25,7 +18,14 @@ enum BuiltInDockWidgets {
             id: "folder:" + url.path, title: url.lastPathComponent, symbol: "folder", defaultSide: .right,
             tile: { AnyView(FolderTile(url: url)) },
             detail: { AnyView(FolderDetail(url: url)) },
-            detailSize: CGSize(width: 440, height: 420)
+            detailSize: CGSize(width: 440, height: 520),
+            fittedSize: {
+                let count = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
+                                                                          options: [.skipsHiddenFiles]))?.count ?? 0
+                let rows = max(1, Int((Double(min(count, 40)) / 4).rounded(.up)))
+                // Title and button take about 120 points; each row of icons about 80.
+                return CGSize(width: 440, height: CGFloat(140 + rows * 80))
+            }
         )
     }
 }
@@ -74,30 +74,6 @@ private struct SystemMonitorDetail: View {
                 Text(value).monospacedDigit().foregroundStyle(.secondary)
             }
             DockSparkline(values: history, maximum: maximum, tint: tint)
-        }
-    }
-}
-
-// MARK: Notes
-
-private struct DockNotesDetail: View {
-    @Environment(\.modelContext) private var context
-    @Query(sort: \Note.updatedAt, order: .reverse) private var notes: [Note]
-    @State private var focusToken = 0
-
-    var body: some View {
-        DockPopoverContent(title: "Quick Notes", symbol: "note.text") {
-            if let note = notes.first {
-                NoteEditor(note: note, focusToken: focusToken)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .onAppear { focusToken += 1 }
-                    .onDisappear { try? context.save() }
-            } else {
-                Button("Create a Note") {
-                    context.insert(Note())
-                    try? context.save()
-                }
-            }
         }
     }
 }

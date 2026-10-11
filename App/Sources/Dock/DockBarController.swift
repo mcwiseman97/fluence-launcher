@@ -198,7 +198,7 @@ final class DockBarController {
             return
         }
         closePopover()
-        let size = widget.detailSize
+        let size = widget.fittedSize.map { fitted in CGSize(width: min(fitted().width, widget.detailSize.width), height: min(fitted().height, widget.detailSize.height)) } ?? widget.detailSize
         let tileCenter = panelFrame.minX + centerOffset
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: tileCenter, y: panelFrame.midY)) } ?? NSScreen.main
         var x = tileCenter - size.width / 2

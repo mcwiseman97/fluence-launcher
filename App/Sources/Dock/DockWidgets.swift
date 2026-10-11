@@ -16,6 +16,8 @@ struct DockWidget: Identifiable {
     /// What opens when the tile is clicked.
     let detail: @MainActor () -> AnyView
     var detailSize = CGSize(width: 340, height: 360)
+    /// When set, the popup is sized to what it holds (up to `detailSize`), asked each time it opens.
+    var fittedSize: (@MainActor () -> CGSize)?
     /// A wider tile with room for a line of live values. Widgets that have one can be switched to it in Settings.
     var inline: (@MainActor () -> AnyView)?
     var inlineWidth: CGFloat = 240
