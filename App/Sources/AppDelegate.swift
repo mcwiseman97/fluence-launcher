@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RadialMenuController.shared.sync()
         FinderCutPaste.shared.sync()
         TitleBarSwipe.shared.sync()
+        QuitOnLastWindow.shared.sync()
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
             RadialMenuController.shared.sync()
