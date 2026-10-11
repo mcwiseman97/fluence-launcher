@@ -36,10 +36,10 @@ struct SettingsView: View {
             Text(pane.title)
         } icon: {
             Image(systemName: pane.symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .font(.system(size: 14, weight: .regular))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
         }
         .padding(.vertical, 2)
         .tag(pane.id)
@@ -87,10 +87,11 @@ private struct PaneHeader: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: pane.symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .font(.system(size: 19, weight: .regular))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(.primary)
+                .frame(width: 42, height: 42)
+                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(pane.title)

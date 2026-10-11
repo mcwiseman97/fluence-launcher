@@ -244,7 +244,7 @@ private struct FeaturesTab: View {
                                 ))
                         }
                         ForEach(tools) { tool in
-                            if showsCaffeine || tool.id != tools.first?.id { Divider().opacity(0.25).padding(.leading, 52) }
+                            if showsCaffeine || tool.id != tools.first?.id { Divider().opacity(0.2).padding(.leading, 48) }
                             row(symbol: tool.symbol, tint: tool.tint, title: tool.title,
                                 id: "menubar-toggle-" + tool.id,
                                 isOn: Binding(
@@ -283,10 +283,9 @@ private struct FeaturesTab: View {
     private func row(symbol: String, tint: Color, title: String, id: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             Text(title).lineLimit(1)
             Spacer(minLength: 8)
