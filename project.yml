@@ -8,6 +8,25 @@ packages:
   FluenceKit:
     path: Packages/FluenceKit
 targets:
+  # The Dock widget SDK, embedded so widget bundles (built against it, or against Vehla's identical API)
+  # load against this one copy of the types.
+  VehlaDockWidgetSDK:
+    type: framework
+    platform: macOS
+    sources:
+      - path: sdk/swift/Sources/VehlaDockWidgetSDK
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher.DockWidgetSDK
+        PRODUCT_NAME: VehlaDockWidgetSDK
+        SWIFT_VERSION: "6.0"
+        DEFINES_MODULE: YES
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: UHNE73C76E
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
   ClipboardWatcher:
     type: xpc-service
     platform: macOS
@@ -70,6 +89,9 @@ targets:
       - package: FluenceKit
         product: AudioRelay
       - target: ClipboardWatcher
+        embed: true
+        codeSign: true
+      - target: VehlaDockWidgetSDK
         embed: true
         codeSign: true
     info:

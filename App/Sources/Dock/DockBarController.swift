@@ -31,6 +31,8 @@ final class DockBarController {
     @ObservationIgnored private var panels: [DockWidget.Side: DockBarPanel] = [:]
     @ObservationIgnored private var popover: DockPopoverPanel?
     @ObservationIgnored private var openWidgetID: String?
+    /// Where each widget's tile last was, so a widget can ask for its own popup.
+    @ObservationIgnored private var placements: [String: (panelFrame: NSRect, centerOffset: CGFloat)] = [:]
 
     private let gap: CGFloat = 8
     private let tileSpacing: CGFloat = 6
@@ -44,6 +46,7 @@ final class DockBarController {
     func allWidgets() -> [DockWidget] {
         [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote]
+            + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
 
@@ -164,6 +167,7 @@ final class DockBarController {
                 var offsets: [CGFloat] = []
                 var running = padding
                 for width in widths { offsets.append(running + width / 2); running += width + tileSpacing }
+                for (index, widget) in widgets.enumerated() { placements[widget.id] = (frame, offsets[index]) }
                 panel.contentView = NSHostingView(rootView: DockBarView(
                     widgets: widgets, wide: wide, tileSize: tileSize, spacing: tileSpacing, padding: padding,
                     select: { [weak self, weak panel] widget, index in
@@ -213,6 +217,17 @@ final class DockBarController {
         panel.makeKeyAndOrderFront(nil)
         popover = panel
         openWidgetID = widget.id
+    }
+
+    /// Opens or closes a widget's popup on its own request.
+    func setPopup(_ open: Bool, for widgetID: String) {
+        if !open {
+            if openWidgetID == widgetID { closePopover() }
+            return
+        }
+        guard openWidgetID != widgetID, let widget = allWidgets().first(where: { $0.id == widgetID }),
+              let place = placements[widgetID], isWidgetEnabled(widgetID) else { return }
+        toggle(widget, centerOffset: place.centerOffset, panelFrame: panels.values.first { $0.frame.minX <= place.panelFrame.midX && $0.frame.maxX >= place.panelFrame.midX }?.frame ?? place.panelFrame)
     }
 
     func closePopover() {
@@ -316,6 +331,18 @@ struct DockBarView: View {
                     }
                     .buttonStyle(.plain)
                     .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if let badge = widget.badge { DockBadgeView(state: badge) }
+                    }
+                    .contextMenu {
+                        ForEach(widget.menuActions) { action in
+                            Button {
+                                widget.performAction?(action.id)
+                            } label: {
+                                if let symbol = action.symbol { Label(action.title, systemImage: symbol) } else { Text(action.title) }
+                            }
+                        }
+                    }
                     .help(widget.title)
                     .accessibilityLabel(widget.title)
                     .accessibilityIdentifier("dock-tile-" + widget.id)
@@ -324,6 +351,21 @@ struct DockBarView: View {
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+    }
+}
+
+private struct DockBadgeView: View {
+    let state: DockBadgeState
+    var body: some View {
+        if let text = state.text, !text.isEmpty {
+            Text(text)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(state.tint, in: Capsule())
+                .offset(x: 4, y: -4)
         }
     }
 }

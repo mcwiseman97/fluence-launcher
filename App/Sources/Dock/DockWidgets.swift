@@ -21,6 +21,25 @@ struct DockWidget: Identifiable {
     var inlineWidth: CGFloat = 240
     /// Called when the app quits, so a widget can release anything it holds (audio routes, devices).
     var close: (@MainActor () -> Void)?
+    /// Entries for the tile's right-click menu, and what to do when one is chosen.
+    var menuActions: [DockMenuAction] = []
+    var performAction: (@MainActor (String) -> Void)?
+    /// A badge a widget can show on its tile.
+    var badge: DockBadgeState?
+}
+
+struct DockMenuAction: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String?
+}
+
+/// The text and color of a tile's badge. Observable, so the bar updates the moment a widget changes it.
+@MainActor
+@Observable
+final class DockBadgeState {
+    var text: String?
+    var tint: Color = .red
 }
 
 /// The compact face of a widget: a symbol, a value and a caption, in the same layout for every widget.

@@ -1,0 +1,70 @@
+#!/bin/zsh
+# fluence-widget: build, sign and install a Dock widget package.
+#
+#   Scripts/fluence-widget build extensions/clock-widget     -> extensions/clock-widget/dist/<Name>/
+#   Scripts/fluence-widget install extensions/clock-widget   -> copies dist/<Name> into the app's DockWidgets folder
+#
+# The package must have extension.json (the Vehla layout) and a Package.swift whose product is the entrypoint's
+# name. The bundle is signed with your Apple Development certificate, because the app only loads libraries signed
+# by the same team as itself. Set FLUENCE_SIGN_IDENTITY to use a different identity.
+set -euo pipefail
+
+command=${1:-}
+root=${2:-}
+[[ -n "$command" && -n "$root" ]] || { sed -n '2,10p' "$0"; exit 1; }
+root=${root:A}
+manifest="$root/extension.json"
+[[ -f "$manifest" ]] || { echo "error: no extension.json in $root" >&2; exit 1; }
+
+json() { python3 -c "import json,sys; d=json.load(open('$manifest')); print(d.get(sys.argv[1], ''))" "$1"; }
+entry=$(json entrypoint)            # bin/ClockWidget.bundle
+product=${${entry:t}:r}             # ClockWidget
+principal=$(json principalClass)
+id=$(json id)
+name=$(json name)
+dist="$root/dist/$product"
+
+case "$command" in
+  build)
+    identity=${FLUENCE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | grep -m1 "Apple Development" | sed -E 's/.*"(.*)".*/\1/')}
+    [[ -n "$identity" ]] || { echo "error: no 'Apple Development' signing identity found (set FLUENCE_SIGN_IDENTITY)." >&2; exit 1; }
+    [[ -n "$principal" ]] || principal="${product}Plugin"
+    swift build --package-path "$root" --configuration release --arch arm64 --product "$product"
+    bin=$(swift build --package-path "$root" --configuration release --arch arm64 --show-bin-path)
+    bundle="$root/bin/$product.bundle"
+    rm -rf "$bundle"; mkdir -p "$bundle/Contents/MacOS"
+    cp "$bin/lib$product.dylib" "$bundle/Contents/MacOS/$product"
+    # The app embeds the SDK as a framework; point the bundle at it.
+    for lib in VehlaDockWidgetSDK; do
+      install_name_tool -change "@rpath/lib$lib.dylib" "@rpath/$lib.framework/Versions/A/$lib" "$bundle/Contents/MacOS/$product" 2>/dev/null || true
+    done
+    cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>$product</string>
+<key>CFBundleIdentifier</key><string>$id.bundle</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleShortVersionString</key><string>$(json version)</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSPrincipalClass</key><string>$principal</string>
+</dict></plist>
+PLIST
+    codesign --force --sign "$identity" --timestamp=none "$bundle"
+    rm -rf "$dist"; mkdir -p "$dist/bin"
+    install -m 644 "$manifest" "$dist/extension.json"
+    [[ -f "$root/README.md" ]] && install -m 644 "$root/README.md" "$dist/README.md"
+    ditto "$bundle" "$dist/bin/$product.bundle"
+    echo "Built $dist"
+    echo "Install it with: Scripts/fluence-widget install ${root}"
+    ;;
+  install)
+    [[ -d "$dist" ]] || { echo "error: build it first (Scripts/fluence-widget build $root)" >&2; exit 1; }
+    target="$HOME/Library/Application Support/Fluence Launcher/DockWidgets/$id"
+    mkdir -p "${target:h}"; rm -rf "$target"; cp -R "$dist" "$target"
+    echo "Copied to $target"
+    echo "Open Fluence Launcher → Settings → Dock Bar → Widget Packages and choose Approve and Load."
+    ;;
+  *) echo "unknown command $command" >&2; exit 1 ;;
+esac

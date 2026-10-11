@@ -1,0 +1,19 @@
+{
+  "apiVersion": 3,
+  "id": "com.fluence.examples.clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "description": "A small clock that shows what the Dock widget SDK can do: settings, a badge, menu actions and scheduling.",
+  "author": "Fluence",
+  "runtime": "dockWidget",
+  "entrypoint": "bin/ClockWidget.bundle",
+  "principalClass": "ClockWidgetPlugin",
+  "capabilities": ["persistentStorage", "clipboardWrite", "notifications"],
+  "dockWidgets": [{
+    "id": "clock", "title": "Clock",
+    "subtitle": "Time with seconds, a 12/24-hour choice and a chime.",
+    "systemImage": "clock",
+    "preferredPopupWidth": 320, "preferredPopupHeight": 220,
+    "supportedSurfaces": ["compact", "inline", "popup"]
+  }]
+}
