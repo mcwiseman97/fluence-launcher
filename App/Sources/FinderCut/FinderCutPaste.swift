@@ -209,9 +209,9 @@ final class FinderCutPaste {
         undo = moves
         let folderName = folder.lastPathComponent
         if failures.isEmpty {
-            announce(moves.isEmpty ? "Already in \(folderName)." : "Moved \(moves.count) item\(moves.count == 1 ? "" : "s") to \(folderName).", keepFor: 12)
+            announce(moves.isEmpty ? "Already in \(folderName)." : "Moved \(moves.count) item\(moves.count == 1 ? "" : "s") to \(folderName).", keepFor: 3.5)
         } else {
-            announce("Moved \(moves.count), \(failures.count) couldn't be: \(failures[0])", keepFor: 14)
+            announce("Moved \(moves.count), \(failures.count) couldn't be: \(failures[0])", keepFor: 6)
         }
         refreshPanel()
     }
@@ -283,11 +283,11 @@ final class FinderCutPaste {
             if (try? fm.moveItem(at: move.to, to: back)) != nil { restored += 1 }
         }
         undo = []
-        announce("Put \(restored) item\(restored == 1 ? "" : "s") back.", keepFor: 6)
+        announce("Put \(restored) item\(restored == 1 ? "" : "s") back.", keepFor: 2.5)
         refreshPanel()
     }
 
-    private func announce(_ text: String?, keepFor seconds: Double = 5) {
+    private func announce(_ text: String?, keepFor seconds: Double = 3) {
         noticeTask?.cancel()
         notice = text
         guard text != nil else { return }
