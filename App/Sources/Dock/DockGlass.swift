@@ -118,7 +118,7 @@ struct FrostedSurface: View {
     }
 }
 
-private struct FrostedMaterial: NSViewRepresentable {
+struct FrostedMaterial: NSViewRepresentable {
     let cornerRadius: CGFloat
 
     func makeNSView(context: Context) -> NSVisualEffectView {

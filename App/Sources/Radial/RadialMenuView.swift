@@ -64,7 +64,8 @@ private struct AnnularSector: Shape {
     }
 }
 
-/// The two rings and the hub between them, drawn on dark glass. The pointer's slice lifts and takes the accent.
+/// The two rings and the hub between them, cut out of the same frosted material the popups use. The pointer's
+/// slice lifts and takes the accent.
 struct RadialMenuView: View {
     let inner: [RadialAction]
     let outer: [RadialAction]
@@ -72,14 +73,21 @@ struct RadialMenuView: View {
     /// Points per side. The ring is drawn at 440 and scaled, so a small preview matches the real thing.
     var size: CGFloat = RadialGeometry.canvas
 
+    private static let gap = 1.2
+    private static let lift: CGFloat = 6
+
     var body: some View {
         let scale = size / RadialGeometry.canvas
         ZStack {
+            // One sheet of frosted glass, cut into slices and a hub.
+            FrostedMaterial(cornerRadius: 0)
+                .mask { shapes }
             ring(outer, index: 1, radii: RadialGeometry.outerRing)
             ring(inner, index: 0, radii: RadialGeometry.innerRing)
             hub
         }
         .frame(width: RadialGeometry.canvas, height: RadialGeometry.canvas)
+        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
         .scaleEffect(scale)
         .frame(width: size, height: size)
         .accessibilityElement(children: .contain)
@@ -92,11 +100,30 @@ struct RadialMenuView: View {
         return list.indices.contains(hover.index) ? list[hover.index] : nil
     }
 
+    /// The silhouette of every slice and the hub, used to cut the frosted sheet.
+    private var shapes: some View {
+        ZStack {
+            ForEach(Array(outer.enumerated()), id: \.element.id) { position, _ in
+                sector(ringIndex: 1, position: position, count: outer.count, radii: RadialGeometry.outerRing)
+            }
+            ForEach(Array(inner.enumerated()), id: \.element.id) { position, _ in
+                sector(ringIndex: 0, position: position, count: inner.count, radii: RadialGeometry.innerRing)
+            }
+            Circle().frame(width: RadialGeometry.hole * 2 - 8, height: RadialGeometry.hole * 2 - 8)
+        }
+    }
+
+    private func sector(ringIndex: Int, position: Int, count: Int, radii: ClosedRange<CGFloat>) -> AnnularSector {
+        let step = 360 / Double(max(count, 1))
+        let center = Double(position) * step
+        let lit = hover == RadialHit(ring: ringIndex, index: position)
+        return AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? Self.lift : 0),
+                             startDegrees: center - step / 2 + Self.gap / 2, endDegrees: center + step / 2 - Self.gap / 2)
+    }
+
     private var hub: some View {
         ZStack {
-            Circle().fill(.ultraThinMaterial)
-            Circle().fill(.black.opacity(0.4))
-            Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1)
+            Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1)
             if let hovered {
                 VStack(spacing: 3) {
                     Image(systemName: hovered.symbol).font(.system(size: 18, weight: .medium))
@@ -113,28 +140,21 @@ struct RadialMenuView: View {
     }
 
     private func ring(_ actions: [RadialAction], index ringIndex: Int, radii: ClosedRange<CGFloat>) -> some View {
-        let count = max(actions.count, 1)
-        let step = 360 / Double(count)
-        let gap = 1.2
-        return ZStack {
+        ZStack {
             ForEach(Array(actions.enumerated()), id: \.element.id) { position, action in
+                let step = 360 / Double(max(actions.count, 1))
                 let center = Double(position) * step
                 let lit = hover == RadialHit(ring: ringIndex, index: position)
                 let mid = (radii.lowerBound + radii.upperBound) / 2
                 let radians = center * .pi / 180
+                let shape = sector(ringIndex: ringIndex, position: position, count: actions.count, radii: radii)
                 ZStack {
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .fill(.ultraThinMaterial)
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .fill(lit ? Color.accentColor.opacity(0.82) : Color.black.opacity(0.34))
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .stroke(.white.opacity(lit ? 0.5 : 0.14), lineWidth: 1)
+                    if lit { shape.fill(Color.accentColor.opacity(0.62)) }
+                    shape.stroke(LinearGradient(colors: [.white.opacity(lit ? 0.6 : 0.34), .white.opacity(lit ? 0.3 : 0.1)],
+                                                startPoint: .top, endPoint: .bottom), lineWidth: 1)
                     Image(systemName: action.symbol)
                         .font(.system(size: ringIndex == 0 ? 17 : 20, weight: .medium))
-                        .foregroundStyle(.white.opacity(lit ? 1 : 0.88))
+                        .foregroundStyle(.white.opacity(lit ? 1 : 0.9))
                         .offset(x: mid * CGFloat(sin(radians)), y: -mid * CGFloat(cos(radians)))
                 }
                 .animation(.easeOut(duration: 0.08), value: lit)
@@ -143,6 +163,5 @@ struct RadialMenuView: View {
                 .accessibilityIdentifier("radial-\(ringIndex)-\(position)")
             }
         }
-        .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
     }
 }
