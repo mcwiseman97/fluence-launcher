@@ -25,12 +25,18 @@ enum WindowManager {
     private static var previous: [Int32: Remembered] = [:]
 
     private static func focusedWindow() -> (app: NSRunningApplication, window: AXUIElement)? {
-        guard isTrusted, let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier else { return nil }
+        guard isTrusted, let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         var ref: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &ref) == .success
                 || AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &ref) == .success,
               let window = ref as! AXUIElement? else { return nil }
+        // This app's own windows (Settings, About) can be moved too, but never its panels.
+        if app.bundleIdentifier == Bundle.main.bundleIdentifier {
+            var subrole: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subrole)
+            guard (subrole as? String) == kAXStandardWindowSubrole else { return nil }
+        }
         return (app, window)
     }
 
@@ -84,14 +90,10 @@ enum WindowManager {
     /// Returns a message when it could not.
     static func apply(_ layout: WindowLayout) -> String? {
         guard isTrusted else { return "Allow Fluence Launcher under Privacy & Security → Accessibility first." }
-        guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier else {
-            return "There is no other app in front."
+        guard let (app, window) = focusedWindow() else {
+            let name = NSWorkspace.shared.frontmostApplication?.localizedName ?? "That app"
+            return "\(name) has no window to move."
         }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
-        var windowRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &windowRef) == .success
-                || AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &windowRef) == .success,
-              let window = windowRef as! AXUIElement? else { return "\(app.localizedName ?? "That app") has no window to move." }
 
         var chosen = layout
         // Top Half pressed again, while the window is already there, maximizes it.
