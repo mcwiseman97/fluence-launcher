@@ -25,6 +25,15 @@ final class TypingAssist {
     var snippetsEnabled: Bool { UserDefaults.standard.object(forKey: Self.snippetsKey) as? Bool ?? true }
     var emojiEnabled: Bool { UserDefaults.standard.object(forKey: Self.emojiKey) as? Bool ?? true }
 
+    var gifsEnabled: Bool { GiphyClient.shared.autocompleteEnabled && GiphyClient.shared.hasKey }
+
+    // GIF suggestions shown to the person (after `;` and a search word).
+    private(set) var gifs: [GifItem] = []
+    private(set) var gifSelection = 0
+    @ObservationIgnored private var gifTask: Task<Void, Never>?
+    @ObservationIgnored private var gifQuery = ""
+    @ObservationIgnored private let gifPanel = GifSuggestionPanel()
+
     // Emoji suggestions shown to the person.
     private(set) var suggestions: [EmojiItem] = []
     private(set) var selection = 0
@@ -46,7 +55,7 @@ final class TypingAssist {
     // MARK: Lifecycle
 
     func sync() {
-        let wanted = snippetsEnabled || emojiEnabled
+        let wanted = snippetsEnabled || emojiEnabled || gifsEnabled
         if wanted, tap == nil { start() } else if !wanted, tap != nil { stop() }
     }
 
@@ -92,6 +101,7 @@ final class TypingAssist {
     private func reset() {
         buffer = ""
         hideSuggestions()
+        hideGifs()
     }
 
     // MARK: Snippets
@@ -170,6 +180,7 @@ final class TypingAssist {
 
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         let showing = !suggestions.isEmpty
+        let gifShowing = !gifs.isEmpty
 
         switch key {
         case 51:   // delete
@@ -178,10 +189,12 @@ final class TypingAssist {
             return true
         case 36, 76, 48:   // return, enter, tab
             if showing { acceptSuggestion(); return false }
+            if gifShowing { acceptGif(); return false }
             let delimiter: String = key == 48 ? "\t" : "\n"
             return !expandIfDelimiter(delimiter, keyCode: CGKeyCode(key))
         case 53:   // escape
             if showing { hideSuggestions(); buffer = ""; return false }
+            if gifShowing { hideGifs(); buffer = ""; return false }
             reset()
             return true
         case 125, 126:   // down, up
@@ -192,6 +205,10 @@ final class TypingAssist {
             reset()
             return true
         case 123, 124, 115, 119, 116, 121:   // left, right, home, end, page up/down
+            if gifShowing, key == 123 || key == 124 {
+                gifSelection = (gifSelection + (key == 124 ? 1 : gifs.count - 1)) % gifs.count
+                return false
+            }
             reset()
             return true
         default:
@@ -263,6 +280,7 @@ final class TypingAssist {
 
     private func updateSuggestions() {
         Self.trace("update buffer=\(buffer.debugDescription) emoji=\(emojiEnabled)")
+        updateGifs()
         guard emojiEnabled else { hideSuggestions(); return }
         // ":" at the start of a word, then at least two letters.
         guard let colon = buffer.lastIndex(of: ":") else { hideSuggestions(); return }
@@ -295,6 +313,59 @@ final class TypingAssist {
         hideSuggestions()
         EmojiUsage.record(item.character)
         beginReplace(deleting: typedLength, with: item.character)
+    }
+
+    // MARK: GIF suggestions
+
+    /// `;` at the start of a word, then at least two letters. Snippet keywords win, so a keyword being typed
+    /// never opens the popup.
+    private func updateGifs() {
+        guard gifsEnabled, let semicolon = buffer.lastIndex(of: ";") else { hideGifs(); return }
+        let query = String(buffer[buffer.index(after: semicolon)...])
+        let before = buffer[..<semicolon].last
+        let word = ";" + query
+        guard query.count >= 2, query.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }),
+              Self.isBoundary(before) || before == nil,
+              !triggers.contains(where: { $0.trigger.lowercased().hasPrefix(word.lowercased()) }) else { hideGifs(); return }
+        guard query != gifQuery else { return }
+        gifQuery = query
+        gifTask?.cancel()
+        gifTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self else { return }
+            guard let found = try? await GiphyClient.shared.search(query.replacingOccurrences(of: "_", with: " "), limit: 8),
+                  !Task.isCancelled, self.gifQuery == query, !found.isEmpty else { return }
+            self.gifs = found
+            self.gifSelection = 0
+            self.gifPanel.show(near: Self.caretRect())
+        }
+    }
+
+    private func hideGifs() {
+        gifTask?.cancel()
+        gifQuery = ""
+        guard !gifs.isEmpty else { return }
+        gifs = []
+        gifSelection = 0
+        gifPanel.hide()
+    }
+
+    private func acceptGif() {
+        guard gifs.indices.contains(gifSelection), let semicolon = buffer.lastIndex(of: ";") else { hideGifs(); return }
+        let item = gifs[gifSelection]
+        let typedLength = buffer.distance(from: semicolon, to: buffer.endIndex)
+        buffer = ""
+        hideGifs()
+        // Take the typed ";search" out, then insert the GIF once that has settled.
+        beginReplace(deleting: typedLength, with: "")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            MainActor.assumeIsolated { GifInsertion.insert(item) }
+        }
+    }
+
+    func chooseGif(_ index: Int) {
+        gifSelection = index
+        acceptGif()
     }
 
     func choose(_ index: Int) {
@@ -445,6 +516,69 @@ private struct EmojiSuggestionView: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background { FrostedSurface(cornerRadius: 14) }
+        .preferredColorScheme(.dark)
+    }
+}
+
+
+// MARK: - GIF suggestion panel
+
+@MainActor
+private final class GifSuggestionPanel {
+    private var window: NSPanel?
+
+    func show(near caret: NSRect) {
+        if window == nil {
+            let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = true
+            panel.level = .popUpMenu
+            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            panel.hidesOnDeactivate = false
+            panel.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: GifSuggestionView())
+            host.sizingOptions = []
+            panel.contentView = host
+            window = panel
+        }
+        guard let window else { return }
+        let count = min(TypingAssist.shared.gifs.count, 5)
+        let size = CGSize(width: CGFloat(count) * 108 + 16, height: 96 + 16)
+        let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: caret.midX, y: caret.midY)) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        var origin = CGPoint(x: caret.minX, y: caret.minY - size.height - 6)
+        if origin.y < visible.minY + 8 { origin.y = caret.maxY + 6 }
+        origin.x = min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8)
+        window.setFrame(NSRect(origin: origin, size: size), display: true)
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    func hide() { window?.orderOut(nil) }
+}
+
+private struct GifSuggestionView: View {
+    @State private var assist = TypingAssist.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(assist.gifs.prefix(5).enumerated()), id: \.element.id) { index, item in
+                AnimatedGif(url: item.previewURL)
+                    .frame(width: 100, height: 80)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay {
+                        if index == assist.gifSelection {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.9), lineWidth: 2)
+                        }
+                    }
+                    .onTapGesture { assist.chooseGif(index) }
+                    .accessibilityIdentifier("gif-suggestion-\(index)")
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { FrostedSurface(cornerRadius: 14) }
         .preferredColorScheme(.dark)
     }

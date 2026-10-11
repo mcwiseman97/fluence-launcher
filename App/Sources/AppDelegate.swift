@@ -106,6 +106,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--open-tool"), CommandLine.arguments.indices.contains(index + 1) {
+            let id = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.openTool(id) } }
+        }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
         }

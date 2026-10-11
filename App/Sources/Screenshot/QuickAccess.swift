@@ -31,7 +31,8 @@ final class QuickAccessController {
             shot: shot,
             onHover: { [weak self] hovering in self?.hover(id, hovering) },
             onClose: { [weak self] in self?.close(id) },
-            onEdit: { [weak self] in AnnotationEditor.open(shot); self?.close(id) },
+            onFinish: { [weak self] in self?.close(id) },
+            onEdit: { AnnotationEditor.open(shot) },
             onDelete: { [weak self] in
                 if let url = shot.fileURL { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
                 self?.close(id)
@@ -106,6 +107,8 @@ private struct QuickAccessCard: View {
     let shot: ShotItem
     let onHover: (Bool) -> Void
     let onClose: () -> Void
+    /// Called after Copy or Save, the two actions that finish with the card.
+    let onFinish: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -129,7 +132,7 @@ private struct QuickAccessCard: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.42)).allowsHitTesting(false)
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
-                                action("doc.on.doc", "Copy") { ScreenshotService.copy(shot.image); flash("Copied") }
+                                action("doc.on.doc", "Copy") { ScreenshotService.copy(shot.image); onFinish() }
                                 action("pencil.tip.crop.circle", "Edit", onEdit)
                                 action("pin", "Pin to screen") { PinnedImage.pin(shot.image) }
                             }
@@ -207,7 +210,7 @@ private struct QuickAccessCard: View {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } else if let url = ScreenshotService.shared.save(shot.image) {
             shot.fileURL = url
-            flash("Saved")
+            onFinish()
         } else {
             flash("Couldn't save")
         }

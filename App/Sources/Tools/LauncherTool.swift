@@ -41,7 +41,7 @@ struct LauncherTool: Identifiable, Hashable {
     /// The Settings sidebar section this tool's page sits in.
     var category: String {
         switch id {
-        case "clipboard", "snippets", "notes", "emoji", "text-grab": "Write & Clipboard"
+        case "clipboard", "snippets", "notes", "emoji", "gifs", "text-grab": "Write & Clipboard"
         case "search-files", "define-word", "converter", "color-picker", "dev-tools": "Find & Calculate"
         case "ask-ai", "ask-ai-history": "AI"
         default: "Mac & Windows"
@@ -87,7 +87,7 @@ final class ToolSettings {
 enum ToolRegistry {
     static let tools: [LauncherTool] = [
         .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
-        .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
+        .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate,
     ]
