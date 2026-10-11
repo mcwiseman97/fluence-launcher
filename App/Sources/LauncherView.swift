@@ -210,7 +210,7 @@ private struct LauncherRootView: View {
 
     private static let resultLimit = 8
     /// With nothing typed the list is the user's own ordering, so it shows more.
-    private static let emptyQueryLimit = 20
+    private static let emptyQueryLimit = 150
 
     /// Computed straight from the query on every keystroke: scoring a few
     /// hundred names is far cheaper than a frame, so there is no debounce and
@@ -221,15 +221,22 @@ private struct LauncherRootView: View {
         var candidates: [LauncherResult] = appIndex.apps.filter { !usage.isDisabled($0.launcherID) }.map(LauncherResult.app)
         for manifest in extensions.extensions where !usage.isDisabled("command:" + manifest.id) {
             for command in manifest.resolvedCommands {
-                for alias in [command.name] + (command.keywords ?? []) { candidates.append(.command(manifest, command, alias: alias)) }
+                // With nothing typed each command is listed once, under its own name.
+                let aliases = isEmpty ? [command.name] : [command.name] + (command.keywords ?? [])
+                for alias in aliases { candidates.append(.command(manifest, command, alias: alias)) }
             }
         }
         for tool in ToolRegistry.tools where ToolSettings.shared.isEnabled(tool) {
-            candidates += tool.searchAliases.map { LauncherResult.tool(tool, alias: $0) }
+            let aliases = isEmpty ? [tool.title] : tool.searchAliases
+            candidates += aliases.map { LauncherResult.tool(tool, alias: $0) }
         }
         if ToolSettings.shared.isEnabled(.system) {
             for command in SystemCommand.allCases where command.isShown {
-                candidates += command.aliases.map { LauncherResult.system(command, alias: $0) }
+                let id = "system:" + command.id
+                // Power commands stay out of the browsing list until you use or favorite one; typing finds them.
+                if isEmpty, usage.snapshot.launchCounts[id, default: 0] == 0, !usage.snapshot.favorites.contains(id) { continue }
+                let aliases = isEmpty ? [command.title] : command.aliases
+                candidates += aliases.map { LauncherResult.system(command, alias: $0) }
             }
         }
         var seen = Set<String>()
@@ -238,8 +245,7 @@ private struct LauncherRootView: View {
             items: candidates,
             id: \.id,
             name: \.rankName,
-            usage: usage.snapshot,
-            limit: (isEmpty ? max(Self.emptyQueryLimit, usage.snapshot.favorites.count) : Self.resultLimit) * 2
+            usage: usage.snapshot
         )
         .filter { seen.insert($0.id).inserted }   // a command can match through several aliases
         .prefix(isEmpty ? max(Self.emptyQueryLimit, usage.snapshot.favorites.count) : Self.resultLimit)
