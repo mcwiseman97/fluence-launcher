@@ -93,23 +93,43 @@ enum WindowManager {
                 || AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &windowRef) == .success,
               let window = windowRef as! AXUIElement? else { return "\(app.localizedName ?? "That app") has no window to move." }
 
-        performLayout(layout, on: window, rememberKey: app.processIdentifier)
+        var chosen = layout
+        // Top Half pressed again, while the window is already there, maximizes it.
+        if layout == .topHalf, topHalfRepeatMaximizes {
+            let placed = geometry(for: .topHalf, window: window)
+            let now = frame(of: window)
+            let tolerance: CGFloat = 8
+            if abs(now.position.x - placed.target.minX) <= tolerance, abs(now.position.y - placed.target.minY) <= tolerance,
+               abs(now.size.width - placed.target.width) <= tolerance, abs(now.size.height - placed.target.height) <= tolerance {
+                chosen = .maximize
+            }
+        }
+        performLayout(chosen, on: window, rememberKey: app.processIdentifier)
         return nil
     }
 
-    /// Moves `window` to `layout` on the display it is on. Returns the frame it was asked to take (top-left origin).
-    @discardableResult
-    static func performLayout(_ layout: WindowLayout, on window: AXUIElement, rememberKey: Int32?) -> CGRect {
+    static let topHalfRepeatKey = "windowTopHalfTwiceMaximizes"
+    static var topHalfRepeatMaximizes: Bool {
+        UserDefaults.standard.object(forKey: topHalfRepeatKey) as? Bool ?? true
+    }
+
+    /// Where `layout` would put `window`, on the display the window is on (top-left origin).
+    private static func geometry(for layout: WindowLayout, window: AXUIElement) -> (target: CGRect, position: CGPoint, size: CGSize) {
         let current = frame(of: window)
         let position = current.position, size = current.size
-
         // Accessibility uses a top-left origin on the primary screen; AppKit uses bottom-left.
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let windowCenter = CGPoint(x: position.x + size.width / 2, y: primaryHeight - (position.y + size.height / 2))
         let screen = NSScreen.screens.first { $0.frame.contains(windowCenter) } ?? NSScreen.main ?? NSScreen.screens[0]
         let visible = screen.visibleFrame
         let area = CGRect(x: visible.minX, y: primaryHeight - visible.maxY, width: visible.width, height: visible.height)
-        let target = layout.frame(in: area, current: size)
+        return (layout.frame(in: area, current: size), position, size)
+    }
+
+    /// Moves `window` to `layout` on the display it is on. Returns the frame it was asked to take (top-left origin).
+    @discardableResult
+    static func performLayout(_ layout: WindowLayout, on window: AXUIElement, rememberKey: Int32?) -> CGRect {
+        let (target, position, size) = geometry(for: layout, window: window)
 
         if let rememberKey { previous[rememberKey] = Remembered(position: position, size: size) }
         place(window, origin: target.origin, size: target.size)
@@ -205,6 +225,7 @@ struct WindowsScreen: View {
 }
 
 struct WindowsOptions: View {
+    @AppStorage(WindowManager.topHalfRepeatKey) private var topHalfTwice = true
     @State private var results: [WindowManager.SelfTestResult] = []
     @State private var testing = false
 
@@ -234,6 +255,12 @@ struct WindowsOptions: View {
                      ? "The self-test opens a small window and moves it through every layout, then reports which ones landed where they should."
                      : "Moving other apps' windows needs your permission once: add Fluence Launcher under Privacy & Security → Accessibility. The launcher never reads window contents.")
             }
+        }
+        Section {
+            Toggle("Pressing Top Half again maximizes the window", isOn: $topHalfTwice)
+                .accessibilityIdentifier("windows-tophalf-twice")
+        } header: { Text("Repeat Presses") } footer: {
+            Text("Press the Top Half shortcut once to snap the window to the top half; press it again and the window fills the screen. Works from a shortcut, the launcher or the radial menu.")
         }
         Section {
             ForEach(WindowShortcut.all) { action in
