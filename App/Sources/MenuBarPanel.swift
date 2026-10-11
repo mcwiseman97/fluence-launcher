@@ -62,12 +62,13 @@ final class MenuBarPanelController {
 // MARK: - Content
 
 private enum MenuBarTab: String, CaseIterable, Identifiable {
-    case features, dock, system, uninstall
+    case features, dock, system, cleaner, uninstall
     var id: String { rawValue }
     var title: String {
         switch self {
         case .features: "Features"
         case .dock: "Dock Bar"
+        case .cleaner: "Cleaner"
         case .uninstall: "Uninstall"
         case .system: "System"
         }
@@ -76,6 +77,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         switch self {
         case .features: "slider.horizontal.3"
         case .dock: "dock.rectangle"
+        case .cleaner: "sparkles"
         case .uninstall: "trash"
         case .system: "waveform.path.ecg"
         }
@@ -104,6 +106,7 @@ struct MenuBarPanelView: View {
                             openSettings()
                         })
                 case .dock: DockTab()
+                case .cleaner: CleanerTab()
                 case .uninstall: UninstallTab()
                 case .system: SystemTab()
                 }

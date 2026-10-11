@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GreenButtonMaximize.shared.sync()
         TypingAssist.shared.sync()
         CaffeineService.shared.launch()
+        CleanerModel.shared.syncSchedule()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
             SettingsNavigator.shared.request = CommandLine.arguments[index + 1]
         }
