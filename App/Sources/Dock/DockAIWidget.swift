@@ -23,7 +23,8 @@ private struct AskAITile: View {
 
     var body: some View {
         DockTileLabel(symbol: "sparkles", value: "Ask AI",
-                      caption: chats.isEmpty ? "start a chat" : "\(chats.count) chat\(chats.count == 1 ? "" : "s")")
+                      caption: chats.isEmpty ? "new chat" : "\(chats.count) chat\(chats.count == 1 ? "" : "s")",
+                      iconSize: 14)
     }
 }
 

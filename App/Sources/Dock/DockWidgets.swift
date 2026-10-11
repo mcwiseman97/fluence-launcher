@@ -57,11 +57,13 @@ struct DockTileLabel: View {
     var value: String?
     var caption: String?
     var tint: Color = .primary
+    /// Symbol size; widgets whose symbol is visually heavy use a smaller one so the text keeps its room.
+    var iconSize: CGFloat = 19
 
     var body: some View {
         VStack(spacing: 2) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: iconSize, weight: .medium))
                 .foregroundStyle(tint)
             if let value {
                 Text(value)
