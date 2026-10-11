@@ -38,6 +38,7 @@ enum RadialGeometry {
 }
 
 /// A slice of a ring: the band between two radii, between two angles measured clockwise from straight up.
+/// Corners are rounded by drawing an inset slice and stroking it with a round join (see `RadialSliceFill`).
 private struct AnnularSector: Shape {
     var innerRadius: CGFloat
     var outerRadius: CGFloat
@@ -64,13 +65,50 @@ private struct AnnularSector: Shape {
     }
 }
 
-/// The two rings and the hub between them, drawn on dark glass. The pointer's slice lifts and takes the accent.
+/// One slice drawn with rounded corners: the slice is pulled in by `corner` on every side, then filled and stroked
+/// in the same colour with a round line join, which grows it back out with soft corners.
+private struct RadialSlice: View {
+    let innerRadius: CGFloat
+    let outerRadius: CGFloat
+    let centerDegrees: Double
+    let stepDegrees: Double
+    let fill: Color
+    let opacity: Double
+
+    private static let corner: CGFloat = 11
+    private static let gap: CGFloat = 5
+
+    var body: some View {
+        let corner = Self.corner
+        let inset = corner + Self.gap / 2
+        let innerR = innerRadius + inset
+        let outerR = outerRadius - inset
+        // Angular inset at each edge so the gap between slices is the same width at every radius.
+        let startInner = centerDegrees - stepDegrees / 2 + Double(inset / innerR) * 180 / .pi
+        let endInner = centerDegrees + stepDegrees / 2 - Double(inset / innerR) * 180 / .pi
+        let shape = AnnularSector(innerRadius: innerR, outerRadius: outerR,
+                                  startDegrees: startInner, endDegrees: max(endInner, startInner + 1))
+        // Fill and stroke overlap, so they are drawn opaque and made translucent as one piece; otherwise the
+        // overlap would read as a darker band.
+        ZStack {
+            shape.fill(fill)
+            shape.stroke(fill, style: StrokeStyle(lineWidth: corner * 2, lineJoin: .round))
+        }
+        .compositingGroup()
+        .opacity(opacity)
+    }
+}
+
+/// The two rings and the hub between them, drawn as dark, slightly blue glass. The pointer's slice takes the accent.
 struct RadialMenuView: View {
     let inner: [RadialAction]
     let outer: [RadialAction]
     var hover: RadialHit?
     /// Points per side. The ring is drawn at 440 and scaled, so a small preview matches the real thing.
     var size: CGFloat = RadialGeometry.canvas
+
+    private static let base = Color(red: 0.13, green: 0.17, blue: 0.27)
+    private static let lit = Color(red: 0.22, green: 0.42, blue: 0.86)
 
     var body: some View {
         let scale = size / RadialGeometry.canvas
@@ -94,55 +132,55 @@ struct RadialMenuView: View {
 
     private var hub: some View {
         ZStack {
-            Circle().fill(.ultraThinMaterial)
-            Circle().fill(.black.opacity(0.4))
-            Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1)
+            Circle().fill(Color.black.opacity(0.78))
+            Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1)
+            Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1).padding(9)
             if let hovered {
                 VStack(spacing: 3) {
-                    Image(systemName: hovered.symbol).font(.system(size: 18, weight: .medium))
+                    Image(systemName: hovered.symbol).font(.system(size: 17, weight: .medium))
                     Text(hovered.title).font(.system(size: 9, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
                 }
-                .padding(6)
+                .padding(12)
             } else {
-                Image(systemName: "cursorarrow.motionlines").font(.system(size: 18)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.8))
             }
         }
         .foregroundStyle(.white)
-        .frame(width: RadialGeometry.hole * 2 - 8, height: RadialGeometry.hole * 2 - 8)
+        .frame(width: RadialGeometry.hole * 2 - 2, height: RadialGeometry.hole * 2 - 2)
         .accessibilityHidden(true)
     }
 
     private func ring(_ actions: [RadialAction], index ringIndex: Int, radii: ClosedRange<CGFloat>) -> some View {
         let count = max(actions.count, 1)
         let step = 360 / Double(count)
-        let gap = 2.4
         return ZStack {
             ForEach(Array(actions.enumerated()), id: \.element.id) { position, action in
                 let center = Double(position) * step
-                let lit = hover == RadialHit(ring: ringIndex, index: position)
+                let isLit = hover == RadialHit(ring: ringIndex, index: position)
                 let mid = (radii.lowerBound + radii.upperBound) / 2
                 let radians = center * .pi / 180
+                let bump: CGFloat = isLit ? 5 : 0
                 ZStack {
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .fill(.ultraThinMaterial)
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .fill(lit ? Color.accentColor.opacity(0.82) : Color.black.opacity(0.34))
-                    AnnularSector(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + (lit ? 6 : 0),
-                                  startDegrees: center - step / 2 + gap / 2, endDegrees: center + step / 2 - gap / 2)
-                        .stroke(.white.opacity(lit ? 0.5 : 0.14), lineWidth: 1)
+                    RadialSlice(innerRadius: radii.lowerBound, outerRadius: radii.upperBound + bump,
+                                centerDegrees: center, stepDegrees: step,
+                                fill: isLit ? Self.lit : Self.base,
+                                opacity: isLit ? 0.86 : 0.90)
+                        .shadow(color: isLit ? Self.lit.opacity(0.55) : .clear, radius: 10)
+                    Circle()
+                        .fill(.white.opacity(isLit ? 0.16 : 0.07))
+                        .frame(width: ringIndex == 0 ? 36 : 44, height: ringIndex == 0 ? 36 : 44)
+                        .offset(x: (mid + bump / 2) * CGFloat(sin(radians)), y: -(mid + bump / 2) * CGFloat(cos(radians)))
                     Image(systemName: action.symbol)
-                        .font(.system(size: ringIndex == 0 ? 17 : 20, weight: .medium))
-                        .foregroundStyle(.white.opacity(lit ? 1 : 0.88))
-                        .offset(x: mid * CGFloat(sin(radians)), y: -mid * CGFloat(cos(radians)))
+                        .font(.system(size: ringIndex == 0 ? 16 : 19, weight: .medium))
+                        .foregroundStyle(.white.opacity(isLit ? 1 : 0.78))
+                        .offset(x: (mid + bump / 2) * CGFloat(sin(radians)), y: -(mid + bump / 2) * CGFloat(cos(radians)))
                 }
-                .animation(.easeOut(duration: 0.08), value: lit)
+                .animation(.easeOut(duration: 0.09), value: isLit)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(action.title)
                 .accessibilityIdentifier("radial-\(ringIndex)-\(position)")
             }
         }
-        .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
     }
 }
