@@ -24,6 +24,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
