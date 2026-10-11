@@ -62,6 +62,17 @@ struct CleanerTab: View {
                         .accessibilityIdentifier("cleaner-screenshots")
                     }
                     .padding(12)
+                    Divider().opacity(0.2)
+                    Toggle(isOn: $model.thorough) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Look at recent items too", systemImage: "clock.arrow.circlepath").font(.system(size: 13, weight: .medium))
+                            Text("Includes caches, build files and logs used in the last few days. Still review before cleaning.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch).controlSize(.small)
+                    .padding(12)
+                    .accessibilityIdentifier("cleaner-thorough")
                 }
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
@@ -88,11 +99,15 @@ struct CleanerTab: View {
 
     // MARK: Review
 
-    private let sections: [(CleanItem.Kind, String, String)] = [
-        (.leftover, "Leftovers from uninstalled apps", "app.dashed"),
-        (.cache, "Caches", "internaldrive"),
+    private let safeSections: [(CleanItem.Kind, String, String)] = [
+        (.cache, "Caches", "archivebox"),
         (.log, "Logs", "doc.plaintext"),
+        (.developer, "Developer junk", "hammer"),
         (.screenshot, "Forgotten screenshots", "camera.viewfinder"),
+    ]
+    private let optionalSections: [(CleanItem.Kind, String, String)] = [
+        (.leftover, "Leftovers from uninstalled apps", "puzzlepiece.extension"),
+        (.otherCache, "Other caches", "internaldrive"),
         (.trash, "Trash", "trash"),
     ]
 
@@ -108,12 +123,22 @@ struct CleanerTab: View {
                         }
                         .frame(maxWidth: .infinity).padding(.top, 40)
                     }
-                    ForEach(sections, id: \.0) { kind, title, symbol in
-                        let items = model.scan.items(of: kind)
-                        if !items.isEmpty { section(kind, title, symbol, items) }
+                    if safeSections.contains(where: { !model.scan.items(of: $0.0).isEmpty }) {
+                        heading("Safe cleanup", note: "Ticked for you. Rebuilt on their own.")
+                        ForEach(safeSections, id: \.0) { kind, title, symbol in
+                            let items = model.scan.items(of: kind)
+                            if !items.isEmpty { section(kind, title, symbol, items) }
+                        }
+                    }
+                    if optionalSections.contains(where: { !model.scan.items(of: $0.0).isEmpty }) {
+                        heading("Optional, review first", note: "Never ticked for you.")
+                        ForEach(optionalSections, id: \.0) { kind, title, symbol in
+                            let items = model.scan.items(of: kind)
+                            if !items.isEmpty { section(kind, title, symbol, items) }
+                        }
                     }
                     if model.scan.trashNeedsAccess {
-                        Label("The Trash can't be read. Allow Fluence Launcher under Privacy & Security → Full Disk Access to include it.",
+                        Label("The Trash couldn't be read. Allow Fluence Launcher to control Finder when asked, to include it.",
                               systemImage: "lock.fill")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
@@ -129,6 +154,14 @@ struct CleanerTab: View {
                     .disabled(model.selected.isEmpty)
             }
         }
+    }
+
+    private func heading(_ title: String, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .padding(.leading, 4)
     }
 
     private func section(_ kind: CleanItem.Kind, _ title: String, _ symbol: String, _ items: [CleanItem]) -> some View {

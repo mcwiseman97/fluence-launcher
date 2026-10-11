@@ -39,19 +39,26 @@ final class CleanerModel {
         didSet { UserDefaults.standard.set(screenshotDays, forKey: "cleanerScreenshotDays") }
     }
 
+    /// Also look at things used in the last few days (closed apps' caches, fresh build files, recent logs).
+    var thorough: Bool {
+        didSet { UserDefaults.standard.set(thorough, forKey: "cleanerThorough") }
+    }
+
     @ObservationIgnored private var timer: Timer?
 
     private init() {
         let d = UserDefaults.standard
         schedule = Schedule(rawValue: d.string(forKey: "cleanerSchedule") ?? "") ?? .off
         screenshotDays = d.object(forKey: "cleanerScreenshotDays") as? Int ?? 30
+        thorough = d.bool(forKey: "cleanerThorough")
         if let last = d.object(forKey: "cleanerLastAutomatic") as? Date {
             lastAutomatic = "Last cleaned " + last.formatted(date: .abbreviated, time: .shortened)
         }
     }
 
     private var options: CleanerEngine.Options {
-        CleanerEngine.Options(screenshotDays: screenshotDays > 0 ? screenshotDays : nil, includeTrash: true)
+        let days = screenshotDays > 0 ? screenshotDays : nil
+        return thorough ? .thorough(screenshotDays: days) : CleanerEngine.Options(screenshotDays: days, includeTrash: true)
     }
 
     // MARK: Scanning and review
@@ -63,7 +70,7 @@ final class CleanerModel {
             let found = await Task.detached(priority: .utility) { CleanerEngine.scan(options: options) }.value
             scan = found
             // Only what is plainly safe is ticked; leftovers that might hold documents and the Trash are left to you.
-            selected = Set(found.items.filter { !$0.mayHoldUserData && $0.kind != .trash }.map(\.id))
+            selected = Set(found.items.filter { [.cache, .developer, .log, .screenshot].contains($0.kind) && !$0.mayHoldUserData }.map(\.id))
             stage = .review
         }
     }
@@ -116,9 +123,10 @@ final class CleanerModel {
         let options = options
         Task {
             let result = await Task.detached(priority: .background) { () -> CleanerEngine.Outcome in
+                // Automatic runs always use the careful rules, whatever the manual scan is set to.
                 let found = CleanerEngine.scan(options: .init(screenshotDays: options.screenshotDays, includeTrash: false))
                 // Only caches, logs and old screenshots: never app data, never the Trash.
-                let safe = found.items.filter { [.cache, .log, .screenshot].contains($0.kind) && !$0.mayHoldUserData }
+                let safe = found.items.filter { [.cache, .developer, .log, .screenshot].contains($0.kind) && !$0.mayHoldUserData }
                 return CleanerEngine.remove(safe)
             }.value
             UserDefaults.standard.set(Date(), forKey: "cleanerLastAutomatic")

@@ -4,7 +4,7 @@ import Foundation
 /// One thing the Cleaner could remove.
 struct CleanItem: Identifiable, Hashable, Sendable {
     /// What the item is, which decides how careful the Cleaner is with it.
-    enum Kind: String, Sendable { case leftover, cache, log, screenshot, trash }
+    enum Kind: String, Sendable { case leftover, cache, otherCache, developer, log, screenshot, trash }
 
     let id: String
     let kind: Kind
@@ -46,7 +46,9 @@ enum CleanerEngine {
     static var allowedRoots: [URL] {
         ["Caches", "Logs", "Application Support", "Preferences", "Containers", "Group Containers",
          "Saved Application State", "HTTPStorages", "WebKit", "Cookies"].map { library.appendingPathComponent($0) }
-            + [home.appendingPathComponent("Desktop"), home.appendingPathComponent(".Trash")]
+            + [home.appendingPathComponent("Desktop"), home.appendingPathComponent(".Trash"),
+               library.appendingPathComponent("Developer/Xcode/DerivedData"),
+               library.appendingPathComponent("Developer/CoreSimulator/Caches")]
     }
 
     /// Identifiers that must never be treated as leftovers, whatever the folder looks like.
@@ -120,19 +122,24 @@ enum CleanerEngine {
         return false
     }
 
-    static func size(of url: URL) -> Int64 {
+    /// Size on disk, and when anything inside was last changed (how long it has really been unused).
+    static func usage(of url: URL) -> (bytes: Int64, newest: Date) {
         var total: Int64 = 0
-        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey]
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey, .contentModificationDateKey]
+        var newest = modified(url)
         if let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true {
-            return Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            return (Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0), values.contentModificationDate ?? newest)
         }
-        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: []) else { return 0 }
+        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: []) else { return (0, newest) }
         for case let file as URL in walker {
-            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            guard let values = try? file.resourceValues(forKeys: Set(keys)) else { continue }
+            if let date = values.contentModificationDate, date > newest { newest = date }
+            if values.isRegularFile == true { total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0) }
         }
-        return total
+        return (total, newest)
     }
+
+    static func size(of url: URL) -> Int64 { usage(of: url).bytes }
 
     private static func modified(_ url: URL) -> Date {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
@@ -146,8 +153,15 @@ enum CleanerEngine {
         var screenshotDays: Int?   // nil: not looked at
         var includeTrash = true
         var leftoversOlderThanDays = 30
-        var cachesOlderThanDays = 7
-        var logsOlderThanDays = 14
+        var cachesOlderThanDays = 1
+        var developerOlderThanDays = 2
+        var logsOlderThanDays = 7
+
+        /// Looks at things used in the last few days too. Items still need to be closed apps' to be called safe.
+        static func thorough(screenshotDays: Int?, includeTrash: Bool = true) -> Options {
+            Options(screenshotDays: screenshotDays, includeTrash: includeTrash, leftoversOlderThanDays: 7,
+                    cachesOlderThanDays: 0, developerOlderThanDays: 0, logsOlderThanDays: 1)
+        }
     }
 
     static func scan(options: Options) -> CleanScan {
@@ -181,12 +195,12 @@ enum CleanerEngine {
                 let name = url.lastPathComponent
                 guard let id = identify(name), looksLikeBundleIdentifier(id), !isProtectedName(id), !isProtectedName(name),
                       !running.contains(id), !isInstalled(id, among: installed) else { continue }
-                let date = modified(url)
-                guard older(date, than: options.leftoversOlderThanDays) else { continue }
+                let measured = usage(of: url)
+                guard older(measured.newest, than: options.leftoversOlderThanDays) else { continue }
                 var entry = groups[id] ?? ([], 0, .distantPast, false)
                 entry.paths.append(url)
-                entry.bytes += size(of: url)
-                entry.newest = max(entry.newest, date)
+                entry.bytes += measured.bytes
+                entry.newest = max(entry.newest, measured.newest)
                 entry.data = entry.data || holdsData
                 groups[id] = entry
             }
@@ -197,30 +211,73 @@ enum CleanerEngine {
                                           paths: entry.paths, bytes: entry.bytes, modified: entry.newest, mayHoldUserData: entry.data))
         }
 
-        // Caches of apps that aren't running and haven't touched them lately.
+        // Caches. Those of apps that are closed are the safe part; the rest (apps that are open, and caches that
+        // are slow to rebuild, like a browser's) are offered separately and never ticked.
         let leftoverPaths = Set(groups.values.flatMap { $0.paths.map(\.path) })
+        let slowToRebuild = ["chrome", "chromium", "firefox", "mozilla", "brave", "edge", "opera", "vivaldi", "arc", "dia",
+                             "spotify", "music", "podcasts", "netflix", "plex", "steam", "adobe", "figma", "slack", "discord", "zoom"]
         for url in children(of: library.appendingPathComponent("Caches")) {
             let name = url.lastPathComponent
-            guard !isProtectedName(name), !leftoverPaths.contains(url.path), !running.contains(name),
-                  !runningNames.contains(name.lowercased()) else { continue }
-            let date = modified(url)
-            guard older(date, than: options.cachesOlderThanDays) else { continue }
-            let bytes = size(of: url)
-            guard bytes >= 1 << 20 else { continue }
-            result.items.append(CleanItem(id: "cache:" + name, kind: .cache, title: displayName(forIdentifier: name),
-                                          detail: "Rebuilt by the app when needed", paths: [url], bytes: bytes, modified: date, mayHoldUserData: false))
+            guard !isProtectedName(name), !leftoverPaths.contains(url.path) else { continue }
+            let measured = usage(of: url)
+            guard measured.bytes >= 512 << 10 else { continue }
+            let isRunning = running.contains(name) || runningNames.contains(name.lowercased())
+                || runningNames.contains(where: { name.lowercased().contains($0.replacingOccurrences(of: " ", with: "")) && $0.count > 3 })
+            let heavy = slowToRebuild.contains { name.lowercased().contains($0) }
+            if isRunning || heavy {
+                result.items.append(CleanItem(
+                    id: "othercache:" + name, kind: .otherCache, title: displayName(forIdentifier: name),
+                    detail: isRunning ? "The app is open. It may be slower until it rebuilds" : "Safe to remove; the app may be slower the first time",
+                    paths: [url], bytes: measured.bytes, modified: measured.newest, mayHoldUserData: false))
+            } else if older(measured.newest, than: options.cachesOlderThanDays) {
+                result.items.append(CleanItem(
+                    id: "cache:" + name, kind: .cache, title: displayName(forIdentifier: name),
+                    detail: "Temporary files the app rebuilds on its own", paths: [url], bytes: measured.bytes,
+                    modified: measured.newest, mayHoldUserData: false))
+            }
         }
 
-        // Old log files.
+        // Xcode's build products and simulator caches: rebuilt the next time they are needed.
+        let xcodeRunning = running.contains("com.apple.dt.Xcode")
+        let derived = library.appendingPathComponent("Developer/Xcode/DerivedData")
+        for url in children(of: derived) where url.lastPathComponent != "ModuleCache.noindex" || true {
+            let measured = usage(of: url)
+            guard measured.bytes >= 1 << 20 else { continue }
+            guard older(measured.newest, than: xcodeRunning ? max(options.developerOlderThanDays, 7) : options.developerOlderThanDays) else { continue }
+            result.items.append(CleanItem(
+                id: "dev:" + url.lastPathComponent, kind: .developer, title: url.lastPathComponent.components(separatedBy: "-").first ?? url.lastPathComponent,
+                detail: "Xcode build files. They are rebuilt next time", paths: [url], bytes: measured.bytes,
+                modified: measured.newest, mayHoldUserData: false))
+        }
+        let simulatorCaches = library.appendingPathComponent("Developer/CoreSimulator/Caches")
+        if FileManager.default.fileExists(atPath: simulatorCaches.path) {
+            let measured = usage(of: simulatorCaches)
+            if measured.bytes >= 1 << 20, older(measured.newest, than: options.developerOlderThanDays) {
+                result.items.append(CleanItem(id: "dev:simulator", kind: .developer, title: "Simulator caches",
+                                              detail: "Rebuilt when the simulator next runs", paths: [simulatorCaches],
+                                              bytes: measured.bytes, modified: measured.newest, mayHoldUserData: false))
+            }
+        }
+
+        // Old log files. Crash and diagnostic reports are judged one by one.
         for url in children(of: library.appendingPathComponent("Logs")) {
             let name = url.lastPathComponent
             guard !isProtectedName(name), !leftoverPaths.contains(url.path) else { continue }
-            let date = modified(url)
-            guard older(date, than: options.logsOlderThanDays) else { continue }
-            let bytes = size(of: url)
-            guard bytes >= 256 << 10 else { continue }
-            result.items.append(CleanItem(id: "log:" + name, kind: .log, title: name, detail: "Log files, safe to clear",
-                                          paths: [url], bytes: bytes, modified: date, mayHoldUserData: false))
+            if name == "DiagnosticReports" {
+                let files = children(of: url).filter { older(modified($0), than: options.logsOlderThanDays) }
+                let bytes = files.reduce(Int64(0)) { $0 + size(of: $1) }
+                if bytes >= 64 << 10 {
+                    result.items.append(CleanItem(id: "log:DiagnosticReports", kind: .log, title: "Crash and diagnostic reports",
+                                                  detail: "\(files.count) reports older than \(options.logsOlderThanDays) days",
+                                                  paths: files, bytes: bytes, modified: files.map(modified).max() ?? .distantPast,
+                                                  mayHoldUserData: false))
+                }
+                continue
+            }
+            let measured = usage(of: url)
+            guard older(measured.newest, than: options.logsOlderThanDays), measured.bytes >= 128 << 10 else { continue }
+            result.items.append(CleanItem(id: "log:" + name, kind: .log, title: name, detail: "Old log files, safe to clear",
+                                          paths: [url], bytes: measured.bytes, modified: measured.newest, mayHoldUserData: false))
         }
 
         // Screenshots and recordings left on the Desktop.
@@ -238,22 +295,61 @@ enum CleanerEngine {
             }
         }
 
-        // The Trash.
-        if options.includeTrash {
-            let trash = home.appendingPathComponent(".Trash")
-            do {
-                let contents = try FileManager.default.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil, options: [])
-                let bytes = contents.reduce(Int64(0)) { $0 + size(of: $1) }
-                if !contents.isEmpty {
+        // The Trash, read through Finder (the folder itself is protected). Needs permission to control Finder.
+        let skipTrash = CommandLine.arguments.contains("--cleaner-skip-trash") || CommandLine.arguments.contains("--cleaner-home")
+        if options.includeTrash, !skipTrash {
+            if let trash = readTrash() {
+                if trash.count > 0 {
                     result.items.append(CleanItem(id: "trash", kind: .trash, title: "Trash",
-                                                  detail: "\(contents.count) item\(contents.count == 1 ? "" : "s"). Emptying it can't be undone",
-                                                  paths: contents, bytes: bytes, modified: .distantPast, mayHoldUserData: true))
+                                                  detail: "\(trash.count) item\(trash.count == 1 ? "" : "s"). Emptying it can't be undone",
+                                                  paths: [], bytes: trash.bytes, modified: .distantPast, mayHoldUserData: true))
                 }
-            } catch {
+            } else {
                 result.trashNeedsAccess = true
             }
         }
         return result
+    }
+
+    /// The number of items in the Trash and their size, asked of Finder. Nil if Finder wouldn't say.
+    static func readTrash() -> (count: Int, bytes: Int64)? {
+        let script = """
+        tell application "Finder"
+            set total to 0
+            set n to count of items in trash
+            repeat with i in (items in trash)
+                try
+                    set total to total + (physical size of i)
+                end try
+            end repeat
+            return (n as string) & "," & (total as string)
+        end tell
+        """
+        guard let output = runAppleScript(script) else { return nil }
+        let parts = output.split(separator: ",")
+        guard parts.count == 2, let count = Int(parts[0]), let bytes = Double(parts[1]) else { return nil }
+        return (count, Int64(bytes))
+    }
+
+    static func emptyTrash() -> Bool {
+        runAppleScript("tell application \"Finder\" to empty trash") != nil
+    }
+
+    private static func runAppleScript(_ source: String) -> String? {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/osascript")
+        process.arguments = ["-e", source]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: killer)
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        killer.cancel()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func displayName(forIdentifier id: String) -> String {
@@ -287,6 +383,11 @@ enum CleanerEngine {
         var outcome = Outcome()
         let fm = FileManager.default
         for item in items {
+            if item.kind == .trash {
+                if emptyTrash() { outcome.movedItems += 1; outcome.movedBytes += item.bytes }
+                else { outcome.failures.append("The Trash couldn't be emptied") }
+                continue
+            }
             var itemFailed = false
             for url in item.paths {
                 guard isRemovable(url) else {
@@ -295,11 +396,7 @@ enum CleanerEngine {
                     continue
                 }
                 do {
-                    if item.kind == .trash {
-                        try fm.removeItem(at: url)
-                    } else {
-                        try fm.trashItem(at: url, resultingItemURL: nil)
-                    }
+                    try fm.trashItem(at: url, resultingItemURL: nil)
                 } catch {
                     outcome.failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
                     itemFailed = true
