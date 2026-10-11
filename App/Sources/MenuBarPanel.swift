@@ -62,13 +62,12 @@ final class MenuBarPanelController {
 // MARK: - Content
 
 private enum MenuBarTab: String, CaseIterable, Identifiable {
-    case features, dock, app, uninstall, system
+    case features, dock, system, uninstall
     var id: String { rawValue }
     var title: String {
         switch self {
         case .features: "Features"
         case .dock: "Dock Bar"
-        case .app: "App"
         case .uninstall: "Uninstall"
         case .system: "System"
         }
@@ -77,7 +76,6 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         switch self {
         case .features: "slider.horizontal.3"
         case .dock: "dock.rectangle"
-        case .app: "square.grid.2x2"
         case .uninstall: "trash"
         case .system: "waveform.path.ecg"
         }
@@ -106,7 +104,6 @@ struct MenuBarPanelView: View {
                             openSettings()
                         })
                 case .dock: DockTab()
-                case .app: AppTab(close: close)
                 case .uninstall: UninstallTab()
                 case .system: SystemTab()
                 }
@@ -348,59 +345,5 @@ private struct DockTab: View {
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content().background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-// MARK: App
-
-private struct AppTab: View {
-    let close: () -> Void
-    @AppStorage(StatusItemController.leftClickTogglesKey) private var leftClickCaffeine = true
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
-
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–"
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(spacing: 0) {
-                    switchRow("Open at login", symbol: "power.circle", id: "menubar-login", isOn: Binding(
-                        get: { launchAtLogin },
-                        set: { enabled in
-                            do {
-                                if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                                loginError = nil
-                            } catch { loginError = error.localizedDescription }
-                            launchAtLogin = SMAppService.mainApp.status == .enabled
-                        }))
-                    Divider().opacity(0.25).padding(.leading, 40)
-                    switchRow("Click the icon to toggle Caffeine", symbol: "cup.and.saucer", id: "menubar-leftclick",
-                              isOn: $leftClickCaffeine)
-                }
-                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(.red).padding(.horizontal, 6)
-                }
-                Text("Right-click the icon any time to open this panel.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
-                Text("Fluence Launcher \(version)")
-                    .font(.caption).foregroundStyle(.tertiary).padding(.horizontal, 6)
-            }
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    private func switchRow(_ title: String, symbol: String, id: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).frame(width: 22).foregroundStyle(.secondary)
-            Text(title).lineLimit(1)
-            Spacer(minLength: 8)
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                .accessibilityIdentifier(id)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 10)
     }
 }

@@ -219,6 +219,7 @@ struct IconPicker: View {
 struct CaffeineMenuSection: View {
     @State private var caffeine = CaffeineService.shared
     @State private var keyboard = KeyboardCleaning.shared
+    @AppStorage(StatusItemController.leftClickTogglesKey) private var leftClick = true
     /// Folded away every time the panel opens.
     @State private var optionsOpen = false
     @State private var choosingTime = false
@@ -268,6 +269,7 @@ struct CaffeineMenuSection: View {
                             .accessibilityIdentifier("menubar-caffeine-automation")
                         }
                         optionRow("cursorarrow.motionlines", "Move pointer slightly", $caffeine.movePointer, id: "menubar-caffeine-pointer")
+                        optionRow("cursorarrow.click", "Click the menu bar icon to toggle", $leftClick, id: "menubar-caffeine-leftclick")
                         Divider().opacity(0.2)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 10) {
