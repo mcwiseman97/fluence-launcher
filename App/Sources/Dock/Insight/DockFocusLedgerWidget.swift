@@ -10,7 +10,9 @@ extension BuiltInDockWidgets {
         id: "focus-ledger", title: "Focus Ledger", symbol: "hourglass",
         tile: { AnyView(LedgerTile()) },
         detail: { AnyView(LedgerPopup()) },
-        detailSize: CGSize(width: 400, height: 520)
+        detailSize: CGSize(width: 400, height: 520),
+        inline: { AnyView(LedgerInline()) },
+        inlineWidth: 180
     )
 }
 
@@ -140,6 +142,13 @@ enum LedgerFormat {
         let minutes = Int(seconds / 60)
         if minutes < 1 { return seconds < 10 ? "0m" : "<1m" }
         return minutes >= 60 ? "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m" : "\(minutes)m"
+    }
+}
+
+private struct LedgerInline: View {
+    @State private var ledger = FocusLedger.shared
+    var body: some View {
+        DockInlineLabel(symbol: "hourglass", title: LedgerFormat.duration(ledger.today.total), detail: "active today")
     }
 }
 

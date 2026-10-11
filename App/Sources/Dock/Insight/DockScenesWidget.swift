@@ -10,7 +10,9 @@ extension BuiltInDockWidgets {
         id: "scenes", title: "Scenes", symbol: "square.stack.3d.up",
         tile: { AnyView(ScenesTile()) },
         detail: { AnyView(ScenesPopup()) },
-        detailSize: CGSize(width: 420, height: 540)
+        detailSize: CGSize(width: 420, height: 540),
+        inline: { AnyView(ScenesInline()) },
+        inlineWidth: 180
     )
 }
 
@@ -120,6 +122,14 @@ final class ScenesModel {
     }
 
     func clearMessage() { message = nil }
+}
+
+private struct ScenesInline: View {
+    @State private var model = ScenesModel.shared
+    var body: some View {
+        DockInlineLabel(symbol: "square.stack.3d.up", title: "Scenes",
+                        detail: model.scenes.isEmpty ? "Set one up" : "\(model.scenes.count) ready to open")
+    }
 }
 
 private struct ScenesTile: View {

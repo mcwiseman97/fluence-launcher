@@ -13,7 +13,9 @@ extension BuiltInDockWidgets {
         fittedSize: {
             let rows = PortsModel.shared.ports.count
             return CGSize(width: 440, height: CGFloat(min(max(200 + rows * 52, 260), 560)))
-        }
+        },
+        inline: { AnyView(PortsInline()) },
+        inlineWidth: 190
     )
 }
 
@@ -97,6 +99,19 @@ final class PortsModel {
             }
         }
         return result.values.sorted { $0.port != $1.port ? $0.port < $1.port : $0.pid < $1.pid }
+    }
+}
+
+private struct PortsInline: View {
+    @State private var model = PortsModel.shared
+    var body: some View {
+        let exposed = model.ports.filter(\.exposed).count
+        DockInlineLabel(symbol: "point.3.connected.trianglepath.dotted",
+                        title: "\(model.ports.count) port\(model.ports.count == 1 ? "" : "s")",
+                        detail: exposed > 0 ? "\(exposed) open to network" : "All local",
+                        tint: exposed > 0 ? .orange : .primary)
+            .onAppear { model.acquire() }
+            .onDisappear { model.release() }
     }
 }
 

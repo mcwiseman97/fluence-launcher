@@ -34,6 +34,9 @@ final class DockBarController {
     /// Where each widget's tile last was, so a widget can ask for its own popup.
     @ObservationIgnored private var placements: [String: (panelFrame: NSRect, centerOffset: CGFloat)] = [:]
 
+    /// How long a tile takes to open out and close back.
+    static let expandDuration: Double = 0.32
+
     private let gap: CGFloat = 8
     private let tileSpacing: CGFloat = 6
     private let padding: CGFloat = 8
@@ -101,7 +104,7 @@ final class DockBarController {
 
     /// A tile widens only while its own popup is open, to show its live values beside the Dock.
     func isWide(_ widget: DockWidget) -> Bool {
-        widget.inline != nil && openWidgetID == widget.id
+        openWidgetID == widget.id
     }
 
     /// Releases anything widgets hold, such as audio routes. Called when the app quits.
@@ -172,28 +175,59 @@ final class DockBarController {
                 panels[side]?.orderOut(nil)
                 continue
             }
-            let widths = widgets.map { isWide($0) ? $0.inlineWidth : tileSize }
+            let widths = widgets.map { isWide($0) ? $0.expandedWidth : tileSize }
             let width = widths.reduce(0, +) + CGFloat(widgets.count - 1) * tileSpacing + 2 * padding
             var x = side == .left ? dock.minX - gap - width : dock.maxX + gap
             if let visible = screen?.frame { x = min(max(x, visible.minX + 4), visible.maxX - width - 4) }
-            let frame = NSRect(x: x, y: dock.minY - drop, width: width, height: barHeight)
+            let finalFrame = NSRect(x: x, y: dock.minY - drop, width: width, height: barHeight)
 
             let panel = panels[side] ?? DockBarPanel()
             panels[side] = panel
-            // Rebuilding the content only when the widgets or tile size change keeps sliding smooth.
-            let signature = widgets.map { "\($0.id):\(isWide($0) ? "w" : "c")" }.joined(separator: ",") + "|\(Int(tileSize))"
-            if panel.signature != signature {
-                panel.signature = signature
-                let wide = Set(widgets.filter { isWide($0) }.map(\.id))
+            let created = panel.contentView == nil || panel.model == nil
+            if created {
+                let model = DockBarModel()
+                panel.model = model
                 panel.contentView = NSHostingView(rootView: DockBarView(
-                    widgets: widgets, wide: wide, tileSize: tileSize, spacing: tileSpacing, padding: padding,
+                    model: model, alignment: side == .left ? .trailing : .leading,
                     select: { [weak self] widget, _ in self?.toggle(widget) }
                 ))
+            }
+            // The content animates its own width; the window only has to be big enough to hold it. It grows at
+            // once and shrinks after the animation, so nothing is ever clipped or jumps.
+            let wideNow = Set(widgets.filter { isWide($0) }.map(\.id))
+            let widthChanged = panel.lastWide != wideNow
+            if widthChanged { panel.lastWide = wideNow; panel.widthChangedAt = Date() }
+            let animating = Date().timeIntervalSince(panel.widthChangedAt) < Self.expandDuration + 0.08
+            var frame = finalFrame
+            if animating, panel.frame.width > finalFrame.width, panel.isVisible, !created {
+                // Keep the edge beside the Dock where it is while the content narrows.
+                let keptWidth = panel.frame.width
+                frame.size.width = keptWidth
+                if side == .left { frame.origin.x = finalFrame.maxX - keptWidth }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.expandDuration + 0.1) { [weak self] in self?.layout() }
+            }
+            if let model = panel.model {
+                let changed = model.widgets.map(\.id) != widgets.map(\.id) || model.tileSize != tileSize || model.wide != wideNow
+                if changed {
+                    let update = {
+                        model.widgets = widgets
+                        model.wide = wideNow
+                        model.tileSize = tileSize
+                        model.spacing = self.tileSpacing
+                        model.padding = self.padding
+                    }
+                    // Not animated on first build or when the set of tiles changes; animated for open and close.
+                    if created || model.widgets.map(\.id) != widgets.map(\.id) || model.tileSize != tileSize {
+                        update()
+                    } else {
+                        withAnimation(.smooth(duration: Self.expandDuration)) { update() }
+                    }
+                }
             }
             var offsets: [CGFloat] = []
             var running = padding
             for width in widths { offsets.append(running + width / 2); running += width + tileSpacing }
-            for (index, widget) in widgets.enumerated() { placements[widget.id] = (frame, offsets[index]) }
+            for (index, widget) in widgets.enumerated() { placements[widget.id] = (finalFrame, offsets[index]) }
             // Follows the Dock exactly, including while it slides in and out; a Dock off screen takes the bar with it.
             if panel.frame != frame { panel.setFrame(frame, display: false) }
             panel.alphaValue = 1
@@ -307,8 +341,10 @@ import SwiftData
 
 /// A borderless, non-activating strip that floats at the Dock's window level.
 final class DockBarPanel: NSPanel {
-    /// What the current content was built for, so it is only rebuilt when that changes.
-    var signature = ""
+    /// What the content shows. It is built once and updated, never rebuilt, so tiles can animate.
+    var model: DockBarModel?
+    var lastWide: Set<String> = []
+    var widthChangedAt = Date.distantPast
 
     /// The bar must be able to follow the Dock below the screen edge when the Dock auto-hides.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -364,24 +400,43 @@ final class DockPopoverPanel: NSPanel {
 
 // MARK: - Views
 
-struct DockBarView: View {
-    let widgets: [DockWidget]
+/// What a side of the bar shows. The view observes it, so changes animate instead of rebuilding the bar.
+@MainActor
+@Observable
+final class DockBarModel {
+    var widgets: [DockWidget] = []
     /// Widgets currently shown in their wide form.
-    let wide: Set<String>
-    let tileSize: CGFloat
-    let spacing: CGFloat
-    let padding: CGFloat
+    var wide: Set<String> = []
+    var tileSize: CGFloat = 40
+    var spacing: CGFloat = 6
+    var padding: CGFloat = 8
+}
+
+struct DockBarView: View {
+    let model: DockBarModel
+    /// Which edge the glass hugs while the window is wider than it: the one beside the Dock.
+    let alignment: Alignment
     let select: (DockWidget, Int) -> Void
 
     var body: some View {
         GlassEffectContainer {
-            HStack(spacing: spacing) {
-                ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
+            HStack(spacing: model.spacing) {
+                ForEach(Array(model.widgets.enumerated()), id: \.element.id) { index, widget in
+                    let isWide = model.wide.contains(widget.id)
                     Button { select(widget, index) } label: {
-                        let isWide = wide.contains(widget.id) && widget.inline != nil
-                        (isWide ? widget.inline!() : widget.tile())
-                            .frame(width: isWide ? widget.inlineWidth : tileSize, height: tileSize)
-                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        ZStack(alignment: .leading) {
+                            widget.tile()
+                                .frame(width: model.tileSize, height: model.tileSize)
+                                .opacity(isWide ? 0 : 1)
+                            if isWide {
+                                (widget.inline?() ?? AnyView(DockInlineLabel(symbol: widget.symbol, title: widget.title, detail: "Open")))
+                                    .frame(width: widget.expandedWidth, height: model.tileSize, alignment: .leading)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .frame(width: isWide ? widget.expandedWidth : model.tileSize, height: model.tileSize, alignment: .leading)
+                        .clipped()
+                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(DockTileButtonStyle())
                     .modifier(DockTileDropModifier(widget: widget))
@@ -402,11 +457,10 @@ struct DockBarView: View {
                     .accessibilityIdentifier("dock-tile-" + widget.id)
                 }
             }
-            .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(model.padding)
             // The same clear Liquid Glass the Dock itself uses, so the bar reads as part of it.
             .background { DockGlassSurface(cornerRadius: 13) }
-
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         }
     }
 }

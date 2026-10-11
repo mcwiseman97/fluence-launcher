@@ -10,7 +10,9 @@ enum BuiltInDockWidgets {
         id: "system-monitor", title: "System Monitor", symbol: "gauge.with.dots.needle.67percent",
         tile: { AnyView(SystemMonitorTile()) },
         detail: { AnyView(SystemMonitorDetail()) },
-        detailSize: CGSize(width: 340, height: 330)
+        detailSize: CGSize(width: 340, height: 330),
+        inline: { AnyView(SystemMonitorInline()) },
+        inlineWidth: 200
     )
 
     static func folder(_ url: URL) -> DockWidget {
@@ -25,7 +27,9 @@ enum BuiltInDockWidgets {
                 let rows = max(1, Int((Double(min(count, 40)) / 4).rounded(.up)))
                 // Title and button take about 120 points; each row of icons about 80.
                 return CGSize(width: 440, height: CGFloat(140 + rows * 80))
-            }
+            },
+            inline: { AnyView(FolderInline(url: url)) },
+            inlineWidth: 190
         )
     }
 }
@@ -79,6 +83,41 @@ private struct SystemMonitorDetail: View {
 }
 
 // MARK: Folders
+
+private struct SystemMonitorInline: View {
+    @State private var stats = SystemStats.shared
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "cpu").font(.system(size: 20, weight: .medium))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("CPU \(DockFormat.percent(stats.cpu))%").font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                Text("↓ \(DockFormat.rate(stats.downloadRate))  ↑ \(DockFormat.rate(stats.uploadRate))")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .onAppear { stats.acquire() }
+        .onDisappear { stats.release() }
+    }
+}
+
+private struct FolderInline: View {
+    let url: URL
+    var body: some View {
+        let count = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
+                                                                  options: [.skipsHiddenFiles]))?.count ?? 0
+        HStack(spacing: 9) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit().frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(url.lastPathComponent).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text("\(count) item\(count == 1 ? "" : "s")").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+    }
+}
 
 private struct FolderTile: View {
     let url: URL

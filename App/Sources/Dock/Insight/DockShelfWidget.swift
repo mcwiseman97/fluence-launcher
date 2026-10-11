@@ -17,6 +17,8 @@ extension BuiltInDockWidgets {
             let rows = max(1, Int((Double(min(ShelfModel.shared.items.count, 24)) / 4).rounded(.up)))
             return CGSize(width: 440, height: CGFloat(ShelfModel.shared.items.isEmpty ? 260 : 370 + rows * 104))
         },
+        inline: { AnyView(ShelfInline()) },
+        inlineWidth: 180,
         staysOpen: true,
         acceptsFileDrops: { ShelfModel.shared.add($0) }
     )
@@ -70,6 +72,14 @@ final class ShelfModel {
     }
 
     private func save() { DockWidgetStore.save(items, widget: "shelf", file: "items.json") }
+}
+
+private struct ShelfInline: View {
+    @State private var model = ShelfModel.shared
+    var body: some View {
+        DockInlineLabel(symbol: "tray.and.arrow.down", title: "Shelf",
+                        detail: model.items.isEmpty ? "Drop files here" : "\(model.items.count) file\(model.items.count == 1 ? "" : "s")")
+    }
 }
 
 private struct ShelfTile: View {

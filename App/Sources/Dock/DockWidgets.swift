@@ -21,6 +21,8 @@ struct DockWidget: Identifiable {
     /// A wider tile with room for a line of live values. Widgets that have one can be switched to it in Settings.
     var inline: (@MainActor () -> AnyView)?
     var inlineWidth: CGFloat = 240
+    /// How wide the tile grows while its popup is open. Widgets without their own wide face get a standard one.
+    var expandedWidth: CGFloat { inline == nil ? 176 : inlineWidth }
     /// Called when the app quits, so a widget can release anything it holds (audio routes, devices).
     var close: (@MainActor () -> Void)?
     /// Entries for the tile's right-click menu, and what to do when one is chosen.
@@ -121,3 +123,27 @@ struct DockSparkline: View {
     }
 }
 
+
+/// The wide face of a tile: a symbol with a title and one line of detail. Used by widgets that don't draw their own.
+struct DockInlineLabel: View {
+    let symbol: String
+    let title: String
+    var detail: String?
+    var tint: Color = .primary
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if let detail {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+    }
+}

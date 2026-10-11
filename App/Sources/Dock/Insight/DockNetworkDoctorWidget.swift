@@ -10,7 +10,9 @@ extension BuiltInDockWidgets {
         id: "network-doctor", title: "Network Doctor", symbol: "stethoscope",
         tile: { AnyView(DoctorTile()) },
         detail: { AnyView(DoctorPopup()) },
-        detailSize: CGSize(width: 400, height: 470)
+        detailSize: CGSize(width: 400, height: 470),
+        inline: { AnyView(DoctorInline()) },
+        inlineWidth: 200
     )
 }
 
@@ -201,6 +203,27 @@ final class NetworkDoctor {
         }
         return DoctorDiagnosis(health: .good, headline: "Connection is healthy",
                                detail: "Router, Internet and DNS are all answering quickly.")
+    }
+}
+
+private struct DoctorInline: View {
+    @State private var doctor = NetworkDoctor.shared
+    var body: some View {
+        let diagnosis = doctor.diagnosis
+        let latency = NetworkDoctor.recentAverage(doctor.internet)
+        let title: String = {
+            switch diagnosis.health {
+            case .checking: "Checking…"
+            case .good: "Network healthy"
+            case .slow: "Network slow"
+            case .bad: "Network problem"
+            }
+        }()
+        DockInlineLabel(symbol: "stethoscope", title: title,
+                        detail: latency.map { "\(Int($0)) ms to the Internet" } ?? "No answer",
+                        tint: diagnosis.health.color)
+            .onAppear { doctor.acquire() }
+            .onDisappear { doctor.release() }
     }
 }
 
