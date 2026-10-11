@@ -218,7 +218,6 @@ struct IconPicker: View {
 /// be folded away.
 struct CaffeineMenuSection: View {
     @State private var caffeine = CaffeineService.shared
-    @State private var keyboard = KeyboardCleaning.shared
     @AppStorage(StatusItemController.leftClickTogglesKey) private var leftClick = true
     /// Folded away every time the panel opens.
     @State private var optionsOpen = false
@@ -271,18 +270,6 @@ struct CaffeineMenuSection: View {
                         optionRow("cursorarrow.motionlines", "Move pointer slightly", $caffeine.movePointer, id: "menubar-caffeine-pointer")
                         optionRow("cursorarrow.click", "Click the menu bar icon to toggle", $leftClick, id: "menubar-caffeine-leftclick")
                         Divider().opacity(0.2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "keyboard").frame(width: 20).foregroundStyle(.secondary)
-                                Text("Keyboard cleaning").font(.system(size: 13))
-                                Spacer()
-                                Toggle("Keyboard cleaning", isOn: Binding(get: { keyboard.isOn }, set: { _ in keyboard.toggle() }))
-                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                                    .accessibilityIdentifier("menubar-keyboard-cleaning")
-                            }
-                            Text(keyboard.message ?? "Turns the keyboard off so you can wipe it. A Done button stays on screen.")
-                                .font(.system(size: 11)).foregroundStyle(keyboard.message == nil ? Color.secondary : Color.orange)
-                        }
                         Divider().opacity(0.2)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
@@ -365,5 +352,33 @@ extension EnvironmentValues {
     var openSettingsPane: @MainActor @Sendable (String) -> Void {
         get { self[OpenSettingsPaneKey.self] }
         set { self[OpenSettingsPaneKey.self] = newValue }
+    }
+}
+
+
+/// A visible row for turning the keyboard off while it is cleaned.
+struct KeyboardCleaningCard: View {
+    @State private var keyboard = KeyboardCleaning.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("KEYBOARD CLEANING").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    Image(systemName: "keyboard").font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(keyboard.isOn ? "Keyboard is off" : "Turn the keyboard off").font(.system(size: 13, weight: .medium))
+                        Text(keyboard.message ?? "So you can wipe it without typing. A Done button stays on screen.")
+                            .font(.system(size: 11)).foregroundStyle(keyboard.message == nil ? Color.secondary : Color.orange)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("Keyboard cleaning", isOn: Binding(get: { keyboard.isOn }, set: { _ in keyboard.toggle() }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        .accessibilityIdentifier("menubar-keyboard-cleaning")
+                }
+            }
+            .padding(12)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
     }
 }

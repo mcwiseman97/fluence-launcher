@@ -232,7 +232,10 @@ private struct FeaturesTab: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if query.isEmpty { CaffeineMenuSection() }
+                    if query.isEmpty {
+                        CaffeineMenuSection()
+                        KeyboardCleaningCard()
+                    }
                     Text("FEATURES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                         .padding(.leading, 6)
                     VStack(spacing: 0) {
