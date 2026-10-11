@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfShake.shared.start()
         RadialMenuController.shared.sync()
         FinderCutPaste.shared.sync()
+        TitleBarSwipe.shared.sync()
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
             RadialMenuController.shared.sync()
@@ -82,7 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { RadialMenuController.shared.sync() }
+            MainActor.assumeIsolated {
+                RadialMenuController.shared.sync()
+                TitleBarSwipe.shared.sync()
+            }
         }
         DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in

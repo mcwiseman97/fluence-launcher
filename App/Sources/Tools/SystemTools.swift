@@ -65,6 +65,21 @@ enum WindowManager {
         return nil
     }
 
+    /// Puts a particular window back where it was before the launcher last moved it.
+    @discardableResult
+    static func restore(window: AXUIElement, pid: Int32) -> Bool {
+        guard isTrusted, let old = previous[pid] else { return false }
+        place(window, origin: old.position, size: old.size)
+        previous[pid] = nil
+        return true
+    }
+
+    /// Moves and resizes a particular window, such as the one under a title-bar swipe.
+    static func apply(_ layout: WindowLayout, to window: AXUIElement, pid: Int32) {
+        guard isTrusted else { return }
+        performLayout(layout, on: window, rememberKey: pid)
+    }
+
     /// Sends the front window to the next display, keeping its relative place and size.
     static func moveToNextDisplay() -> String? {
         guard isTrusted else { return "Allow Fluence Launcher under Privacy & Security → Accessibility first." }
@@ -227,7 +242,13 @@ struct WindowsScreen: View {
 }
 
 struct WindowsOptions: View {
+    private func swipeBinding(_ direction: TitleBarSwipe.Direction) -> Binding<String> {
+        Binding(get: { TitleBarSwipe.action(for: direction) },
+                set: { UserDefaults.standard.set($0, forKey: direction.storageKey) })
+    }
+
     @AppStorage(WindowManager.topHalfRepeatKey) private var topHalfTwice = true
+    @AppStorage(TitleBarSwipe.enabledKey) private var swipeEnabled = true
     @State private var results: [WindowManager.SelfTestResult] = []
     @State private var testing = false
 
@@ -257,6 +278,23 @@ struct WindowsOptions: View {
                      ? "The self-test opens a small window and moves it through every layout, then reports which ones landed where they should."
                      : "Moving other apps' windows needs your permission once: add Fluence Launcher under Privacy & Security → Accessibility. The launcher never reads window contents.")
             }
+        }
+        Section {
+            Toggle("Swipe on a title bar to snap the window", isOn: $swipeEnabled)
+                .accessibilityIdentifier("windows-swipe-enable")
+            ForEach(TitleBarSwipe.Direction.allCases) { direction in
+                Picker("Swipe \(direction.title.lowercased())", selection: swipeBinding(direction)) {
+                    Text("Nothing").tag("none")
+                    Text("Restore Previous Size").tag("restore")
+                    ForEach(WindowLayout.allCases) { layout in
+                        Text(layout.rawValue).tag("layout:" + layout.rawValue)
+                    }
+                }
+                .disabled(!swipeEnabled)
+                .accessibilityIdentifier("windows-swipe-" + direction.rawValue)
+            }
+        } header: { Text("Title-Bar Swipes") } footer: {
+            Text("Put two fingers on the trackpad over a window's title bar and swipe: the window snaps the way you swiped. Scrolling anywhere else is not affected. Needs the same Accessibility access as the shortcuts.")
         }
         Section {
             Toggle("Pressing Top Half again maximizes the window", isOn: $topHalfTwice)
