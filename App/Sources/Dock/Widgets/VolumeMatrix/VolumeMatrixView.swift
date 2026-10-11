@@ -14,15 +14,20 @@ struct VolumeMatrixView: View {
                     Text("\(model.mountedCount) vols").font(.system(size: 10, weight: .semibold))
                 }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .inline:
-                HStack(spacing: 8) {
-                    Image(systemName: "externaldrive.fill")
-                    Text("\(model.mountedCount) volumes")
-                    Spacer()
-                    if model.activityAvailable {
-                        Text("↓ \(DiskFormat.rate(model.totalRate.read))").monospacedDigit()
-                        Text("↑ \(DiskFormat.rate(model.totalRate.written))").monospacedDigit()
-                    } else { Text("Activity —") }
-                }.font(.caption).foregroundStyle(tileColor).padding(10)
+                HStack(spacing: 9) {
+                    Image(systemName: "externaldrive.fill").font(.system(size: 20, weight: .medium))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(model.mountedCount) volume\(model.mountedCount == 1 ? "" : "s")")
+                            .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Group {
+                            if model.activityAvailable {
+                                Text("↓ \(DiskFormat.rate(model.totalRate.read))  ↑ \(DiskFormat.rate(model.totalRate.written))")
+                            } else { Text("Activity —") }
+                        }
+                        .font(.system(size: 11)).opacity(0.75).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                }.foregroundStyle(tileColor).padding(.horizontal, 12)
             case .popup: popup
             @unknown default: EmptyView()
             }

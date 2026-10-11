@@ -13,13 +13,19 @@ struct AudioMatrixView: View {
                     Text(model.outputName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
                 }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .inline:
-                HStack {
-                    Image(systemName: "speaker.wave.2.fill")
-                    Text(model.outputName).lineLimit(1)
-                    Spacer()
-                    Button(action: model.toggleMicrophone) { Image(systemName: model.microphoneMuted ? "mic.slash.fill" : "mic.fill") }
-                        .disabled(!model.canMuteAll).help("Toggle mute on every hardware input")
-                }.font(.caption).foregroundStyle(tileColor).padding(10)
+                HStack(spacing: 9) {
+                    Image(systemName: "speaker.wave.2.fill").font(.system(size: 20, weight: .medium))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.outputName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text("Output").font(.system(size: 11)).opacity(0.75)
+                    }
+                    Spacer(minLength: 0)
+                    Button(action: model.toggleMicrophone) {
+                        Image(systemName: model.microphoneMuted ? "mic.slash.fill" : "mic.fill").font(.system(size: 16, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!model.canMuteAll).help("Toggle mute on every hardware input")
+                }.foregroundStyle(tileColor).padding(.horizontal, 12)
             case .popup: popup
             @unknown default: EmptyView()
             }

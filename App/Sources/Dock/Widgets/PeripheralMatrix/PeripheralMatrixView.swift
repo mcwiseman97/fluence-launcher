@@ -14,13 +14,17 @@ struct PeripheralMatrixView: View {
                     Text(model.lowestBattery.map { "\($0)%" } ?? "Devices").font(.system(size: 10, weight: .semibold))
                 }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .inline:
-                HStack {
-                    Image(systemName: model.dockIcon)
+                HStack(spacing: 9) {
+                    Image(systemName: model.dockIcon).font(.system(size: 20, weight: .medium))
                         .accessibilityLabel(model.lowestPeripheral.map { "\($0.name), lowest battery" } ?? "Peripherals")
-                    Text("\(model.devices.count) devices").lineLimit(1)
-                    Spacer()
-                    Text(model.lowestBattery.map { "Low: \($0)%" } ?? "Battery —").monospacedDigit()
-                }.font(.caption).foregroundStyle(tileColor).padding(10)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(model.devices.count) device\(model.devices.count == 1 ? "" : "s")")
+                            .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(model.lowestBattery.map { "Lowest \($0)%" } ?? "No battery data")
+                            .font(.system(size: 11)).opacity(0.75).monospacedDigit().lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.foregroundStyle(tileColor).padding(.horizontal, 12)
             case .popup: popup
             @unknown default: EmptyView()
             }

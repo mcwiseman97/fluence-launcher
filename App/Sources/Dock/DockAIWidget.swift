@@ -11,7 +11,7 @@ extension BuiltInDockWidgets {
         detail: { AnyView(AskAIPopup()) },
         detailSize: CGSize(width: 440, height: 580),
         inline: { AnyView(AskAIInline()) },
-        inlineWidth: 220
+        inlineWidth: 190
     )
 }
 
@@ -32,16 +32,16 @@ private struct AskAIInline: View {
     @Query(sort: \ChatConversation.updatedAt, order: .reverse) private var chats: [ChatConversation]
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles").font(.system(size: 17, weight: .medium))
+        HStack(spacing: 9) {
+            Image(systemName: "sparkles").font(.system(size: 20, weight: .medium))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Ask AI").font(.system(size: 11, weight: .semibold))
+                Text("Ask AI").font(.system(size: 13, weight: .semibold))
                 Text(chats.first?.title ?? "Start a chat")
-                    .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
     }
 }
 

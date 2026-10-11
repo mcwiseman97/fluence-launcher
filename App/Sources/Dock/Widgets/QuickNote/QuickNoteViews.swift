@@ -16,16 +16,16 @@ struct QuickNoteRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .help(model.autoPaste ? "AutoPaste is collecting copies into \(model.selected?.title ?? "a note")" : model.selected?.title ?? "Your scratchpad")
         case .inline:
-            HStack(spacing: 8) {
-                Image(systemName: "note.text")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.selected?.title ?? "Scratchpad").font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                    Text(model.selected?.preview ?? "A little room to think").font(.system(size: 9)).opacity(0.7).lineLimit(1)
+            HStack(spacing: 9) {
+                Image(systemName: "note.text").font(.system(size: 20, weight: .medium))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.selected?.title ?? "Scratchpad").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(model.selected?.preview ?? "A little room to think").font(.system(size: 11)).opacity(0.75).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if model.autoPaste { Image(systemName: "clipboard.fill").help("AutoPaste is on") }
             }
-            .foregroundStyle(Color(nsColor: model.tileTextColor)).padding(.horizontal, 10)
+            .foregroundStyle(Color(nsColor: model.tileTextColor)).padding(.horizontal, 12)
         case .popup: PopupNoteView(model: model)
         @unknown default: EmptyView()
         }

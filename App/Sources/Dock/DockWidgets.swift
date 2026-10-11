@@ -54,7 +54,7 @@ struct DockTileLabel: View {
     var body: some View {
         VStack(spacing: 2) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(tint)
             if let value {
                 Text(value)
@@ -65,7 +65,7 @@ struct DockTileLabel: View {
             }
             if let caption {
                 Text(caption)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

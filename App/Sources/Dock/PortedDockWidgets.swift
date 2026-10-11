@@ -26,6 +26,7 @@ enum PortedDockWidgets {
                 return CGSize(width: 560, height: min(max(height, 320), 660))
             },
             inline: { live(.inline) },
+            inlineWidth: 200,
             close: { model.hide() }
         )
     }()
@@ -51,6 +52,7 @@ enum PortedDockWidgets {
                 return CGSize(width: 520, height: min(max(height, 400), 620))
             },
             inline: { live(.inline) },
+            inlineWidth: 240,
             close: { model.close() }
         )
     }()
@@ -76,6 +78,7 @@ enum PortedDockWidgets {
                 return CGSize(width: 520, height: min(max(height, 380), 620))
             },
             inline: { live(.inline) },
+            inlineWidth: 165,
             close: { model.close() }
         )
     }()
@@ -100,6 +103,7 @@ enum PortedDockWidgets {
             detail: { surface(.popup) },
             detailSize: CGSize(width: 760, height: 680),
             inline: { live(.inline) },
+            inlineWidth: 230,
             close: { model.close() }
         )
     }()
