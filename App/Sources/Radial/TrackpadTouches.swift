@@ -21,9 +21,17 @@ final class TrackpadTouches: @unchecked Sendable {
 
     /// Contacts currently on the surface of the most recently active device.
     var fingers: Int {
+        if let forced = Self.forcedFingers { return forced }
         lock.lock(); defer { lock.unlock() }
         return count
     }
+
+    /// `--fake-fingers N` pins the count, so the menu can be exercised without a trackpad (testing only).
+    private static let forcedFingers: Int? = {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--fake-fingers"), arguments.indices.contains(index + 1) else { return nil }
+        return Int(arguments[index + 1])
+    }()
 
     private(set) var deviceCount = 0
 

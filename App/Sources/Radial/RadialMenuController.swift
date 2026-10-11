@@ -14,6 +14,8 @@ final class RadialMenuController {
 
     /// Leaving the ring open and untouched this long closes it, so a stray ring never swallows clicks for long.
     private static let idleLimit: TimeInterval = 12
+    /// How long after the opening click is released before a slice will accept a click.
+    private static let armingDelay: TimeInterval = 0.3
 
     private let model = RadialModel.shared
     private let hoverState = RadialHoverState()
@@ -25,6 +27,7 @@ final class RadialMenuController {
     private var swallowingClick = false
     private var swallowedOtherButton: Int?
     private var openingClickHeld = false
+    private var armedAt = Date.distantPast
     private var openOrigin = NSPoint.zero
 
     private var tap: CFMachPort?
@@ -128,7 +131,10 @@ final class RadialMenuController {
             }
             guard model.isEnabled, let assigned = model.mouseButton, assigned == button else { return true }
             swallowedOtherButton = button
-            if isOpen { close() } else { open(at: NSEvent.mouseLocation) }
+            if isOpen { close() } else {
+                open(at: NSEvent.mouseLocation)
+                armedAt = Date().addingTimeInterval(Self.armingDelay + 0.2)
+            }
             return false
         case .otherMouseUp:
             guard swallowedOtherButton == button else { return true }
@@ -147,6 +153,8 @@ final class RadialMenuController {
             open(at: NSEvent.mouseLocation)
             swallowingClick = true
             openingClickHeld = true
+            // Not clickable at all until that opening click has been let go (see `finishClick`).
+            armedAt = .distantFuture
             return false
         case .leftMouseUp:
             guard swallowingClick else { return true }
@@ -162,16 +170,20 @@ final class RadialMenuController {
     private func finishClick() {
         let heldFromOpen = openingClickHeld
         openingClickHeld = false
+        if heldFromOpen {
+            // Letting go of the click that opened the menu never chooses anything, wherever the pointer ended up
+            // (near a screen edge the ring is moved, so the pointer can be over a slice). Slices become
+            // clickable a moment after that release.
+            armedAt = Date().addingTimeInterval(Self.armingDelay)
+            lastActivity = Date()
+            return
+        }
+        // A click that lands before the menu is armed is ignored rather than acted on.
+        guard Date() >= armedAt else { return }
         updateHover()
         if let hit = hoverState.hit, let id = actionID(for: hit) {
             close()
             model.perform(id)
-            return
-        }
-        if heldFromOpen {
-            // Let go over the hub: stay open for a click. Let go far away: that was a dismissal.
-            let here = NSEvent.mouseLocation
-            if hypot(here.x - openOrigin.x, here.y - openOrigin.y) > RadialGeometry.outerRing.upperBound + 40 { close() }
         } else {
             close()
         }
@@ -194,6 +206,8 @@ final class RadialMenuController {
         openOrigin = point
         openedAt = Date()
         lastActivity = Date()
+        // Nothing can be chosen for a moment after it appears.
+        armedAt = Date().addingTimeInterval(Self.armingDelay)
         hoverState.hit = nil
 
         let panel = RadialPanel(size: CGSize(width: size, height: size))
