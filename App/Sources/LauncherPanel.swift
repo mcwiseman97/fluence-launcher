@@ -5,14 +5,21 @@ import SwiftUI
 /// over every Space and takes keyboard input without stealing focus from the
 /// app the user is working in.
 final class LauncherPanel: NSPanel {
+    /// The glass surface.
     static let contentSize = NSSize(width: 720, height: 460)
+    /// Transparent room around the surface. Liquid Glass draws a soft shadow past its edge, and a window
+    /// cut off right at the surface clipped it into hard, pointed corners.
+    static let margin: CGFloat = 32
+    static var windowSize: NSSize {
+        NSSize(width: contentSize.width + margin * 2, height: contentSize.height + margin * 2)
+    }
 
     var onEscape: (() -> Void)?
     var onResignKey: (() -> Void)?
 
     init(rootView: some View) {
         super.init(
-            contentRect: NSRect(origin: .zero, size: Self.contentSize),
+            contentRect: NSRect(origin: .zero, size: Self.windowSize),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: true
@@ -56,7 +63,7 @@ final class LauncherPanel: NSPanel {
     func positionOnActiveScreen() {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
-        let size = Self.contentSize
+        let size = Self.windowSize
         setFrame(
             NSRect(
                 x: visible.midX - size.width / 2,
