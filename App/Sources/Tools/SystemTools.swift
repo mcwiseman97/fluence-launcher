@@ -249,6 +249,7 @@ struct WindowsOptions: View {
 
     @AppStorage(WindowManager.topHalfRepeatKey) private var topHalfTwice = true
     @AppStorage(TitleBarSwipe.enabledKey) private var swipeEnabled = true
+    @AppStorage(GreenButtonMaximize.enabledKey) private var greenMaximizes = true
     @State private var results: [WindowManager.SelfTestResult] = []
     @State private var testing = false
 
@@ -278,6 +279,12 @@ struct WindowsOptions: View {
                      ? "The self-test opens a small window and moves it through every layout, then reports which ones landed where they should."
                      : "Moving other apps' windows needs your permission once: add Fluence Launcher under Privacy & Security → Accessibility. The launcher never reads window contents.")
             }
+        }
+        Section {
+            Toggle("The green button maximizes instead of entering full screen", isOn: $greenMaximizes)
+                .accessibilityIdentifier("windows-green-maximize")
+        } header: { Text("Green Button") } footer: {
+            Text("Clicking a window's green button fills the screen's usable area and never switches to full screen. Hold ⇧ while clicking for true full screen. A window that is already full screen still leaves it normally.")
         }
         Section {
             Toggle("Swipe on a title bar to snap the window", isOn: $swipeEnabled)
