@@ -181,6 +181,7 @@ struct LauncherPreview: View {
 extension SettingsPane {
     @MainActor static let appearance = SettingsPane(
         id: "appearance", title: "Appearance", symbol: "paintbrush.fill", tint: .purple,
+        group: "Launcher", subtitle: "How the launcher window looks: theme, glass and layout.",
         content: { AnyView(AppearanceSettings()) }
     )
 }

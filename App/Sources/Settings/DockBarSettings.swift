@@ -178,7 +178,8 @@ struct DockBarSettings: View {
 
 extension SettingsPane {
     @MainActor static let dockBar = SettingsPane(
-        id: "dock-bar", title: "Dock Bar", symbol: "dock.rectangle", tint: .indigo,
+        id: "dock-bar", title: "Dock Bar", symbol: "dock.rectangle", tint: .mint,
+        group: "Dock Bar", subtitle: "A bar of live widgets that sits beside the macOS Dock.",
         content: { AnyView(DockBarSettings()) }
     )
 }

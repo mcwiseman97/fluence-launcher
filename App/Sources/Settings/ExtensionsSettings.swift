@@ -275,11 +275,13 @@ private struct ExtensionRow: View {
 extension SettingsPane {
     @MainActor static let extensions = SettingsPane(
         id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension.fill", tint: .blue,
+        group: "Extensions", subtitle: "The extensions you have installed and where they live.",
         content: { AnyView(ExtensionsSettings()) }
     )
 
     @MainActor static let extensionStore = SettingsPane(
         id: "store", title: "Extension Store", symbol: "bag.fill", tint: .teal,
+        group: "Extensions", subtitle: "Browse signed extensions and install them.",
         content: { AnyView(ExtensionStoreSettings()) }
     )
 }

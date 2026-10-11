@@ -154,6 +154,7 @@ struct ShortcutsSettings: View {
 extension SettingsPane {
     @MainActor static let shortcuts = SettingsPane(
         id: "shortcuts", title: "Shortcuts", symbol: "keyboard", tint: .indigo,
+        group: "Launcher", subtitle: "Global shortcuts, aliases and the Hyper key.",
         content: { AnyView(ShortcutsSettings()) }
     )
 }

@@ -120,6 +120,7 @@ struct GeneralSettings: View {
 extension SettingsPane {
     @MainActor static let general = SettingsPane(
         id: "general", title: "General", symbol: "gearshape", tint: .gray,
+        group: "Launcher", subtitle: "The launcher shortcut, startup, web search and links.",
         content: { AnyView(GeneralSettings()) }
     )
 }

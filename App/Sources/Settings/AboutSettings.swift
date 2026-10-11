@@ -48,6 +48,7 @@ struct AboutSettings: View {
 extension SettingsPane {
     @MainActor static let about = SettingsPane(
         id: "about", title: "About", symbol: "info.circle.fill", tint: .indigo,
+        group: "About", showsHeader: false,
         content: { AnyView(AboutSettings()) }
     )
 }

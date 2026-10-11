@@ -14,6 +14,10 @@ struct SettingsPane: Identifiable, Hashable {
     let tint: Color
     /// Sidebar section heading; panes without one sit at the top.
     var group: String? = nil
+    /// One line under the title at the top of the page; says what the page is for.
+    var subtitle: String? = nil
+    /// False for a page that draws its own header (About).
+    var showsHeader = true
     let content: @MainActor () -> AnyView
 
     static func == (lhs: SettingsPane, rhs: SettingsPane) -> Bool { lhs.id == rhs.id }
@@ -25,8 +29,20 @@ struct SettingsPane: Identifiable, Hashable {
 enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`).
     static var panes: [SettingsPane] {
-        [.general, .appearance, .shortcuts, .dockBar, .extensions, .extensionStore, .appsAndSearch]
+        let all = [.general, .appearance, .shortcuts, .appsAndSearch, .dockBar, .extensions, .extensionStore]
             + ToolRegistry.tools.map(\.settingsPane)
             + [.about]
+        // Sidebar order: by group, then as listed, so related pages sit together.
+        return all.enumerated().sorted {
+            let a = groupOrder.firstIndex(of: $0.element.group ?? "") ?? groupOrder.count
+            let b = groupOrder.firstIndex(of: $1.element.group ?? "") ?? groupOrder.count
+            return a != b ? a < b : $0.offset < $1.offset
+        }.map(\.element)
     }
+
+    /// The sidebar sections, top to bottom: what each group of pages is for.
+    static let groupOrder = [
+        "Launcher", "Dock Bar", "Extensions",
+        "Write & Clipboard", "Find & Calculate", "Mac & Windows", "AI", "About",
+    ]
 }
