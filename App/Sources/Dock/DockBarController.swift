@@ -328,8 +328,7 @@ struct DockBarView: View {
                             .frame(width: isWide ? widget.inlineWidth : tileSize, height: tileSize)
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
-                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .buttonStyle(DockTileButtonStyle())
                     .overlay(alignment: .topTrailing) {
                         if let badge = widget.badge { DockBadgeView(state: badge) }
                     }
@@ -349,8 +348,27 @@ struct DockBarView: View {
             }
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            // The same clear Liquid Glass the Dock itself uses, so the bar reads as part of it.
+            .background { DockGlassSurface(cornerRadius: 13) }
+
         }
+    }
+}
+
+/// Tiles have no plate of their own, like icons in the Dock; a soft highlight appears under the pointer and while pressed.
+private struct DockTileButtonStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.white.opacity(configuration.isPressed ? 0.22 : (hovering ? 0.12 : 0)))
+            }
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .onHover { hovering = $0 }
     }
 }
 
@@ -373,7 +391,7 @@ private struct DockPopoverShell: View {
     let content: AnyView
     var body: some View {
         content
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.30) }
             .padding(2)
     }
 }
