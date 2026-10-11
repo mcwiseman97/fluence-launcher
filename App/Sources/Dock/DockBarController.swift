@@ -43,7 +43,7 @@ final class DockBarController {
     /// Every widget that exists, in bar order.
     func allWidgets() -> [DockWidget] {
         [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
-         PortedDockWidgets.peripheralMatrix, BuiltInDockWidgets.notes]
+         PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote]
             + folders().map(BuiltInDockWidgets.folder)
     }
 

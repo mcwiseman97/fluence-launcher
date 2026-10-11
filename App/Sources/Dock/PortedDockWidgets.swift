@@ -66,4 +66,42 @@ enum PortedDockWidgets {
             close: { model.close() }
         )
     }()
+
+    static let quickNote: DockWidget = {
+        // A Vehla QuickNote library is copied across once, so existing notes carry over. The original is left untouched.
+        let context = DockWidgetContext.make(widgetID: "quicknote")
+        migrateVehlaLibrary(into: context.dataDirectory)
+        let model = QuickNoteModel()
+        model.configure(context)
+        @MainActor func surface(_ surface: DockWidgetSurface) -> AnyView {
+            AnyView(QuickNoteRootView(surface: surface, model: model))
+        }
+        @MainActor func live(_ surface: DockWidgetSurface) -> AnyView {
+            AnyView(QuickNoteRootView(surface: surface, model: model)
+                .onAppear { MainActor.assumeIsolated { model.theme = .current(); model.start() } }
+                .onDisappear { MainActor.assumeIsolated { model.stop() } })
+        }
+        return DockWidget(
+            id: "quicknote", title: "QuickNote", symbol: "note.text",
+            tile: { live(.compact) },
+            detail: { surface(.popup) },
+            detailSize: CGSize(width: 760, height: 680),
+            inline: { live(.inline) },
+            close: { model.close() }
+        )
+    }()
+
+    private static func migrateVehlaLibrary(into directory: URL) {
+        let fm = FileManager.default
+        let target = directory.appendingPathComponent("scratchpad.json")
+        guard !fm.fileExists(atPath: target.path) else { return }
+        let old = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Vehla/Store/Data/com.wiseman.vehla.quicknote", isDirectory: true)
+        guard fm.fileExists(atPath: old.appendingPathComponent("scratchpad.json").path) else { return }
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        for name in ["scratchpad.json", "scratchpad.previous.json"] {
+            let from = old.appendingPathComponent(name)
+            if fm.fileExists(atPath: from.path) { try? fm.copyItem(at: from, to: directory.appendingPathComponent(name)) }
+        }
+    }
 }
