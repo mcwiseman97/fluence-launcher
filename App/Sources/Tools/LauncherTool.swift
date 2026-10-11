@@ -19,6 +19,8 @@ struct LauncherTool: Identifiable, Hashable {
     var defaultEnabled = true
     /// False when the tool's own commands appear in the main list instead (System Commands).
     var listedInSearch = true
+    /// False for helper entries (like the extra Screenshot actions) that are configured on another tool's page.
+    var hasSettingsPage = true
     let screen: @MainActor (_ dismiss: @escaping () -> Void) -> AnyView
     /// When set, choosing the tool runs this at once instead of opening its screen.
     var directAction: (@MainActor () -> Void)?
@@ -87,6 +89,7 @@ enum ToolRegistry {
         .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
         .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
+        .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }

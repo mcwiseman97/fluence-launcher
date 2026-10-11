@@ -93,6 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--smoothscroll-selftest") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
         }
+        // Test runs: `--screenshot-test fullscreen|annotate` takes a picture (or opens the editor on one) after launch.
+        if let index = CommandLine.arguments.firstIndex(of: "--screenshot-test"), CommandLine.arguments.indices.contains(index + 1) {
+            let mode = CommandLine.arguments[index + 1]
+            NSLog("screenshot-test: permission=%@", ScreenGrabber.hasPermission ? "yes" : "no")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MainActor.assumeIsolated {
+                    if mode == "fullscreen" { ScreenshotService.shared.captureFullscreen() }
+                    if mode == "annotate" { ScreenshotService.shared.annotateLast() }
+                    if mode == "area" { ScreenshotService.shared.captureArea() }
+                    if mode == "window" { ScreenshotService.shared.captureWindow() }
+                }
+            }
+        }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
         }

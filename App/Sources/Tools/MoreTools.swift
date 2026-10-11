@@ -401,7 +401,7 @@ struct TextGrabScreen: View {
 extension LauncherTool {
     @MainActor static let textGrab = LauncherTool(
         id: "text-grab", title: "Text Grab (OCR)", summary: "Drag a region of the screen and its text is copied",
-        symbol: "text.viewfinder", tint: .purple, keywords: ["ocr", "text grab", "screenshot", "capture text", "scan text", "extract text", "read text"],
+        symbol: "text.viewfinder", tint: .purple, keywords: ["ocr", "text grab", "capture text", "scan text", "extract text", "read text"],
         screen: { dismiss in AnyView(TextGrabScreen(dismiss: dismiss)) },
         directAction: { Task { await TextGrab.shared.captureAndRecognize() } }
     )

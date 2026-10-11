@@ -202,8 +202,9 @@ private struct FeaturesTab: View {
 
     private var tools: [LauncherTool] {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return ToolRegistry.tools }
-        return ToolRegistry.tools.filter {
+        let shown = ToolRegistry.tools.filter(\.hasSettingsPage)
+        guard !needle.isEmpty else { return shown }
+        return shown.filter {
             $0.title.localizedCaseInsensitiveContains(needle)
                 || $0.keywords.contains { $0.localizedCaseInsensitiveContains(needle) }
         }
