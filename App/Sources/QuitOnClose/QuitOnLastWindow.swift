@@ -18,12 +18,18 @@ final class QuitOnLastWindow {
 
     /// Apps that are never quit and can't be removed from the list: the Finder and system pieces.
     static let protected: [String] = [
+        Bundle.main.bundleIdentifier ?? "com.mcwiseman.FluenceLauncher",   // this app: it must always stay running
         "com.apple.finder",
         "com.apple.ScreenContinuity",   // iPhone Mirroring ("Phone")
         "com.apple.dock",
         "com.apple.loginwindow",
         "com.apple.systemuiserver",
     ]
+
+    /// The protected apps worth showing in the Exceptions list.
+    static var listedProtected: [String] {
+        [protected[0], "com.apple.finder", "com.apple.ScreenContinuity"]
+    }
 
     /// Consecutive checks an app must have been empty before it is quit (about two seconds).
     private static let emptyChecksNeeded = 3

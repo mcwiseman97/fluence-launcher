@@ -29,8 +29,9 @@ struct QuitOnCloseSettings: View {
             }
 
             Section {
-                ForEach(QuitOnLastWindow.protected.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-                    && ($0 == "com.apple.finder" || $0 == "com.apple.ScreenContinuity") }, id: \.self) { id in
+                ForEach(QuitOnLastWindow.listedProtected.filter {
+                    NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+                }, id: \.self) { id in
                     row(id, locked: true)
                 }
                 ForEach(model.exceptions, id: \.self) { id in row(id, locked: false) }
@@ -43,7 +44,7 @@ struct QuitOnCloseSettings: View {
             } header: {
                 Text("Exceptions")
             } footer: {
-                Text("Apps on this list stay open even with no windows. The Finder and iPhone Mirroring are always kept.")
+                Text("Apps on this list stay open even with no windows. Fluence Launcher, the Finder and iPhone Mirroring are always kept.")
             }
         }
         .formStyle(.grouped)
