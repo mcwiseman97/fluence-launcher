@@ -109,7 +109,7 @@ struct ScreenshotOptions: View {
             } header: {
                 Text("Shortcuts")
             } footer: {
-                Text("macOS already owns ⇧⌘3 and ⇧⌘4. To use those, turn off its own screenshot shortcuts in System Settings › Keyboard › Keyboard Shortcuts › Screenshots first.")
+                Text("⇧⌘3, ⇧⌘4 and the like work here, but macOS uses them first until you turn off its own screenshot shortcuts in System Settings › Keyboard › Keyboard Shortcuts › Screenshots.")
             }
 
             Section("After a capture") {

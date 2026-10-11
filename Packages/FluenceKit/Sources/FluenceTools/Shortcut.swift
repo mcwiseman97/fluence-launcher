@@ -77,9 +77,11 @@ public enum ShortcutRules {
         if set == [.shift] && !KeyNames.functionKeys.contains(shortcut.keyCode) {
             return .invalid("⇧ alone types capital letters. Add ⌘, ⌥ or ⌃.")
         }
-        // ⌘ or ⌘⇧ with a letter or digit is an app shortcut (copy, paste, new window…).
-        if (set == [.command] || set == [.command, .shift]), KeyNames.name(for: shortcut.keyCode).count == 1,
-           KeyNames.name(for: shortcut.keyCode).first!.isLetter || KeyNames.name(for: shortcut.keyCode).first!.isNumber {
+        // ⌘ or ⌘⇧ with a letter is an app shortcut (copy, paste, new window…). ⌘⇧ with a digit is allowed: it is
+        // where screenshot shortcuts live, and apps rarely use it.
+        let name = KeyNames.name(for: shortcut.keyCode)
+        if set == [.command] || set == [.command, .shift], name.count == 1, let first = name.first,
+           first.isLetter || (first.isNumber && set == [.command]) {
             return .invalid("⌘ with a letter is an app shortcut. Add ⌥ or ⌃.")
         }
         return nil
@@ -98,10 +100,6 @@ public enum ShortcutRules {
         (Shortcut(keyCode: 53, modifiers: [.command, .option]), "Force Quit"),
         (Shortcut(keyCode: 12, modifiers: [.control, .command]), "Lock Screen"),
         (Shortcut(keyCode: 12, modifiers: [.command, .shift]), "Log Out"),
-        (Shortcut(keyCode: 20, modifiers: [.command, .shift]), "Screenshots"),
-        (Shortcut(keyCode: 21, modifiers: [.command, .shift]), "Screenshots"),
-        (Shortcut(keyCode: 23, modifiers: [.command, .shift]), "Screenshots"),
-        (Shortcut(keyCode: 22, modifiers: [.command, .shift]), "Screenshots"),
         (Shortcut(keyCode: 2, modifiers: [.command, .option]), "Show or hide the Dock"),
         (Shortcut(keyCode: 3, modifiers: [.control, .command]), "Full screen"),
         (Shortcut(keyCode: 126, modifiers: [.control]), "Mission Control"),

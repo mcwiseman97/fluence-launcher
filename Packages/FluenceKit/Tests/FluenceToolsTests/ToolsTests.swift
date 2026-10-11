@@ -368,6 +368,9 @@ struct PaletteTests {
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [])) != nil)
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [.shift])) != nil)
         #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command])) != nil)   // ⌘C
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 21, modifiers: [.command, .shift])) == nil)   // ⇧⌘4
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command, .shift])) != nil)    // ⇧⌘C
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 21, modifiers: [.command])) != nil)           // ⌘4
         #expect(ShortcutRules.validate(Shortcut(keyCode: 122, modifiers: [])) == nil)          // F1 alone is fine
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [.control, .option])) == nil)
     }
