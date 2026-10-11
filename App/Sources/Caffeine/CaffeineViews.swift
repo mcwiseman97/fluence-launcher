@@ -219,7 +219,8 @@ struct IconPicker: View {
 struct CaffeineMenuSection: View {
     @State private var caffeine = CaffeineService.shared
     @State private var keyboard = KeyboardCleaning.shared
-    @AppStorage("caffeineMenuOptionsOpen") private var optionsOpen = false
+    /// Folded away every time the panel opens.
+    @State private var optionsOpen = false
     @State private var choosingTime = false
     @State private var untilTime = Date().addingTimeInterval(3600)
     @Environment(\.openSettingsPane) private var openSettings
