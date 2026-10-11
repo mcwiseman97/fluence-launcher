@@ -23,6 +23,7 @@ final class RadialMenuController {
     private var openedAt = Date()
     private var lastActivity = Date()
     private var swallowingClick = false
+    private var swallowedOtherButton: Int?
     private var openingClickHeld = false
     private var openOrigin = NSPoint.zero
 
@@ -38,7 +39,7 @@ final class RadialMenuController {
 
     /// Brings the menu in line with the settings. Safe to call whenever they change.
     func sync() {
-        let wanted = model.isEnabled && model.fourFingerClick
+        let wanted = model.isEnabled && (model.fourFingerClick || model.mouseButton != nil || model.learningMouseButton)
         if wanted, !running { start() } else if !wanted, running { stop() }
     }
 
@@ -66,10 +67,12 @@ final class RadialMenuController {
     private func startTap() -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue) | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
+            | CGEventMask(1 << CGEventType.otherMouseDown.rawValue) | CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let controller = Unmanaged<RadialMenuController>.fromOpaque(info).takeUnretainedValue()
-            let pass = MainActor.assumeIsolated { controller.handle(type: type) }
+            let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+            let pass = MainActor.assumeIsolated { controller.handle(type: type, button: button) }
             return pass ? Unmanaged.passUnretained(event) : nil
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -87,25 +90,50 @@ final class RadialMenuController {
     private func startMonitors() {
         swallowsClicks = false
         let down = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { _ in
-            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseDown) }
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseDown, button: 0) }
         }
         let up = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { _ in
-            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseUp) }
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseUp, button: 0) }
         }
         let localDown = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseDown) }
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseDown, button: 0) }
             return event
         }
         let localUp = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in
-            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseUp) }
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .leftMouseUp, button: 0) }
             return event
         }
-        monitors = [down, up, localDown, localUp].compactMap { $0 }
+        let otherDown = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseDown) { event in
+            let button = event.buttonNumber
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .otherMouseDown, button: button) }
+        }
+        let otherUp = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseUp) { event in
+            let button = event.buttonNumber
+            MainActor.assumeIsolated { _ = RadialMenuController.shared.handle(type: .otherMouseUp, button: button) }
+        }
+        monitors = [down, up, localDown, localUp, otherDown, otherUp].compactMap { $0 }
     }
 
     /// Returns true to let the event through, false to swallow it.
-    private func handle(type: CGEventType) -> Bool {
+    private func handle(type: CGEventType, button: Int) -> Bool {
         switch type {
+        case .otherMouseDown:
+            // Learning: the next extra button pressed is the one that toggles the menu.
+            if model.learningMouseButton, button >= 2 {
+                model.mouseButton = button
+                model.learningMouseButton = false
+                swallowedOtherButton = button
+                sync()
+                return false
+            }
+            guard model.isEnabled, let assigned = model.mouseButton, assigned == button else { return true }
+            swallowedOtherButton = button
+            if isOpen { close() } else { open(at: NSEvent.mouseLocation) }
+            return false
+        case .otherMouseUp:
+            guard swallowedOtherButton == button else { return true }
+            swallowedOtherButton = nil
+            return false
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return true

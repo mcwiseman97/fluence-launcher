@@ -71,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ExternalDockWidgetHost.shared.reload()
         ShelfShake.shared.start()
         RadialMenuController.shared.sync()
+        if CommandLine.arguments.contains("--learn-radial-button") {
+            RadialModel.shared.learnMouseButton()
+            RadialMenuController.shared.sync()
+        }
         if CommandLine.arguments.contains("--show-radial") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 MainActor.assumeIsolated { RadialMenuController.shared.open(at: NSEvent.mouseLocation) }

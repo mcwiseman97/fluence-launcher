@@ -19,6 +19,7 @@ final class RadialModel {
 
     static let enabledKey = "radialEnabled"
     static let triggerKey = "radialFourFingerClick"
+    static let mouseButtonKey = "radialMouseButton"
     static let innerKey = "radialInner"
     static let outerKey = "radialOuter"
     static let allowed = 4...12
@@ -35,7 +36,20 @@ final class RadialModel {
         let defaults = UserDefaults.standard
         inner = defaults.stringArray(forKey: Self.innerKey) ?? Self.defaultInner
         outer = defaults.stringArray(forKey: Self.outerKey) ?? Self.defaultOuter
+        let stored = defaults.integer(forKey: Self.mouseButtonKey)
+        mouseButton = stored >= 2 ? stored : nil
     }
+
+    /// True while Settings is waiting for the next mouse button press to assign.
+    var learningMouseButton = false
+
+    /// The extra mouse button (button number 2 and up) that toggles the menu, if one is set.
+    var mouseButton: Int? {
+        didSet { UserDefaults.standard.set(mouseButton ?? -1, forKey: Self.mouseButtonKey) }
+    }
+
+    func learnMouseButton() { learningMouseButton = true }
+    func cancelLearning() { learningMouseButton = false }
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     var fourFingerClick: Bool { UserDefaults.standard.object(forKey: Self.triggerKey) as? Bool ?? true }

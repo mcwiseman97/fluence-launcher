@@ -18,6 +18,28 @@ struct RadialSettings: View {
                 Toggle("Open it with a four-finger click on the trackpad", isOn: $fourFinger)
                     .disabled(!enabled)
                     .accessibilityIdentifier("radial-trigger")
+                LabeledContent("Mouse button") {
+                    HStack(spacing: 8) {
+                        if model.learningMouseButton {
+                            Text("Press the button you want…").foregroundStyle(.secondary)
+                            Button("Cancel") { model.cancelLearning() }
+                        } else {
+                            Text(model.mouseButton.map { "Button \($0 + 1)" } ?? "Not set")
+                                .foregroundStyle(model.mouseButton == nil ? Color.secondary : Color.primary)
+                                .accessibilityIdentifier("radial-mouse-button")
+                            Button(model.mouseButton == nil ? "Set…" : "Change…") {
+                                model.learnMouseButton()
+                                RadialMenuController.shared.sync()
+                            }
+                            .accessibilityIdentifier("radial-mouse-learn")
+                            if model.mouseButton != nil {
+                                Button("Clear") { model.mouseButton = nil; RadialMenuController.shared.sync() }
+                                    .accessibilityIdentifier("radial-mouse-clear")
+                            }
+                        }
+                    }
+                }
+                .disabled(!enabled)
                 HStack {
                     Button("Show It Now") { RadialMenuController.shared.open(at: NSEvent.mouseLocation) }
                         .disabled(!enabled)
@@ -27,7 +49,7 @@ struct RadialSettings: View {
             } header: {
                 Text("Radial Menu")
             } footer: {
-                Text("Click with four fingers to open the ring where the pointer is. Move onto a slice and let go, or click it, to run it. Esc or a click outside closes it.")
+                Text("Click with four fingers, or press your chosen mouse button, to open the ring where the pointer is. Move onto a slice and let go, or click it, to run it. The mouse button toggles it: press again, Esc, or click the hub to close. For an MX Master, use the thumb button; if nothing registers, assign it in Logi Options+ to a plain button such as Middle Click or Button 6 first.")
             }
 
             Section {
