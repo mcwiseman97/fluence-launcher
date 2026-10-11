@@ -89,7 +89,6 @@ public enum ShortcutRules {
 
     /// Shortcuts macOS itself owns.
     private static let reserved: [(Shortcut, String)] = [
-        (Shortcut(keyCode: 49, modifiers: [.command]), "Spotlight"),
         (Shortcut(keyCode: 49, modifiers: [.command, .option]), "Finder search"),
         (Shortcut(keyCode: 49, modifiers: [.control]), "Input source switching"),
         (Shortcut(keyCode: 49, modifiers: [.control, .option]), "Input source switching"),

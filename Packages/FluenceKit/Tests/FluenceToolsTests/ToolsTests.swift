@@ -375,7 +375,10 @@ struct PaletteTests {
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [.control, .option])) == nil)
     }
     @Test func systemShortcutsAreReserved() {
-        #expect(ShortcutRules.reservedOwner(of: Shortcut(keyCode: 49, modifiers: [.command])) == "Spotlight")
+        // ⌘Space is allowed: Spotlight's own shortcut can be switched off, and then Fluence can have it.
+        #expect(ShortcutRules.reservedOwner(of: Shortcut(keyCode: 49, modifiers: [.command])) == nil)
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 49, modifiers: [.command])) == nil)
+        #expect(ShortcutRules.reservedOwner(of: Shortcut(keyCode: 49, modifiers: [.command, .option])) == "Finder search")
         #expect(ShortcutRules.reservedOwner(of: Shortcut(keyCode: 49, modifiers: [.option])) == nil)
     }
     @Test func duplicatesAreReportedButReassigningTheSameOwnerIsFine() {

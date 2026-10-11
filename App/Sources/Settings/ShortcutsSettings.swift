@@ -127,7 +127,14 @@ struct ShortcutsSettings: View {
             } header: {
                 Text("Launcher")
             } footer: {
-                Text("Works from any app and changes immediately. ⌘Space is left out because Spotlight uses it. Shortcuts that macOS or another Fluence shortcut already use are refused.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Works from any app and changes immediately. Shortcuts that macOS or another Fluence shortcut already use are refused.")
+                    if SpotlightShortcut.isEnabled {
+                        Text("⌘Space still belongs to Spotlight. To use it for Fluence, turn Spotlight's shortcut off in System Settings › Keyboard › Keyboard Shortcuts › Spotlight.")
+                    } else {
+                        Text("Spotlight's shortcut is off, so ⌘Space is free to use here.")
+                    }
+                }
             }
 
             Section {
