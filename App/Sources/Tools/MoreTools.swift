@@ -409,6 +409,49 @@ extension LauncherTool {
 
 // MARK: Emoji and symbols
 
+/// How often each emoji or symbol has been chosen, so the ones you use most are on top.
+enum EmojiUsage {
+    private static let countsKey = "emojiUseCounts"
+    private static let recentsKey = "recentEmoji"
+
+    static var counts: [String: Int] {
+        var stored = UserDefaults.standard.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
+        // Before counts existed only the last few were remembered; they start with one use each.
+        if stored.isEmpty {
+            for character in UserDefaults.standard.stringArray(forKey: recentsKey) ?? [] { stored[character] = 1 }
+        }
+        return stored
+    }
+
+    static var recents: [String] { UserDefaults.standard.stringArray(forKey: recentsKey) ?? [] }
+
+    static func record(_ character: String) {
+        var counts = Self.counts
+        counts[character, default: 0] += 1
+        UserDefaults.standard.set(counts, forKey: countsKey)
+        var list = recents.filter { $0 != character }
+        list.insert(character, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(48)), forKey: recentsKey)
+    }
+
+    /// The most used of `candidates`: highest count first, the most recently used winning ties.
+    static func mostUsed(in candidates: [EmojiItem], limit: Int) -> [EmojiItem] {
+        let counts = Self.counts
+        let order = recents
+        return candidates
+            .filter { counts[$0.character, default: 0] > 0 }
+            .sorted { left, right in
+                let a = counts[left.character, default: 0], b = counts[right.character, default: 0]
+                if a != b { return a > b }
+                let ra = order.firstIndex(of: left.character) ?? Int.max
+                let rb = order.firstIndex(of: right.character) ?? Int.max
+                return ra < rb
+            }
+            .prefix(limit)
+            .map { $0 }
+    }
+}
+
 struct EmojiScreen: View {
     let dismiss: () -> Void
 
@@ -418,17 +461,39 @@ struct EmojiScreen: View {
     @State private var symbols = false
     @State private var selection: String?
     private let columns = 9
+    private static let mostUsedCount = 18
 
-    private var recents: [String] { UserDefaults.standard.stringArray(forKey: "recentEmoji") ?? [] }
+    private var base: [EmojiItem] { symbols ? EmojiCatalog.symbols : EmojiCatalog.emoji }
 
-    private var items: [EmojiItem] {
-        let base = symbols ? EmojiCatalog.symbols : EmojiCatalog.emoji
-        let found = EmojiCatalog.search(query, in: base, limit: 360)
-        // With nothing typed, the ones you use most come first.
-        guard query.isEmpty else { return found }
-        let used = recents.compactMap { r in base.first { $0.character == r } }
-        return used + found.filter { item in !used.contains(item) }
+    /// The ones used most, shown first when nothing is typed.
+    private var frequent: [EmojiItem] {
+        query.isEmpty ? EmojiUsage.mostUsed(in: base, limit: Self.mostUsedCount) : []
     }
+
+    private var rest: [EmojiItem] {
+        let found = EmojiCatalog.search(query, in: base, limit: 360)
+        if query.isEmpty {
+            let used = Set(frequent.map(\.id))
+            return found.filter { !used.contains($0.id) }
+        }
+        // Searching: among the matches, the ones you use come first.
+        let counts = EmojiUsage.counts
+        return found.enumerated().sorted { left, right in
+            let a = counts[left.element.character, default: 0], b = counts[right.element.character, default: 0]
+            if a != b { return a > b }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    /// Every item in reading order.
+    private var items: [EmojiItem] { frequent + rest }
+
+    /// The grid as rows, each group starting on a new row, so arrow keys follow what is on screen.
+    private func rows(of list: [EmojiItem]) -> [[EmojiItem]] {
+        stride(from: 0, to: list.count, by: columns).map { Array(list[$0..<min($0 + columns, list.count)]) }
+    }
+
+    private var gridRows: [[EmojiItem]] { rows(of: frequent) + rows(of: rest) }
 
     var body: some View {
         let list = items
@@ -439,10 +504,10 @@ struct EmojiScreen: View {
                 SearchField(prompt: symbols ? "Search symbols" : "Search emoji", text: $query)
                     .focused($focused)
                     .onSubmit { if let item = (self.items.first { $0.id == selection } ?? self.items.first) { choose(item) } }
-                    .onKeyPress(.leftArrow) { move(-1) }
-                    .onKeyPress(.rightArrow) { move(1) }
-                    .onKeyPress(.downArrow) { move(columns) }
-                    .onKeyPress(.upArrow) { move(-columns) }
+                    .onKeyPress(.leftArrow) { move(horizontal: -1) }
+                    .onKeyPress(.rightArrow) { move(horizontal: 1) }
+                    .onKeyPress(.downArrow) { move(vertical: 1) }
+                    .onKeyPress(.upArrow) { move(vertical: -1) }
                 Button { symbols.toggle() } label: {
                     Image(systemName: symbols ? "face.smiling" : "number").font(.title3).frame(width: 48, height: 48)
                 }
@@ -454,18 +519,13 @@ struct EmojiScreen: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
-                        ForEach(list) { item in
-                            Button { choose(item) } label: {
-                                Text(item.character).font(.system(size: 28)).frame(maxWidth: .infinity, minHeight: 44)
-                                    .background { if item.id == selection { SelectionHighlight(cornerRadius: 12) } }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(item.name)
-                            .accessibilityAddTraits(item.id == selection ? .isSelected : [])
-                            .accessibilityIdentifier("emoji:" + item.character)
-                            .id(item.id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !frequent.isEmpty {
+                            sectionTitle("MOST USED", id: "emoji-most-used")
+                            grid(frequent)
+                            sectionTitle(symbols ? "ALL SYMBOLS" : "ALL EMOJI", id: "emoji-all")
                         }
+                        grid(rest)
                     }
                     .padding(.horizontal, 6)
                 }
@@ -491,6 +551,31 @@ struct EmojiScreen: View {
         }
     }
 
+    private func sectionTitle(_ text: String, id: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4).padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(id)
+    }
+
+    private func grid(_ list: [EmojiItem]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
+            ForEach(list) { item in
+                Button { choose(item) } label: {
+                    Text(item.character).font(.system(size: 28)).frame(maxWidth: .infinity, minHeight: 44)
+                        .background { if item.id == selection { SelectionHighlight(cornerRadius: 12) } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.name)
+                .accessibilityAddTraits(item.id == selection ? .isSelected : [])
+                .accessibilityIdentifier("emoji:" + item.character)
+                .id(item.id)
+            }
+        }
+    }
+
     /// What Return will do right now, judged from where your cursor is.
     private var hint: String {
         if !TextInsertion.pastingEnabled { return "↩ copies" }
@@ -499,18 +584,32 @@ struct EmojiScreen: View {
     }
 
     private func choose(_ item: EmojiItem) {
-        var list = recents.filter { $0 != item.character }
-        list.insert(item.character, at: 0)
-        UserDefaults.standard.set(Array(list.prefix(16)), forKey: "recentEmoji")
+        EmojiUsage.record(item.character)
         // Pasted if a text field has the cursor in the app in front, otherwise copied.
         TextInsertion.deliver(item.character, dismiss: dismiss)
     }
 
-    private func move(_ offset: Int) -> KeyPress.Result {
+    private func position(of id: String?) -> (row: Int, column: Int)? {
+        for (r, row) in gridRows.enumerated() {
+            if let c = row.firstIndex(where: { $0.id == id }) { return (r, c) }
+        }
+        return nil
+    }
+
+    private func move(horizontal offset: Int) -> KeyPress.Result {
         let ids = items.map(\.id)
         guard let index = ids.firstIndex(where: { $0 == selection }) else { return .ignored }
         let target = index + offset
         if ids.indices.contains(target) { selection = ids[target] }
+        return .handled
+    }
+
+    private func move(vertical offset: Int) -> KeyPress.Result {
+        let table = gridRows
+        guard let here = position(of: selection) else { return .ignored }
+        let row = here.row + offset
+        guard table.indices.contains(row) else { return .handled }
+        selection = table[row][min(here.column, table[row].count - 1)].id
         return .handled
     }
 }
