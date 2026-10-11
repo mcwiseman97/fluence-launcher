@@ -26,7 +26,7 @@ final class TitleBarSwipe {
             case .left: "layout:" + WindowLayout.leftHalf.rawValue
             case .right: "layout:" + WindowLayout.rightHalf.rawValue
             case .up: "layout:" + WindowLayout.maximize.rawValue
-            case .down: "restore"
+            case .down: "minimize"
             }
         }
     }
@@ -117,7 +117,9 @@ final class TitleBarSwipe {
     }
 
     private func perform(_ action: String, on window: AXUIElement, pid: Int32) {
-        if action == "restore" {
+        if action == "minimize" {
+            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        } else if action == "restore" {
             WindowManager.restore(window: window, pid: pid)
         } else if action.hasPrefix("layout:"), let layout = WindowLayout(rawValue: String(action.dropFirst(7))) {
             WindowManager.apply(layout, to: window, pid: pid)

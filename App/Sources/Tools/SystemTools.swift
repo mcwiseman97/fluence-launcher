@@ -292,6 +292,7 @@ struct WindowsOptions: View {
             ForEach(TitleBarSwipe.Direction.allCases) { direction in
                 Picker("Swipe \(direction.title.lowercased())", selection: swipeBinding(direction)) {
                     Text("Nothing").tag("none")
+                    Text("Minimize").tag("minimize")
                     Text("Restore Previous Size").tag("restore")
                     ForEach(WindowLayout.allCases) { layout in
                         Text(layout.rawValue).tag("layout:" + layout.rawValue)
