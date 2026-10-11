@@ -206,6 +206,7 @@ final class DockBarController {
         let rect = NSRect(x: x, y: panelFrame.maxY + 10, width: size.width, height: min(size.height, max(240, room)))
 
         let panel = DockPopoverPanel(size: rect.size)
+        panel.staysOpen = widget.staysOpen
         panel.onClose = { [weak self] in self?.popoverClosed(widget.id) }
         let content = widget.detail()
             .environment(\.dismissDockPopover, { [weak self] in self?.closePopover() })
@@ -246,6 +247,8 @@ final class DockBarController {
               placements[widgetID] != nil, isWidgetEnabled(widgetID) else { return }
         toggle(widget)
     }
+
+    func isPopupOpen(_ widgetID: String) -> Bool { openWidgetID == widgetID }
 
     func closePopover(relayout: Bool = true) {
         let wasOpen = openWidgetID != nil
@@ -319,11 +322,15 @@ final class DockPopoverPanel: NSPanel {
         animationBehavior = .utilityWindow
     }
 
+    /// When true the popup is not dismissed by clicking elsewhere (Esc, or its tile, still closes it).
+    var staysOpen = false
+
     override var canBecomeKey: Bool { true }
 
     override func cancelOperation(_ sender: Any?) { onClose?(); orderOut(nil) }
     override func resignKey() {
         super.resignKey()
+        guard !staysOpen else { return }
         onClose?()
         orderOut(nil)
     }
@@ -351,6 +358,7 @@ struct DockBarView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(DockTileButtonStyle())
+                    .modifier(DockTileDropModifier(widget: widget))
                     .overlay(alignment: .topTrailing) {
                         if let badge = widget.badge { DockBadgeView(state: badge) }
                     }
@@ -417,4 +425,64 @@ private struct DockPopoverShell: View {
             .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.62) }
             .padding(2)
     }
+}
+
+/// Makes a tile accept dropped files when its widget asks to, and opens the widget's popup if a drag lingers on it.
+private struct DockTileDropModifier: ViewModifier {
+    let widget: DockWidget
+    @State private var targeted = false
+    @State private var opener: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        if let accept = widget.acceptsFileDrops {
+            content
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(targeted ? 0.95 : 0), lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+                .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+                    FileDrop.urls(from: providers) { urls in accept(urls) }
+                    return true
+                }
+                .onChange(of: targeted) { _, isTargeted in
+                    opener?.cancel()
+                    guard isTargeted else { return }
+                    opener = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        if !Task.isCancelled { DockBarController.shared.setPopup(true, for: widget.id) }
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// Reads file URLs out of the item providers of a drop.
+enum FileDrop {
+    @MainActor
+    static func urls(from providers: [NSItemProvider], completion: @escaping @MainActor ([URL]) -> Void) {
+        let group = DispatchGroup()
+        let collected = LockedURLs()
+        for provider in providers where provider.hasItemConformingToTypeIdentifier("public.file-url") {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: "public.file-url", options: nil) { item, _ in
+                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) { collected.add(url) }
+                else if let url = item as? URL { collected.add(url) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let urls = collected.all
+            MainActor.assumeIsolated { if !urls.isEmpty { completion(urls) } }
+        }
+    }
+}
+
+private final class LockedURLs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    var all: [URL] { lock.lock(); defer { lock.unlock() }; return urls }
 }

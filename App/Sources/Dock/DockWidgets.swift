@@ -28,6 +28,11 @@ struct DockWidget: Identifiable {
     var performAction: (@MainActor (String) -> Void)?
     /// A badge a widget can show on its tile.
     var badge: DockBadgeState?
+    /// Keeps the popup open when focus moves elsewhere, until it is closed from the widget or the tile.
+    /// For widgets you work with while using other apps, such as a shelf you drag files to and from.
+    var staysOpen = false
+    /// Makes the tile a drop target for files. While one is held over the tile the popup opens beneath it.
+    var acceptsFileDrops: (@MainActor ([URL]) -> Void)?
 }
 
 struct DockMenuAction: Identifiable {

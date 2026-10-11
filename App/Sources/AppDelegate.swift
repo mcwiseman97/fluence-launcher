@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncHotKeys()
         HyperKeyService.shared.apply()
         ExternalDockWidgetHost.shared.reload()
+        ShelfShake.shared.start()
         DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown() }

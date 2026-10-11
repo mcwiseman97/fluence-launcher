@@ -1,4 +1,5 @@
 import AppKit
+import FluenceData
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -14,8 +15,10 @@ extension BuiltInDockWidgets {
         detailSize: CGSize(width: 440, height: 440),
         fittedSize: {
             let rows = max(1, Int((Double(min(ShelfModel.shared.items.count, 24)) / 4).rounded(.up)))
-            return CGSize(width: 440, height: CGFloat(150 + rows * 104))
-        }
+            return CGSize(width: 440, height: CGFloat(170 + rows * 104))
+        },
+        staysOpen: true,
+        acceptsFileDrops: { ShelfModel.shared.add($0) }
     )
 }
 
@@ -66,41 +69,23 @@ final class ShelfModel {
     }
 
     private func save() { DockWidgetStore.save(items, widget: "shelf", file: "items.json") }
-
-    /// Reads file URLs out of a drop, however many items were dragged.
-    func accept(_ providers: [NSItemProvider]) -> Bool {
-        let wanted = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-        guard !wanted.isEmpty else { return false }
-        for provider in wanted {
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                var url: URL?
-                if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
-                else if let found = item as? URL { url = found }
-                guard let url else { return }
-                Task { @MainActor in ShelfModel.shared.add([url]) }
-            }
-        }
-        return true
-    }
 }
 
 private struct ShelfTile: View {
     @State private var model = ShelfModel.shared
-    @State private var targeted = false
 
     var body: some View {
-        DockTileLabel(symbol: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down",
+        DockTileLabel(symbol: "tray.and.arrow.down",
                       value: model.items.isEmpty ? "Shelf" : "\(model.items.count)",
-                      caption: targeted ? "drop" : (model.items.isEmpty ? "drop" : "files"),
-                      tint: targeted ? .accentColor : .primary)
-            .contentShape(.rect)
-            .onDrop(of: [.fileURL], isTargeted: $targeted) { model.accept($0) }
+                      caption: model.items.isEmpty ? "drop" : "files")
     }
 }
 
 private struct ShelfPopup: View {
     @State private var model = ShelfModel.shared
     @State private var targeted = false
+    @AppStorage(ShelfShake.enabledKey) private var shake = true
+    @Environment(\.dismissDockPopover) private var dismissPopover
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
@@ -114,6 +99,11 @@ private struct ShelfPopup: View {
                         .controlSize(.small)
                         .accessibilityIdentifier("shelf-clear")
                 }
+                Button { dismissPopover() } label: { Image(systemName: "xmark").frame(width: 22, height: 22).contentShape(.rect) }
+                    .buttonStyle(DockRowButtonStyle())
+                    .help("Close the shelf")
+                    .accessibilityLabel("Close the shelf")
+                    .accessibilityIdentifier("shelf-close")
             }
             if model.items.isEmpty {
                 VStack(spacing: 8) {
@@ -131,6 +121,11 @@ private struct ShelfPopup: View {
                 .scrollIndicators(.hidden)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 8) {
+            Toggle("Shake a file you're dragging to open the shelf", isOn: $shake)
+                .toggleStyle(.switch).controlSize(.small).font(.caption)
+                .accessibilityIdentifier("shelf-shake")
+        }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay {
@@ -139,7 +134,10 @@ private struct ShelfPopup: View {
                 .padding(6)
                 .allowsHitTesting(false)
         }
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { model.accept($0) }
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            FileDrop.urls(from: providers) { model.add($0) }
+            return true
+        }
         .onAppear { model.prune() }
     }
 
@@ -172,5 +170,123 @@ private struct ShelfPopup: View {
         .accessibilityLabel(url.lastPathComponent)
         .accessibilityIdentifier("shelf-item-" + item.id.uuidString)
         .accessibilityAction(named: "Remove from Shelf") { model.remove(item.id) }
+    }
+}
+
+
+// MARK: - Shake to open
+
+/// Watches for a file being dragged and shaken. A shake opens the shelf next to the pointer (or its Dock popup),
+/// so a file that is already in your hand can be set down without going anywhere first.
+@MainActor
+final class ShelfShake {
+    static let shared = ShelfShake()
+    static let enabledKey = "shelfShakeEnabled"
+
+    private var monitors: [Any] = []
+    private var downCount = 0
+    private var samples: [(time: TimeInterval, x: CGFloat)] = []
+    private var lastTrigger: TimeInterval = 0
+    private var floating: DockPopoverPanel?
+
+    /// Dock widgets and the bar can be off; the shake only works while the shelf is available.
+    private var available: Bool {
+        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+    }
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        let down = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { _ in
+            MainActor.assumeIsolated { ShelfShake.shared.began() }
+        }
+        let drag = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { event in
+            let time = event.timestamp
+            MainActor.assumeIsolated { ShelfShake.shared.dragged(x: NSEvent.mouseLocation.x, time: time) }
+        }
+        monitors = [down, drag].compactMap { $0 }
+    }
+
+    func stop() {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors = []
+        floating?.orderOut(nil)
+        floating = nil
+    }
+
+    private func began() {
+        downCount = NSPasteboard(name: .drag).changeCount
+        samples.removeAll()
+    }
+
+    private func dragged(x: CGFloat, time: TimeInterval) {
+        guard available else { return }
+        let pasteboard = NSPasteboard(name: .drag)
+        // Only a drag that put files on the drag pasteboard counts, not text selection or window moves.
+        guard pasteboard.changeCount != downCount,
+              pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else { return }
+        samples.append((time, x))
+        samples.removeAll { time - $0.time > 0.8 }
+        guard time - lastTrigger > 1.5, Self.isShake(samples.map(\.x)) else { return }
+        lastTrigger = time
+        samples.removeAll()
+        present()
+    }
+
+    /// Three or more back-and-forth reversals, each at least 35 points wide, within the window of samples.
+    nonisolated static func isShake(_ xs: [CGFloat]) -> Bool {
+        guard xs.count >= 6 else { return false }
+        var reversals = 0
+        var direction: CGFloat = 0
+        var anchor = xs[0]
+        for x in xs.dropFirst() {
+            let delta = x - anchor
+            guard abs(delta) >= 35 else { continue }
+            let sign: CGFloat = delta > 0 ? 1 : -1
+            if direction != 0, sign != direction { reversals += 1 }
+            direction = sign
+            anchor = x
+        }
+        return reversals >= 3
+    }
+
+    private func present() {
+        let bar = DockBarController.shared
+        if bar.isEnabled, bar.isWidgetEnabled("shelf") {
+            bar.setPopup(true, for: "shelf")
+            if bar.isPopupOpen("shelf") { return }
+        }
+        showFloating()
+    }
+
+    /// A shelf beside the pointer, for when the Dock bar is off.
+    private func showFloating() {
+        floating?.orderOut(nil)
+        let size = CGSize(width: 440, height: 300)
+        let panel = DockPopoverPanel(size: size)
+        panel.staysOpen = true
+        panel.hasShadow = true
+        panel.onClose = { [weak self] in self?.floating = nil }
+        let content = ShelfFloatingContent()
+            .environment(\.dismissDockPopover, { [weak self] in self?.floating?.orderOut(nil); self?.floating = nil })
+            .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStore.makeContainer(inMemory: true)))
+        let host = NSHostingView(rootView: content)
+        host.sizingOptions = []
+        panel.contentView = host
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
+        var x = mouse.x + 40
+        if x + size.width > visible.maxX - 8 { x = mouse.x - 40 - size.width }
+        let y = min(max(mouse.y - size.height / 2, visible.minY + 8), visible.maxY - size.height - 8)
+        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        panel.orderFrontRegardless()
+        floating = panel
+    }
+}
+
+private struct ShelfFloatingContent: View {
+    var body: some View {
+        ShelfPopup()
+            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.62) }
     }
 }
