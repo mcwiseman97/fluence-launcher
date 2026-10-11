@@ -134,6 +134,7 @@ struct MenuBarPanelView: View {
                 Text("Your Mac, at a glance.").font(.callout).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            MemoryMeter()
         }
         .padding(.horizontal, 4)
     }
