@@ -25,7 +25,7 @@ struct SettingsPane: Identifiable, Hashable {
 enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`).
     static var panes: [SettingsPane] {
-        [.general, .appearance, .shortcuts, .extensions, .extensionStore, .appsAndSearch]
+        [.general, .appearance, .shortcuts, .dockBar, .extensions, .extensionStore, .appsAndSearch]
             + ToolRegistry.tools.map(\.settingsPane)
             + [.about]
     }

@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(appDelegate: self)
         syncHotKeys()
         HyperKeyService.shared.apply()
+        DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HyperKeyService.shared.shutdown() }
         }

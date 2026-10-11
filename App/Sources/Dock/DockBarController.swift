@@ -1,0 +1,295 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// The widget bar that sits beside the macOS Dock. It follows the Dock's position and size, so when apps are added
+/// or removed it moves to make room, and it hides while the Dock is auto-hidden.
+///
+/// macOS has no way to add to the Dock itself, so this is a pair of glass panels placed against its left and right
+/// edges at the Dock's height. Widgets on the left sit before the Dock, widgets on the right after it.
+@MainActor
+@Observable
+final class DockBarController {
+    static let shared = DockBarController()
+
+    static let enabledKey = "dockBarEnabled"
+    static let sidesKey = "dockWidgetSides"
+    static let disabledKey = "dockWidgetDisabled"
+    static let foldersKey = "dockFolders"
+
+    enum Status: Equatable {
+        case off
+        case needsAccessibility
+        case unsupportedOrientation(String)
+        case dockUnavailable
+        case active
+        case hiddenWithDock
+    }
+
+    private(set) var status = Status.off
+    @ObservationIgnored private var panels: [DockWidget.Side: DockBarPanel] = [:]
+    @ObservationIgnored private var popover: DockPopoverPanel?
+    @ObservationIgnored private var openWidgetID: String?
+
+    private let gap: CGFloat = 8
+    private let tileSpacing: CGFloat = 6
+    private let padding: CGFloat = 8
+
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+
+    // MARK: Widgets
+
+    /// Every widget that exists, in bar order.
+    func allWidgets() -> [DockWidget] {
+        [BuiltInDockWidgets.systemMonitor, BuiltInDockWidgets.storage, BuiltInDockWidgets.notes]
+            + folders().map(BuiltInDockWidgets.folder)
+    }
+
+    func folders() -> [URL] {
+        let saved = UserDefaults.standard.stringArray(forKey: Self.foldersKey)
+        let paths = saved ?? [FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path].compactMap { $0 }
+        return paths.map { URL(fileURLWithPath: $0) }
+    }
+
+    func isWidgetEnabled(_ id: String) -> Bool {
+        !(UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? []).contains(id)
+    }
+
+    func setWidget(_ id: String, enabled: Bool) {
+        var disabled = Set(UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? [])
+        if enabled { disabled.remove(id) } else { disabled.insert(id) }
+        UserDefaults.standard.set(disabled.sorted(), forKey: Self.disabledKey)
+        layout()
+    }
+
+    func side(for widget: DockWidget) -> DockWidget.Side {
+        let saved = (UserDefaults.standard.dictionary(forKey: Self.sidesKey) as? [String: String])?[widget.id]
+        return saved.flatMap(DockWidget.Side.init(rawValue:)) ?? widget.defaultSide
+    }
+
+    func setSide(_ side: DockWidget.Side, for widget: DockWidget) {
+        var sides = (UserDefaults.standard.dictionary(forKey: Self.sidesKey) as? [String: String]) ?? [:]
+        sides[widget.id] = side.rawValue
+        UserDefaults.standard.set(sides, forKey: Self.sidesKey)
+        layout()
+    }
+
+    func addFolder(_ url: URL) {
+        var paths = folders().map(\.path)
+        guard !paths.contains(url.path) else { return }
+        paths.append(url.path)
+        UserDefaults.standard.set(paths, forKey: Self.foldersKey)
+        layout()
+    }
+
+    func removeFolder(_ url: URL) {
+        UserDefaults.standard.set(folders().map(\.path).filter { $0 != url.path }, forKey: Self.foldersKey)
+        layout()
+    }
+
+    // MARK: Lifecycle
+
+    /// Makes the bar match the setting. Safe to call at any time.
+    func apply() {
+        let monitor = DockMonitor.shared
+        if isEnabled {
+            monitor.onChange = { [weak self] in self?.layout() }
+            monitor.start()
+            layout()
+        } else {
+            monitor.stop()
+            monitor.onChange = nil
+            closePopover()
+            panels.values.forEach { $0.orderOut(nil) }
+            panels = [:]
+            status = .off
+        }
+    }
+
+    // MARK: Layout
+
+    func layout() {
+        guard isEnabled else { return }
+        let monitor = DockMonitor.shared
+        if monitor.needsAccessibility { return hideAll(.needsAccessibility) }
+        guard let dock = monitor.frame else { return hideAll(.dockUnavailable) }
+        guard monitor.orientation == .bottom else {
+            return hideAll(.unsupportedOrientation(monitor.orientation.rawValue))
+        }
+
+        let enabled = allWidgets().filter { isWidgetEnabled($0.id) }
+        let barHeight = dock.height + 2
+        let tileSize = barHeight - 2 * padding + 2
+        let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: dock.midX, y: dock.midY)) } ?? NSScreen.main
+
+        for side in [DockWidget.Side.left, .right] {
+            let widgets = enabled.filter { self.side(for: $0) == side }
+            guard !widgets.isEmpty else {
+                panels[side]?.orderOut(nil)
+                continue
+            }
+            let width = CGFloat(widgets.count) * tileSize + CGFloat(widgets.count - 1) * tileSpacing + 2 * padding
+            var x = side == .left ? dock.minX - gap - width : dock.maxX + gap
+            if let visible = screen?.frame { x = min(max(x, visible.minX + 4), visible.maxX - width - 4) }
+            let frame = NSRect(x: x, y: dock.midY - barHeight / 2, width: width, height: barHeight)
+
+            let panel = panels[side] ?? DockBarPanel()
+            panels[side] = panel
+            panel.contentView = NSHostingView(rootView: DockBarView(
+                widgets: widgets, tileSize: tileSize, spacing: tileSpacing, padding: padding,
+                select: { [weak self] widget, index in self?.toggle(widget, side: side, index: index, tileSize: tileSize, panelFrame: frame) }
+            ))
+            panel.setFrame(frame, display: true)
+            panel.alphaValue = monitor.isHiddenAway ? 0 : 1
+            panel.ignoresMouseEvents = monitor.isHiddenAway
+            panel.orderFrontRegardless()
+        }
+        if monitor.isHiddenAway { closePopover() }
+        status = monitor.isHiddenAway ? .hiddenWithDock : .active
+    }
+
+    private func hideAll(_ new: Status) {
+        panels.values.forEach { $0.orderOut(nil) }
+        closePopover()
+        status = new
+    }
+
+    // MARK: Popover
+
+    private func toggle(_ widget: DockWidget, side: DockWidget.Side, index: Int, tileSize: CGFloat, panelFrame: NSRect) {
+        if openWidgetID == widget.id {
+            closePopover()
+            return
+        }
+        closePopover()
+        let size = widget.detailSize
+        let tileCenter = panelFrame.minX + padding + CGFloat(index) * (tileSize + tileSpacing) + tileSize / 2
+        let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: tileCenter, y: panelFrame.midY)) } ?? NSScreen.main
+        var x = tileCenter - size.width / 2
+        if let frame = screen?.frame { x = min(max(x, frame.minX + 8), frame.maxX - size.width - 8) }
+        let rect = NSRect(x: x, y: panelFrame.maxY + 10, width: size.width, height: size.height)
+
+        let panel = DockPopoverPanel(size: size)
+        panel.onClose = { [weak self] in self?.popoverClosed(widget.id) }
+        let content = widget.detail()
+            .environment(\.dismissDockPopover, { [weak self] in self?.closePopover() })
+            .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStoreFallback.container()))
+        panel.contentView = NSHostingView(rootView: DockPopoverShell(content: AnyView(content)))
+        panel.setFrame(rect, display: true)
+        panel.makeKeyAndOrderFront(nil)
+        popover = panel
+        openWidgetID = widget.id
+    }
+
+    func closePopover() {
+        popover?.onClose = nil
+        popover?.orderOut(nil)
+        popover = nil
+        openWidgetID = nil
+    }
+
+    private func popoverClosed(_ id: String) {
+        if openWidgetID == id {
+            popover = nil
+            openWidgetID = nil
+        }
+    }
+}
+
+import FluenceData
+
+/// Used only if the app's own container were missing, so the popover still builds.
+private enum FluenceStoreFallback {
+    @MainActor static func container() throws -> ModelContainer { try FluenceStore.makeContainer(inMemory: true) }
+}
+import SwiftData
+
+// MARK: - Windows
+
+/// A borderless, non-activating strip that floats at the Dock's window level.
+final class DockBarPanel: NSPanel {
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isFloatingPanel = true
+        // One above the Dock, so the bar is never hidden behind it when they touch.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// The window a widget's detail view opens in.
+final class DockPopoverPanel: NSPanel {
+    var onClose: (() -> Void)?
+
+    init(size: CGSize) {
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isFloatingPanel = true
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 2)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .utilityWindow
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) { onClose?(); orderOut(nil) }
+    override func resignKey() {
+        super.resignKey()
+        onClose?()
+        orderOut(nil)
+    }
+}
+
+// MARK: - Views
+
+struct DockBarView: View {
+    let widgets: [DockWidget]
+    let tileSize: CGFloat
+    let spacing: CGFloat
+    let padding: CGFloat
+    let select: (DockWidget, Int) -> Void
+
+    var body: some View {
+        GlassEffectContainer {
+            HStack(spacing: spacing) {
+                ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
+                    Button { select(widget, index) } label: {
+                        widget.tile()
+                            .frame(width: tileSize, height: tileSize)
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .help(widget.title)
+                    .accessibilityLabel(widget.title)
+                    .accessibilityIdentifier("dock-tile-" + widget.id)
+                }
+            }
+            .padding(padding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+    }
+}
+
+private struct DockPopoverShell: View {
+    let content: AnyView
+    var body: some View {
+        content
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(2)
+    }
+}

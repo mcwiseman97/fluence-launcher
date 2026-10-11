@@ -158,7 +158,7 @@ struct NotesView: View {
     }
 }
 
-private struct NoteEditor: View {
+struct NoteEditor: View {
     @Bindable var note: Note
     var focusToken: Int
 
