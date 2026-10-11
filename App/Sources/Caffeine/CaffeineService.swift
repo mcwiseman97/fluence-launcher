@@ -78,6 +78,10 @@ final class CaffeineService {
     @ObservationIgnored private var remainingWhenPaused: TimeInterval?
     @ObservationIgnored private var lidEngaged = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var heartbeat: Timer?
+
+    /// A session that was running when the app last quit is picked up again if the app comes back within this long.
+    private static let resumeWindow: TimeInterval = 15 * 60
 
     private init() {
         let d = UserDefaults.standard
@@ -111,11 +115,48 @@ final class CaffeineService {
             Task { _ = await Self.setLidSleepDisabled(false); defaults.set(false, forKey: "caffeineLidEngaged") }
         }
         syncAutomation()
+        resumeSavedSession()
         if startOnLaunch, !isActive { start(for: defaultDuration) }
+    }
+
+    // MARK: Surviving a restart
+
+    private func saveSession() {
+        guard isActive, !startedAutomatically else { defaults.removeObject(forKey: "caffeineSession"); return }
+        var session: [String: Any] = ["savedAt": Date().timeIntervalSince1970]
+        if let until { session["until"] = until.timeIntervalSince1970 }
+        if let sessionSeconds { session["seconds"] = sessionSeconds }
+        defaults.set(session, forKey: "caffeineSession")
+    }
+
+    private func clearSavedSession() {
+        defaults.removeObject(forKey: "caffeineSession")
+        heartbeat?.invalidate()
+        heartbeat = nil
+    }
+
+    /// Picks a running session back up after the app was restarted (an update, or a crash), so the Mac, and the
+    /// display if that is how it was set, stays awake through it.
+    private func resumeSavedSession() {
+        guard !isActive, let saved = defaults.dictionary(forKey: "caffeineSession"),
+              let savedAt = saved["savedAt"] as? TimeInterval,
+              Date().timeIntervalSince1970 - savedAt < Self.resumeWindow else {
+            defaults.removeObject(forKey: "caffeineSession")
+            return
+        }
+        if let untilStamp = saved["until"] as? TimeInterval {
+            let remaining = untilStamp - Date().timeIntervalSince1970
+            guard remaining > 5 else { defaults.removeObject(forKey: "caffeineSession"); return }
+            start(for: remaining)
+            sessionSeconds = saved["seconds"] as? TimeInterval
+        } else {
+            start(for: nil)
+        }
     }
 
     /// Releases everything; called when the app quits.
     func shutdown() {
+        saveSession()
         if lidEngaged { _ = Self.runPrivileged("/usr/bin/pmset -a disablesleep 0"); defaults.set(false, forKey: "caffeineLidEngaged") }
         if isActive { IOPMAssertionRelease(assertion) }
     }
@@ -136,6 +177,11 @@ final class CaffeineService {
         scheduleEnd(after: duration)
         syncNudge()
         applyLid()
+        saveSession()
+        heartbeat?.invalidate()
+        heartbeat = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+            MainActor.assumeIsolated { CaffeineService.shared.saveSession() }
+        }
     }
 
     func stop() {
@@ -150,6 +196,7 @@ final class CaffeineService {
         remainingWhenPaused = nil
         syncNudge()
         applyLid()
+        clearSavedSession()
     }
 
     /// Starts with the default duration, or stops if already running.
