@@ -19,13 +19,25 @@ final class DockMonitor {
     private(set) var needsAccessibility = false
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var interval: TimeInterval = 0.3
+    @ObservationIgnored private var pollCount = 0
 
     func start() {
         guard timer == nil else { return }
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
+        scheduleTimer()
+    }
+
+    /// An auto-hiding Dock slides in and out, so the bar has to follow it frame by frame; a fixed Dock only
+    /// changes when apps come and go.
+    private func scheduleTimer() {
+        timer?.invalidate()
+        let autohides = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
+        interval = autohides ? 1.0 / 60.0 : 0.3
+        timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
+        RunLoop.main.add(timer!, forMode: .common)
     }
 
     func stop() {
@@ -34,6 +46,12 @@ final class DockMonitor {
     }
 
     private func poll() {
+        pollCount += 1
+        // Re-check the auto-hide setting about once a second so toggling it in System Settings takes effect.
+        if pollCount % Int(max(1, 1 / interval)) == 0 {
+            let autohides = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
+            if autohides != (interval < 0.1) { scheduleTimer() }
+        }
         let defaults = UserDefaults(suiteName: "com.apple.dock")
         let newOrientation = Orientation(rawValue: defaults?.string(forKey: "orientation") ?? "bottom") ?? .bottom
         guard AXIsProcessTrusted() else {
@@ -74,8 +92,8 @@ final class DockMonitor {
         // An auto-hidden Dock parks itself just past its screen edge.
         let screen = NSScreen.screens.first { $0.frame.insetBy(dx: -2, dy: -2).intersects(appKit) } ?? NSScreen.main
         let visibleHeight = screen.map { appKit.intersection($0.frame).height } ?? appKit.height
-        update(frame: appKit, orientation: newOrientation, hidden: visibleHeight < appKit.height - 4 && newOrientation == .bottom,
-               needsAccessibility: false)
+        _ = visibleHeight
+        update(frame: appKit, orientation: newOrientation, hidden: false, needsAccessibility: false)
     }
 
     private func update(frame new: CGRect?, orientation newOrientation: Orientation, hidden: Bool, needsAccessibility needs: Bool) {

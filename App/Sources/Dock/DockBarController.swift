@@ -118,8 +118,10 @@ final class DockBarController {
         }
 
         let enabled = allWidgets().filter { isWidgetEnabled($0.id) }
-        let barHeight = dock.height + 2
-        let tileSize = barHeight - 2 * padding + 2
+        // The Dock's visible background is as tall as its accessibility list, a few points lower on screen.
+        let barHeight = dock.height - 1
+        let drop = (dock.height * 0.07).rounded()
+        let tileSize = barHeight - 2 * padding
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: dock.midX, y: dock.midY)) } ?? NSScreen.main
 
         for side in [DockWidget.Side.left, .right] {
@@ -131,21 +133,28 @@ final class DockBarController {
             let width = CGFloat(widgets.count) * tileSize + CGFloat(widgets.count - 1) * tileSpacing + 2 * padding
             var x = side == .left ? dock.minX - gap - width : dock.maxX + gap
             if let visible = screen?.frame { x = min(max(x, visible.minX + 4), visible.maxX - width - 4) }
-            let frame = NSRect(x: x, y: dock.midY - barHeight / 2, width: width, height: barHeight)
+            let frame = NSRect(x: x, y: dock.minY - drop, width: width, height: barHeight)
 
             let panel = panels[side] ?? DockBarPanel()
             panels[side] = panel
-            panel.contentView = NSHostingView(rootView: DockBarView(
-                widgets: widgets, tileSize: tileSize, spacing: tileSpacing, padding: padding,
-                select: { [weak self] widget, index in self?.toggle(widget, side: side, index: index, tileSize: tileSize, panelFrame: frame) }
-            ))
-            panel.setFrame(frame, display: true)
-            panel.alphaValue = monitor.isHiddenAway ? 0 : 1
-            panel.ignoresMouseEvents = monitor.isHiddenAway
+            // Rebuilding the content only when the widgets or tile size change keeps sliding smooth.
+            let signature = widgets.map(\.id).joined(separator: ",") + "|\(Int(tileSize))"
+            if panel.signature != signature {
+                panel.signature = signature
+                panel.contentView = NSHostingView(rootView: DockBarView(
+                    widgets: widgets, tileSize: tileSize, spacing: tileSpacing, padding: padding,
+                    select: { [weak self, weak panel] widget, index in
+                        guard let panel else { return }
+                        self?.toggle(widget, side: side, index: index, tileSize: tileSize, panelFrame: panel.frame)
+                    }
+                ))
+            }
+            // Follows the Dock exactly, including while it slides in and out; a Dock off screen takes the bar with it.
+            if panel.frame != frame { panel.setFrame(frame, display: false) }
+            panel.alphaValue = 1
             panel.orderFrontRegardless()
         }
-        if monitor.isHiddenAway { closePopover() }
-        status = monitor.isHiddenAway ? .hiddenWithDock : .active
+        status = .active
     }
 
     private func hideAll(_ new: Status) {
@@ -208,6 +217,12 @@ import SwiftData
 
 /// A borderless, non-activating strip that floats at the Dock's window level.
 final class DockBarPanel: NSPanel {
+    /// What the current content was built for, so it is only rebuilt when that changes.
+    var signature = ""
+
+    /// The bar must be able to follow the Dock below the screen edge when the Dock auto-hides.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isOpaque = false
