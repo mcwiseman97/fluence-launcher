@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "FluenceTools", targets: ["FluenceTools"]),
         // Chat clients for Anthropic and OpenAI-compatible servers (including local ones), plus Keychain storage.
         .library(name: "FluenceAI", targets: ["FluenceAI"]),
+        // A small real-time audio relay (C) used by the Audio Matrix dock widget.
+        .library(name: "AudioRelay", targets: ["AudioRelay"]),
     ],
     targets: [
         .target(name: "FluenceExtensions"),
@@ -26,6 +28,7 @@ let package = Package(
         .target(name: "FluenceXPC"),
         .target(name: "FluenceTools"),
         .testTarget(name: "FluenceToolsTests", dependencies: ["FluenceTools", "FluenceXPC"]),
+        .target(name: "AudioRelay", publicHeadersPath: "include", linkerSettings: [.linkedFramework("CoreAudio")]),
         .target(name: "FluenceAI"),
         .testTarget(name: "FluenceAITests", dependencies: ["FluenceAI"]),
     ]

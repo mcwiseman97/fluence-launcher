@@ -16,6 +16,11 @@ struct DockWidget: Identifiable {
     /// What opens when the tile is clicked.
     let detail: @MainActor () -> AnyView
     var detailSize = CGSize(width: 340, height: 360)
+    /// A wider tile with room for a line of live values. Widgets that have one can be switched to it in Settings.
+    var inline: (@MainActor () -> AnyView)?
+    var inlineWidth: CGFloat = 240
+    /// Called when the app quits, so a widget can release anything it holds (audio routes, devices).
+    var close: (@MainActor () -> Void)?
 }
 
 /// The compact face of a widget: a symbol, a value and a caption, in the same layout for every widget.

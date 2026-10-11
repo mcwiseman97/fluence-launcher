@@ -67,14 +67,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HyperKeyService.shared.apply()
         DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { HyperKeyService.shared.shutdown() }
+                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown() }
                 exit(0)
             }
             source.resume()

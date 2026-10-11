@@ -13,13 +13,6 @@ enum BuiltInDockWidgets {
         detailSize: CGSize(width: 340, height: 380)
     )
 
-    static let storage = DockWidget(
-        id: "storage", title: "Storage", symbol: "externaldrive",
-        tile: { AnyView(StorageTile()) },
-        detail: { AnyView(StorageDetail()) },
-        detailSize: CGSize(width: 380, height: 440)
-    )
-
     static let notes = DockWidget(
         id: "notes", title: "Quick Notes", symbol: "note.text",
         tile: { AnyView(DockTileLabel(symbol: "note.text", value: "Notes", caption: "write")) },
@@ -81,74 +74,6 @@ private struct SystemMonitorDetail: View {
                 Text(value).monospacedDigit().foregroundStyle(.secondary)
             }
             DockSparkline(values: history, maximum: maximum, tint: tint)
-        }
-    }
-}
-
-// MARK: Storage
-
-private struct StorageTile: View {
-    @State private var storage = StorageService.shared
-    var body: some View {
-        let external = storage.volumes.filter { !$0.isInternal }.count
-        DockTileLabel(symbol: "externaldrive", value: "\(storage.volumes.count)",
-                      caption: external > 0 ? "\(external) ext" : "vols")
-    }
-}
-
-private struct StorageDetail: View {
-    @State private var storage = StorageService.shared
-    @State private var stats = SystemStats.shared
-
-    var body: some View {
-        DockPopoverContent(title: "Storage", symbol: "externaldrive") {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(storage.volumes) { volume in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Image(systemName: volume.isInternal ? "internaldrive" : "externaldrive.fill")
-                                Text(volume.name).font(.subheadline.weight(.medium))
-                                Spacer()
-                                if volume.isEjectable && !volume.isInternal {
-                                    Button("Eject") { storage.eject(volume) }
-                                        .buttonStyle(.bordered).controlSize(.small)
-                                        .accessibilityIdentifier("dock-eject-" + volume.name)
-                                }
-                            }
-                            ProgressView(value: volume.fraction).tint(volume.fraction > 0.9 ? .red : .accentColor)
-                            Text("\(DockFormat.bytes(Double(volume.used))) used · \(DockFormat.bytes(Double(volume.available))) free of \(DockFormat.bytes(Double(volume.total)))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    if !storage.unmounted.isEmpty {
-                        Text("Not mounted").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        ForEach(storage.unmounted) { disk in
-                            HStack {
-                                Label(disk.name, systemImage: "externaldrive.badge.plus")
-                                Spacer()
-                                Button("Mount") { storage.mount(disk) }.buttonStyle(.bordered).controlSize(.small)
-                            }
-                        }
-                    }
-                    Text("Disk activity").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    ForEach(stats.drives) { drive in
-                        HStack {
-                            Text(drive.name).lineLimit(1)
-                            Spacer()
-                            Text("↓ \(DockFormat.rate(drive.readRate))  ↑ \(DockFormat.rate(drive.writeRate))")
-                                .monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        .font(.caption)
-                    }
-                    if let message = storage.message {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .scrollIndicators(.never)
-            .onAppear { stats.acquire(); storage.refresh() }
-            .onDisappear { stats.release() }
         }
     }
 }

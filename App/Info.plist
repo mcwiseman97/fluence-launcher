@@ -24,5 +24,9 @@
 	<string>public.app-category.productivity</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.</string>
 </dict>
 </plist>

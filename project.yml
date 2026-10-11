@@ -67,6 +67,8 @@ targets:
         product: FluenceTools
       - package: FluenceKit
         product: FluenceAI
+      - package: FluenceKit
+        product: AudioRelay
       - target: ClipboardWatcher
         embed: true
         codeSign: true
@@ -77,10 +79,13 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
+        NSAudioCaptureUsageDescription: Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.
+        NSBluetoothAlwaysUsageDescription: Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.
         LSApplicationCategoryType: public.app-category.productivity
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher
+        CODE_SIGN_ENTITLEMENTS: App/FluenceLauncher.entitlements
         PRODUCT_NAME: Fluence Launcher
         SWIFT_VERSION: "6.0"
         # A stable signing identity keeps macOS privacy permissions (Accessibility etc.) across rebuilds.

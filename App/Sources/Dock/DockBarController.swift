@@ -16,6 +16,7 @@ final class DockBarController {
     static let sidesKey = "dockWidgetSides"
     static let disabledKey = "dockWidgetDisabled"
     static let foldersKey = "dockFolders"
+    static let wideKey = "dockWidgetWide"
 
     enum Status: Equatable {
         case off
@@ -41,7 +42,8 @@ final class DockBarController {
 
     /// Every widget that exists, in bar order.
     func allWidgets() -> [DockWidget] {
-        [BuiltInDockWidgets.systemMonitor, BuiltInDockWidgets.storage, BuiltInDockWidgets.notes]
+        [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
+         PortedDockWidgets.peripheralMatrix, BuiltInDockWidgets.notes]
             + folders().map(BuiltInDockWidgets.folder)
     }
 
@@ -65,6 +67,22 @@ final class DockBarController {
     func side(for widget: DockWidget) -> DockWidget.Side {
         let saved = (UserDefaults.standard.dictionary(forKey: Self.sidesKey) as? [String: String])?[widget.id]
         return saved.flatMap(DockWidget.Side.init(rawValue:)) ?? widget.defaultSide
+    }
+
+    func isWide(_ widget: DockWidget) -> Bool {
+        widget.inline != nil && (UserDefaults.standard.stringArray(forKey: Self.wideKey) ?? []).contains(widget.id)
+    }
+
+    func setWide(_ wide: Bool, for widget: DockWidget) {
+        var ids = Set(UserDefaults.standard.stringArray(forKey: Self.wideKey) ?? [])
+        if wide { ids.insert(widget.id) } else { ids.remove(widget.id) }
+        UserDefaults.standard.set(ids.sorted(), forKey: Self.wideKey)
+        layout()
+    }
+
+    /// Releases anything widgets hold, such as audio routes. Called when the app quits.
+    func shutdown() {
+        allWidgets().forEach { $0.close?() }
     }
 
     func setSide(_ side: DockWidget.Side, for widget: DockWidget) {
@@ -130,7 +148,8 @@ final class DockBarController {
                 panels[side]?.orderOut(nil)
                 continue
             }
-            let width = CGFloat(widgets.count) * tileSize + CGFloat(widgets.count - 1) * tileSpacing + 2 * padding
+            let widths = widgets.map { isWide($0) ? $0.inlineWidth : tileSize }
+            let width = widths.reduce(0, +) + CGFloat(widgets.count - 1) * tileSpacing + 2 * padding
             var x = side == .left ? dock.minX - gap - width : dock.maxX + gap
             if let visible = screen?.frame { x = min(max(x, visible.minX + 4), visible.maxX - width - 4) }
             let frame = NSRect(x: x, y: dock.minY - drop, width: width, height: barHeight)
@@ -138,14 +157,18 @@ final class DockBarController {
             let panel = panels[side] ?? DockBarPanel()
             panels[side] = panel
             // Rebuilding the content only when the widgets or tile size change keeps sliding smooth.
-            let signature = widgets.map(\.id).joined(separator: ",") + "|\(Int(tileSize))"
+            let signature = widgets.map { "\($0.id):\(isWide($0) ? "w" : "c")" }.joined(separator: ",") + "|\(Int(tileSize))"
             if panel.signature != signature {
                 panel.signature = signature
+                let wide = Set(widgets.filter { isWide($0) }.map(\.id))
+                var offsets: [CGFloat] = []
+                var running = padding
+                for width in widths { offsets.append(running + width / 2); running += width + tileSpacing }
                 panel.contentView = NSHostingView(rootView: DockBarView(
-                    widgets: widgets, tileSize: tileSize, spacing: tileSpacing, padding: padding,
+                    widgets: widgets, wide: wide, tileSize: tileSize, spacing: tileSpacing, padding: padding,
                     select: { [weak self, weak panel] widget, index in
                         guard let panel else { return }
-                        self?.toggle(widget, side: side, index: index, tileSize: tileSize, panelFrame: panel.frame)
+                        self?.toggle(widget, centerOffset: offsets[index], panelFrame: panel.frame)
                     }
                 ))
             }
@@ -165,20 +188,22 @@ final class DockBarController {
 
     // MARK: Popover
 
-    private func toggle(_ widget: DockWidget, side: DockWidget.Side, index: Int, tileSize: CGFloat, panelFrame: NSRect) {
+    private func toggle(_ widget: DockWidget, centerOffset: CGFloat, panelFrame: NSRect) {
         if openWidgetID == widget.id {
             closePopover()
             return
         }
         closePopover()
         let size = widget.detailSize
-        let tileCenter = panelFrame.minX + padding + CGFloat(index) * (tileSize + tileSpacing) + tileSize / 2
+        let tileCenter = panelFrame.minX + centerOffset
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: tileCenter, y: panelFrame.midY)) } ?? NSScreen.main
         var x = tileCenter - size.width / 2
         if let frame = screen?.frame { x = min(max(x, frame.minX + 8), frame.maxX - size.width - 8) }
-        let rect = NSRect(x: x, y: panelFrame.maxY + 10, width: size.width, height: size.height)
+        // Tall popovers are kept on screen.
+        let room = (screen?.visibleFrame.maxY ?? panelFrame.maxY + size.height + 20) - (panelFrame.maxY + 10) - 8
+        let rect = NSRect(x: x, y: panelFrame.maxY + 10, width: size.width, height: min(size.height, max(240, room)))
 
-        let panel = DockPopoverPanel(size: size)
+        let panel = DockPopoverPanel(size: rect.size)
         panel.onClose = { [weak self] in self?.popoverClosed(widget.id) }
         let content = widget.detail()
             .environment(\.dismissDockPopover, { [weak self] in self?.closePopover() })
@@ -272,6 +297,8 @@ final class DockPopoverPanel: NSPanel {
 
 struct DockBarView: View {
     let widgets: [DockWidget]
+    /// Widgets currently shown in their wide form.
+    let wide: Set<String>
     let tileSize: CGFloat
     let spacing: CGFloat
     let padding: CGFloat
@@ -282,8 +309,9 @@ struct DockBarView: View {
             HStack(spacing: spacing) {
                 ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
                     Button { select(widget, index) } label: {
-                        widget.tile()
-                            .frame(width: tileSize, height: tileSize)
+                        let isWide = wide.contains(widget.id) && widget.inline != nil
+                        (isWide ? widget.inline!() : widget.tile())
+                            .frame(width: isWide ? widget.inlineWidth : tileSize, height: tileSize)
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)

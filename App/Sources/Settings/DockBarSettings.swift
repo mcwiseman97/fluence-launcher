@@ -40,6 +40,11 @@ struct DockBarSettings: View {
                         .labelsHidden()
                         .frame(width: 140)
                         .accessibilityIdentifier("dockbar-side-" + widget.id)
+                        if widget.inline != nil {
+                            Toggle("Wide", isOn: wideBinding(widget))
+                                .toggleStyle(.checkbox)
+                                .accessibilityIdentifier("dockbar-wide-" + widget.id)
+                        }
                         Toggle("Show", isOn: enabledBinding(widget))
                             .labelsHidden()
                             .accessibilityLabel("Show \(widget.title)")
@@ -77,6 +82,11 @@ struct DockBarSettings: View {
     private func enabledBinding(_ widget: DockWidget) -> Binding<Bool> {
         Binding(get: { controller.isWidgetEnabled(widget.id) },
                 set: { controller.setWidget(widget.id, enabled: $0); revision += 1 })
+    }
+
+    private func wideBinding(_ widget: DockWidget) -> Binding<Bool> {
+        Binding(get: { controller.isWide(widget) },
+                set: { controller.setWide($0, for: widget); revision += 1 })
     }
 
     private func sideBinding(_ widget: DockWidget) -> Binding<DockWidget.Side> {
