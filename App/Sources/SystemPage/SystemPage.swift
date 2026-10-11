@@ -4,7 +4,8 @@ import SwiftUI
 /// The menu bar panel's System page: how the Mac is doing, what is using it, and a way to stop the culprits.
 struct SystemTab: View {
     @State private var model = SystemHealthModel.shared
-    @State private var sort = SystemHealthModel.Sort.cpu
+    /// Memory is what the page opens on; the last choice is remembered.
+    @AppStorage("systemPageSort") private var sort = SystemHealthModel.Sort.memory
     @State private var expanded: String?
     @State private var confirmingForce: String?
     @State private var message: String?
