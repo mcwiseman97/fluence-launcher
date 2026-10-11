@@ -66,7 +66,7 @@ final class GiphyClient {
     }
 
     /// Search results, or trending GIFs for an empty query.
-    func search(_ query: String, limit: Int = 24) async throws -> [GifItem] {
+    func search(_ query: String, limit: Int = 30, offset: Int = 0) async throws -> [GifItem] {
         guard let key else { throw Failure.noKey }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // Test runs can point at a local stand-in server.
@@ -75,7 +75,8 @@ final class GiphyClient {
             ?? "https://api.giphy.com/v1/gifs/"
         var components = URLComponents(string: base + (trimmed.isEmpty ? "trending" : "search"))!
         var items = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "limit", value: String(limit)),
-                     URLQueryItem(name: "rating", value: rating)]
+                     URLQueryItem(name: "rating", value: rating),
+                     URLQueryItem(name: "offset", value: String(offset))]
         if !trimmed.isEmpty { items.append(URLQueryItem(name: "q", value: trimmed)) }
         components.queryItems = items
         var request = URLRequest(url: components.url!)

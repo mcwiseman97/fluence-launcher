@@ -333,7 +333,7 @@ final class TypingAssist {
         gifTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self else { return }
-            guard let found = try? await GiphyClient.shared.search(query.replacingOccurrences(of: "_", with: " "), limit: 8),
+            guard let found = try? await GiphyClient.shared.search(query.replacingOccurrences(of: "_", with: " "), limit: 20),
                   !Task.isCancelled, self.gifQuery == query, !found.isEmpty else { return }
             self.gifs = found
             self.gifSelection = 0
@@ -544,7 +544,7 @@ private final class GifSuggestionPanel {
             window = panel
         }
         guard let window else { return }
-        let count = min(TypingAssist.shared.gifs.count, 5)
+        let count = min(TypingAssist.shared.gifs.count, 5)   // five show at once; the rest scroll
         let size = CGSize(width: CGFloat(count) * 108 + 16, height: 96 + 16)
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: caret.midX, y: caret.midY)) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
@@ -562,8 +562,10 @@ private struct GifSuggestionView: View {
     @State private var assist = TypingAssist.shared
 
     var body: some View {
+        ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
         HStack(spacing: 8) {
-            ForEach(Array(assist.gifs.prefix(5).enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(assist.gifs.enumerated()), id: \.element.id) { index, item in
                 AnimatedGif(url: item.previewURL)
                     .frame(width: 100, height: 80)
                     .background(Color.white.opacity(0.06))
@@ -575,9 +577,14 @@ private struct GifSuggestionView: View {
                     }
                     .onTapGesture { assist.chooseGif(index) }
                     .accessibilityIdentifier("gif-suggestion-\(index)")
+                    .id(index)
             }
         }
         .padding(8)
+        }
+        .scrollIndicators(.never)
+        .onChange(of: assist.gifSelection) { _, index in withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(index, anchor: .center) } }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { FrostedSurface(cornerRadius: 14) }
         .preferredColorScheme(.dark)

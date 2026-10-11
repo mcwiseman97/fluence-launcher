@@ -41,6 +41,8 @@ struct GifScreen: View {
     @State private var selection: String?
     @State private var message: String?
     @State private var loading = false
+    @State private var loadingMore = false
+    @State private var exhausted = false
     @State private var searchTask: Task<Void, Never>?
     private let columns = 3
     private let client = GiphyClient.shared
@@ -78,6 +80,7 @@ struct GifScreen: View {
                             .accessibilityLabel(item.title.isEmpty ? "GIF" : item.title)
                             .accessibilityIdentifier("gif:" + item.id)
                             .id(item.id)
+                            .onAppear { if item.id == items.last?.id { loadMore() } }
                         }
                     }
                     .padding(.horizontal, 6)
@@ -135,18 +138,34 @@ struct GifScreen: View {
             return
         }
         loading = true
+        exhausted = false
         let text = query
         Task {
             do {
                 let found = try await client.search(text)
                 guard text == query else { return }
                 items = found
+                exhausted = found.count < 10
                 selection = found.first?.id
                 message = found.isEmpty ? "No GIFs found." : nil
             } catch {
                 message = error.localizedDescription
             }
             loading = false
+        }
+    }
+
+    /// Fetches the next page when the end of the grid scrolls into view.
+    private func loadMore() {
+        guard !loadingMore, !exhausted, !items.isEmpty, client.hasKey else { return }
+        loadingMore = true
+        let text = query, have = items.count
+        Task {
+            defer { loadingMore = false }
+            guard let more = try? await client.search(text, offset: have), text == query else { return }
+            let known = Set(items.map(\.id))
+            let fresh = more.filter { !known.contains($0.id) }
+            if fresh.isEmpty { exhausted = true } else { items += fresh }
         }
     }
 
