@@ -218,6 +218,7 @@ struct IconPicker: View {
 /// be folded away.
 struct CaffeineMenuSection: View {
     @State private var caffeine = CaffeineService.shared
+    @State private var keyboard = KeyboardCleaning.shared
     @AppStorage("caffeineMenuOptionsOpen") private var optionsOpen = false
     @State private var choosingTime = false
     @State private var untilTime = Date().addingTimeInterval(3600)
@@ -266,6 +267,19 @@ struct CaffeineMenuSection: View {
                             .accessibilityIdentifier("menubar-caffeine-automation")
                         }
                         optionRow("cursorarrow.motionlines", "Move pointer slightly", $caffeine.movePointer, id: "menubar-caffeine-pointer")
+                        Divider().opacity(0.2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "keyboard").frame(width: 20).foregroundStyle(.secondary)
+                                Text("Keyboard cleaning").font(.system(size: 13))
+                                Spacer()
+                                Toggle("Keyboard cleaning", isOn: Binding(get: { keyboard.isOn }, set: { _ in keyboard.toggle() }))
+                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                                    .accessibilityIdentifier("menubar-keyboard-cleaning")
+                            }
+                            Text(keyboard.message ?? "Turns the keyboard off so you can wipe it. A Done button stays on screen.")
+                                .font(.system(size: 11)).foregroundStyle(keyboard.message == nil ? Color.secondary : Color.orange)
+                        }
                         Divider().opacity(0.2)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {

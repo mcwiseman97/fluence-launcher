@@ -88,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? dataContainer.mainContext.save()
             }
         }
+        if CommandLine.arguments.contains("--start-keyboard-cleaning") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
+        }
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
             RadialMenuController.shared.sync()
