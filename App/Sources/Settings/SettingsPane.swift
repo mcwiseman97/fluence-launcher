@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 /// One entry in the Settings sidebar and the screen it shows.
@@ -45,4 +46,14 @@ enum SettingsRegistry {
         "Launcher", "Dock Bar", "Extensions",
         "Write & Clipboard", "Find & Calculate", "Mac & Windows", "AI", "About",
     ]
+}
+
+
+/// Lets other parts of the app open Settings on a particular page.
+@MainActor
+@Observable
+final class SettingsNavigator {
+    static let shared = SettingsNavigator()
+    /// The id of the page to show; the Settings window picks it up and clears it.
+    var request: String?
 }

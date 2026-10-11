@@ -526,46 +526,6 @@ extension LauncherTool {
 
 // MARK: Caffeine
 
-@MainActor
-@Observable
-final class CaffeineService {
-    static let shared = CaffeineService()
-
-    private(set) var isActive = false
-    private(set) var until: Date?
-    @ObservationIgnored private var assertion: IOPMAssertionID = 0
-    @ObservationIgnored private var timer: Task<Void, Never>?
-
-    var keepDisplayAwake: Bool {
-        get { UserDefaults.standard.object(forKey: "caffeineDisplay") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "caffeineDisplay") }
-    }
-
-    func start(for duration: TimeInterval?) {
-        stop()
-        let type = keepDisplayAwake ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
-        guard IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                          "Fluence Launcher: Caffeine" as CFString, &assertion) == kIOReturnSuccess else { return }
-        isActive = true
-        until = duration.map { Date().addingTimeInterval($0) }
-        if let duration {
-            timer = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(duration))
-                if !Task.isCancelled { self?.stop() }
-            }
-        }
-    }
-
-    func stop() {
-        timer?.cancel()
-        timer = nil
-        if isActive { IOPMAssertionRelease(assertion) }
-        assertion = 0
-        isActive = false
-        until = nil
-    }
-}
-
 struct CaffeineScreen: View {
     let dismiss: () -> Void
     private let caffeine = CaffeineService.shared
@@ -586,23 +546,6 @@ struct CaffeineScreen: View {
             }
             return rows
         }
-    }
-}
-
-struct CaffeineOptions: View {
-    @State private var caffeine = CaffeineService.shared
-    @AppStorage(StatusItemController.leftClickTogglesKey) private var leftClick = true
-
-    var body: some View {
-        Section {
-            Toggle("Keep the display on as well", isOn: Binding(get: { caffeine.keepDisplayAwake }, set: { caffeine.keepDisplayAwake = $0 }))
-                .accessibilityIdentifier("caffeine-display")
-            Toggle("Left-click the menu bar icon to toggle Caffeine", isOn: $leftClick)
-                .accessibilityIdentifier("caffeine-left-click")
-            LabeledContent("Status") { Text(caffeine.isActive ? "Keeping your Mac awake" : "Off").foregroundStyle(.secondary)
-                .accessibilityIdentifier("caffeine-status") }
-            if caffeine.isActive { Button("Turn Off") { caffeine.stop() } }
-        } header: { Text("Caffeine") } footer: { Text("A menu bar cup shows while it is on. With the option above, a left click on the menu bar icon turns Caffeine on or off, and a right click opens the menu.") }
     }
 }
 

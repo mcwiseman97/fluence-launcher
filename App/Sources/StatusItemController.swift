@@ -46,13 +46,17 @@ final class StatusItemController: NSObject {
 
     private func refresh() {
         let caffeine = CaffeineService.shared
-        let symbol = caffeine.isActive ? "cup.and.saucer.fill" : MenuBarIcon.resolved(
+        let symbol = caffeine.isActive ? caffeine.iconSymbol : MenuBarIcon.resolved(
             UserDefaults.standard.string(forKey: MenuBarIcon.storageKey) ?? MenuBarIcon.defaultSymbol)
         var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Fluence Launcher")
         if caffeine.isActive {
             // Orange while Caffeine is on. A colored symbol can't be a template, so the system won't recolor it.
-            image = image?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemOrange]))
-            image?.isTemplate = false
+            if let color = caffeine.iconColor.nsColor {
+                image = image?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [color]))
+                image?.isTemplate = false
+            } else {
+                image?.isTemplate = true
+            }
         } else {
             image?.isTemplate = true
         }

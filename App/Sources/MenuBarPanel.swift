@@ -100,6 +100,10 @@ struct MenuBarPanelView: View {
             Group {
                 switch tab {
                 case .features: FeaturesTab(query: $query, openTool: openTool)
+                        .environment(\.openSettingsPane, { pane in
+                            SettingsNavigator.shared.request = pane
+                            openSettings()
+                        })
                 case .dock: DockTab()
                 case .app: AppTab(close: close)
                 case .uninstall: UninstallTab()
@@ -204,11 +208,6 @@ private struct FeaturesTab: View {
         }
     }
 
-    private var showsCaffeine: Bool {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        return needle.isEmpty || "keep awake caffeine".localizedCaseInsensitiveContains(needle)
-    }
-
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
@@ -234,20 +233,13 @@ private struct FeaturesTab: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if query.isEmpty { CaffeineMenuSection() }
                     Text("FEATURES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                         .padding(.leading, 6)
                     VStack(spacing: 0) {
-                        if showsCaffeine {
-                            row(symbol: "cup.and.saucer.fill", tint: .brown, title: "Keep Mac Awake",
-                                id: "menubar-toggle-caffeine",
-                                isOn: Binding(
-                                    get: { caffeine.isActive },
-                                    set: { $0 ? caffeine.start(for: nil) : caffeine.stop() }
-                                ))
-                        }
                         ForEach(tools) { tool in
-                            if showsCaffeine || tool.id != tools.first?.id { Divider().opacity(0.2).padding(.leading, 48) }
+                            if tool.id != tools.first?.id { Divider().opacity(0.2).padding(.leading, 48) }
                             row(symbol: tool.symbol, tint: tool.tint, title: tool.title,
                                 id: "menubar-toggle-" + tool.id,
                                 isOn: Binding(
@@ -257,7 +249,7 @@ private struct FeaturesTab: View {
                         }
                     }
                     .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    if tools.isEmpty && !showsCaffeine {
+                    if tools.isEmpty {
                         Text("No feature matches \u{201C}\(query)\u{201D}.")
                             .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 24)
                     }

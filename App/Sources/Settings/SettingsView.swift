@@ -31,6 +31,12 @@ struct SettingsView: View {
         return result
     }
 
+    private func applyRequest() {
+        guard let id = navigator.request, SettingsRegistry.panes.contains(where: { $0.id == id }) else { return }
+        selection = id
+        navigator.request = nil
+    }
+
     private func row(for pane: SettingsPane) -> some View {
         Label {
             Text(pane.title)
@@ -46,6 +52,8 @@ struct SettingsView: View {
         .accessibilityLabel(pane.title)
         .accessibilityIdentifier("settings-nav-" + pane.id)
     }
+
+    private let navigator = SettingsNavigator.shared
 
     var body: some View {
         NavigationSplitView {
@@ -77,6 +85,8 @@ struct SettingsView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 560)
+        .onAppear { applyRequest() }
+        .onChange(of: navigator.request) { _, _ in applyRequest() }
     }
 }
 

@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TitleBarSwipe.shared.sync()
         QuitOnLastWindow.shared.sync()
         GreenButtonMaximize.shared.sync()
+        CaffeineService.shared.launch()
+        if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
+            SettingsNavigator.shared.request = CommandLine.arguments[index + 1]
+        }
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
             RadialMenuController.shared.sync()
@@ -93,14 +97,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DockBarController.shared.apply()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown() }
+                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown() }
                 exit(0)
             }
             source.resume()
