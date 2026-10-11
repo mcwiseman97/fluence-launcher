@@ -44,7 +44,7 @@ final class DockBarController {
     /// Every widget that exists, in bar order.
     func allWidgets() -> [DockWidget] {
         [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
-         PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote]
+         PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI]
             + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
@@ -212,6 +212,23 @@ final class DockBarController {
         panel.setFrame(rect, display: true)
         panel.makeKeyAndOrderFront(nil)
         popover = panel
+        // Scrolling stays; the scroll bars go. SwiftUI scroll views are handled by the environment above, and this
+        // reaches AppKit scroll views, including ones inside a widget bundle's own hosting views.
+        for delay in [0.05, 0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak panel] in
+                guard let root = panel?.contentView else { return }
+                Self.hideScrollers(in: root)
+            }
+        }
+    }
+
+    private static func hideScrollers(in view: NSView) {
+        if let scroll = view as? NSScrollView {
+            scroll.hasVerticalScroller = false
+            scroll.hasHorizontalScroller = false
+            scroll.scrollerStyle = .overlay
+        }
+        view.subviews.forEach(hideScrollers(in:))
     }
 
     /// Opens or closes a widget's popup on its own request.
@@ -391,6 +408,7 @@ private struct DockPopoverShell: View {
     let content: AnyView
     var body: some View {
         content
+            .scrollIndicators(.hidden)
             .background { DockGlassSurface(cornerRadius: 22, blurRadius: 10, scrim: 0.24) }
             .padding(2)
     }
