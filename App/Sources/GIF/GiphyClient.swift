@@ -120,7 +120,7 @@ enum GifImageCache {
 @MainActor
 enum GifInsertion {
     /// Downloads the GIF, then pastes it into the app in front (or only copies it when nothing there takes text).
-    static func insert(_ item: GifItem, pasteIfPossible: Bool = true, then done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    static func insert(_ item: GifItem, forcePaste: Bool = false, then done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         Task { @MainActor in
             guard let (data, _) = try? await URLSession.shared.data(from: item.fullURL), data.count > 100 else { done(false); return }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FluenceGifs", isDirectory: true)
@@ -136,8 +136,9 @@ enum GifInsertion {
             pasteboard.writeObjects([board])
             let ours = pasteboard.changeCount
 
-            let plan = TextInsertion.currentPlan
-            if pasteIfPossible, plan == .paste {
+            // Autocomplete knows a text field has the cursor (keys were just typed into it), even when the app
+            // doesn't report one to Accessibility, so it always pastes.
+            if forcePaste || TextInsertion.currentPlan == .paste {
                 let source = CGEventSource(stateID: .combinedSessionState)
                 for down in [true, false] {
                     let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: down)

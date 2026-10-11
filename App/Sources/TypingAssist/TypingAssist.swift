@@ -359,7 +359,7 @@ final class TypingAssist {
         // Take the typed ";search" out, then insert the GIF once that has settled.
         beginReplace(deleting: typedLength, with: "")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            MainActor.assumeIsolated { GifInsertion.insert(item) }
+            MainActor.assumeIsolated { GifInsertion.insert(item, forcePaste: true) }
         }
     }
 
