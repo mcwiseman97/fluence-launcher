@@ -21,8 +21,11 @@ import Combine
     private var lastRegistryRead = Date.distantPast
     private var registry: [PeripheralSnapshot] = []
     private var visible = false
-    private var resumeBluetooth = false
-    private var resumeBridge = false
+    // What the user switched on is remembered across relaunches and app refreshes.
+    private static let bluetoothKey = "dockPeripheral.bluetoothEnabled"
+    private static let bridgeKey = "dockPeripheral.bridgeEnabled"
+    private var resumeBluetooth = UserDefaults.standard.bool(forKey: PeripheralMatrixModel.bluetoothKey)
+    private var resumeBridge = UserDefaults.standard.bool(forKey: PeripheralMatrixModel.bridgeKey)
     init(readRegistry: (@Sendable () async -> [PeripheralSnapshot])? = nil) {
         let reader = RegistryReader()
         self.readRegistry = readRegistry ?? { await reader.read() }
@@ -70,17 +73,19 @@ import Combine
         resumeBluetooth = bluetoothEnabled; resumeBridge = bridgeEnabled
         bluetooth.stop(); bridge.stop(); bluetoothEnabled = false; bridgeEnabled = false
     }
-    func close() { hide(); resumeBluetooth = false; resumeBridge = false }
+    func close() { hide() }
     func setBluetooth(_ enabled: Bool) {
         error = nil
         enabled ? bluetooth.start() : bluetooth.stop()
         bluetoothEnabled = bluetooth.enabled; resumeBluetooth = bluetoothEnabled
+        UserDefaults.standard.set(resumeBluetooth, forKey: Self.bluetoothKey)
         publish()
     }
     func setBridge(_ enabled: Bool) {
         error = nil
         enabled ? bridge.start() : bridge.stop()
         bridgeEnabled = bridge.enabled; resumeBridge = bridgeEnabled
+        UserDefaults.standard.set(resumeBridge, forKey: Self.bridgeKey)
         publish()
     }
     func testBridge() {
