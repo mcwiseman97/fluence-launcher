@@ -14,7 +14,7 @@ public final class ClockWidgetPlugin: NSObject, FluenceDockWidgetPlugin {
     public let widgets = [
         FluenceDockWidgetDescriptor(
             id: "clock", title: "Clock", subtitle: "Time with seconds and a chime", systemImage: "clock",
-            preferredPopupWidth: 320, preferredPopupHeight: 220,
+            preferredPopupWidth: 340, preferredPopupHeight: 330,
             supportedSurfaces: [.compact, .inline, .popup],
             settings: [
                 .toggle(key: "use24Hour", title: "24-hour time", defaultValue: true),
@@ -25,6 +25,7 @@ public final class ClockWidgetPlugin: NSObject, FluenceDockWidgetPlugin {
             menuActions: [
                 FluenceDockWidgetMenuAction(id: "copy", title: "Copy Time", systemImage: "doc.on.doc"),
                 FluenceDockWidgetMenuAction(id: "toggle24", title: "Switch 12/24-Hour", systemImage: "arrow.2.squarepath"),
+                FluenceDockWidgetMenuAction(id: "popup", title: "Show Details", systemImage: "rectangle.bottomthird.inset.filled"),
             ]
         ),
     ]
@@ -45,6 +46,7 @@ public final class ClockWidgetPlugin: NSObject, FluenceDockWidgetPlugin {
         switch actionID {
         case "copy": model.copyTime()
         case "toggle24": model.toggle24Hour()
+        case "popup": model.showDetails()
         default: break
         }
     }
@@ -106,6 +108,32 @@ final class ClockModel: ObservableObject {
     }
 
     func toggle24Hour() { context?.log("Use Settings → Dock Bar to change the 12/24-hour setting.") }
+
+    // MARK: Things the popup exercises, so each SDK capability has a visible, testable path
+
+    @Published var report = "Nothing tried yet."
+
+    func showDetails() { context?.showPopup() }
+
+    func sendNotification() {
+        guard context?.hasCapability("notifications") == true else { report = "No notifications capability."; return }
+        context?.notify(title: "Clock", body: "This is a test notification from the widget.")
+        report = "Asked for a notification."
+    }
+
+    func saveSecret() {
+        do { try context?.setSecret("s3cret-\(Int(Date().timeIntervalSince1970) % 1000)", named: "demo"); report = "Saved a secret in the Keychain." }
+        catch { report = "Couldn't save: \(error.localizedDescription)" }
+    }
+
+    func readSecret() {
+        if let value = context?.secret(named: "demo") { report = "Read back: \(value)" } else { report = "No secret saved yet." }
+    }
+
+    func aiStatus() {
+        guard let ai = context?.localAI else { report = "No AI bridge (needs the localAI capability)."; return }
+        report = ai.isAvailable ? "AI ready: \(ai.statusLabel)" : "AI not set up: \(ai.statusLabel)"
+    }
 }
 
 struct ClockView: View {
@@ -126,10 +154,20 @@ struct ClockView: View {
             }
             .padding(.horizontal, 12)
         case .popup:
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 Text(model.text).font(digits).monospacedDigit()
                 Text(model.now.formatted(date: .complete, time: .omitted)).foregroundStyle(.secondary)
-                Button("Copy Time") { model.copyTime() }
+                HStack {
+                    Button("Copy Time") { model.copyTime() }.accessibilityIdentifier("clock-copy")
+                    Button("Notify") { model.sendNotification() }.accessibilityIdentifier("clock-notify")
+                }
+                HStack {
+                    Button("Save Secret") { model.saveSecret() }.accessibilityIdentifier("clock-save-secret")
+                    Button("Read Secret") { model.readSecret() }.accessibilityIdentifier("clock-read-secret")
+                    Button("AI Status") { model.aiStatus() }.accessibilityIdentifier("clock-ai")
+                }
+                Text(model.report).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("clock-report")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()

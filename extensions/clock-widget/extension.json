@@ -8,12 +8,13 @@
   "runtime": "dockWidget",
   "entrypoint": "bin/ClockWidget.bundle",
   "principalClass": "ClockWidgetPlugin",
-  "capabilities": ["persistentStorage", "clipboardWrite", "notifications"],
+  "capabilities": ["persistentStorage", "clipboardWrite", "notifications", "localAI", "appActions"],
+  "secrets": ["demo"],
   "dockWidgets": [{
     "id": "clock", "title": "Clock",
     "subtitle": "Time with seconds, a 12/24-hour choice and a chime.",
     "systemImage": "clock",
-    "preferredPopupWidth": 320, "preferredPopupHeight": 220,
+    "preferredPopupWidth": 340, "preferredPopupHeight": 330,
     "supportedSurfaces": ["compact", "inline", "popup"]
   }]
 }
