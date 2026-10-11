@@ -28,7 +28,7 @@ enum AnnotationEditor {
         window.backgroundColor = NSColor(white: 0.10, alpha: 1)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
-        window.minSize = NSSize(width: 700, height: 420)
+        window.minSize = NSSize(width: 380, height: 380)
         window.center()
         windows[shot.id] = window
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
@@ -56,7 +56,9 @@ struct AnnotationEditorView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 14) {
+        // Groups stay whole and wrap onto a new line when the window is narrow; the actions sit at the
+        // right end of the last line.
+        WrapLayout(spacing: 10, lineSpacing: 8) {
             HStack(spacing: 2) {
                 ForEach(AnnotationTool.allCases) { tool in
                     Button { document.tool = tool } label: {
@@ -74,8 +76,6 @@ struct AnnotationEditorView: View {
                 }
             }
 
-            divider
-
             HStack(spacing: 6) {
                 ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, color in
                     Button { document.color = color } label: {
@@ -85,35 +85,34 @@ struct AnnotationEditorView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Color")
                 }
+                Slider(value: Binding(get: { Double(document.lineWidth) }, set: { document.lineWidth = CGFloat($0) }), in: 2...14)
+                    .frame(width: 80)
+                    .accessibilityLabel("Line width")
+            }
+            .frame(height: 28)
+
+            HStack(spacing: 2) {
+                icon("arrow.uturn.backward", "Undo", enabled: document.canUndo) { document.undo() }
+                icon("arrow.uturn.forward", "Redo", enabled: document.canRedo) { document.redo() }
             }
 
-            Slider(value: Binding(get: { Double(document.lineWidth) }, set: { document.lineWidth = CGFloat($0) }), in: 2...14)
-                .frame(width: 80)
-                .accessibilityLabel("Line width")
-
-            divider
-
-            icon("arrow.uturn.backward", "Undo", enabled: document.canUndo) { document.undo() }
-            icon("arrow.uturn.forward", "Redo", enabled: document.canRedo) { document.redo() }
-
-            Spacer(minLength: 8)
-
-            if let note { Text(note).font(.callout).foregroundStyle(.white.opacity(0.7)) }
-
-            Button("Copy") { perform(.copy) }
-                .accessibilityIdentifier("annotation-copy")
-            Button("Save") { perform(.save) }
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("annotation-save")
+            HStack(spacing: 8) {
+                if let note { Text(note).font(.callout).foregroundStyle(.white.opacity(0.7)) }
+                Button("Copy") { perform(.copy) }
+                    .accessibilityIdentifier("annotation-copy")
+                Button("Save") { perform(.save) }
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("annotation-save")
+            }
+            .wrapTrailing()
         }
         .padding(.horizontal, 14)
         .padding(.top, 34)
         .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(FrostedMaterial(cornerRadius: 0))
         .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.1)).frame(height: 1) }
     }
-
-    private var divider: some View { Rectangle().fill(.white.opacity(0.15)).frame(width: 1, height: 20) }
 
     private func icon(_ symbol: String, _ label: String, enabled: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
@@ -369,5 +368,58 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { onCommand?(.close) } else { super.keyDown(with: event) }
+    }
+}
+
+private struct TrailingKey: LayoutValueKey { static let defaultValue = false }
+
+private extension View {
+    /// In a `WrapLayout`, pushes this item to the right end of its line.
+    func wrapTrailing() -> some View { layoutValue(key: TrailingKey.self, value: true) }
+}
+
+/// Lays items out left to right and starts a new line when one doesn't fit.
+private struct WrapLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    private struct Line { var items: [(index: Int, size: CGSize)] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func lines(_ subviews: Subviews, width: CGFloat) -> [Line] {
+        var result = [Line()]
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let needed = result[result.count - 1].items.isEmpty ? size.width : size.width + spacing
+            if result[result.count - 1].width + needed > width, !result[result.count - 1].items.isEmpty {
+                result.append(Line())
+            }
+            let gap = result[result.count - 1].items.isEmpty ? 0 : spacing
+            result[result.count - 1].items.append((index, size))
+            result[result.count - 1].width += gap + size.width
+            result[result.count - 1].height = max(result[result.count - 1].height, size.height)
+        }
+        return result
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let all = lines(subviews, width: width)
+        let height = all.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(0, all.count - 1))
+        return CGSize(width: proposal.width ?? (all.map(\.width).max() ?? 0), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in lines(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for item in line.items {
+                let trailing = subviews[item.index][TrailingKey.self]
+                let originX = trailing ? max(x, bounds.maxX - item.size.width) : x
+                subviews[item.index].place(at: CGPoint(x: originX, y: y + (line.height - item.size.height) / 2),
+                                           proposal: ProposedViewSize(item.size))
+                x = originX + item.size.width + spacing
+            }
+            y += line.height + lineSpacing
+        }
     }
 }
