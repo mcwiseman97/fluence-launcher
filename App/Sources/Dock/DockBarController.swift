@@ -391,7 +391,7 @@ private struct DockPopoverShell: View {
     let content: AnyView
     var body: some View {
         content
-            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.30) }
+            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 10, scrim: 0.24) }
             .padding(2)
     }
 }

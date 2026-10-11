@@ -11,8 +11,8 @@ import SwiftUI
 /// It uses the window server's backdrop layer, which is not public API, and falls back to a plain translucent
 /// fill if the class isn't there.
 struct DockBackdrop: NSViewRepresentable {
-    var blurRadius: CGFloat = 7
-    var saturation: CGFloat = 1.5
+    var blurRadius: CGFloat = 2
+    var saturation: CGFloat = 1.25
     var cornerRadius: CGFloat = 13
 
     func makeNSView(context: Context) -> BackdropView {
@@ -73,9 +73,9 @@ struct DockBackdrop: NSViewRepresentable {
 struct DockGlassSurface: View {
     var cornerRadius: CGFloat = 13
     /// How much the backdrop is blurred. Popups hold text, so they blur more than the bar.
-    var blurRadius: CGFloat = 7
+    var blurRadius: CGFloat = 2
     /// A dark veil that deepens the glass the way the Dock's is, and keeps text legible over bright wallpaper.
-    var scrim: Double = 0.12
+    var scrim: Double = 0.05
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -83,7 +83,7 @@ struct DockGlassSurface: View {
             DockBackdrop(blurRadius: blurRadius, cornerRadius: cornerRadius)
             shape.fill(.black.opacity(scrim))
             // A faint lift at the top so the bar reads against dark and light wallpapers alike.
-            shape.fill(LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+            shape.fill(LinearGradient(colors: [.white.opacity(0.07), .white.opacity(0.01)], startPoint: .top, endPoint: .bottom))
             // The bright rim: strongest along the top edge, fading round the sides, with a hairline of shade inside it.
             shape.strokeBorder(
                 LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12), .white.opacity(0.22)], startPoint: .top, endPoint: .bottom),
