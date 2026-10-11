@@ -3,13 +3,14 @@ import FluenceTools
 import Observation
 
 /// The menu bar icon. A left click toggles Caffeine (unless switched off in Settings → Caffeine);
-/// a right click, or a left click with that option off, opens the menu.
+/// a right click, or a left click with that option off, opens the menu panel.
 @MainActor
 final class StatusItemController: NSObject {
     static let leftClickTogglesKey = "menuBarLeftClickCaffeine"
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private weak var appDelegate: AppDelegate?
+    private var panel: MenuBarPanelController?
 
     static var leftClickToggles: Bool {
         UserDefaults.standard.object(forKey: leftClickTogglesKey) as? Bool ?? true
@@ -77,33 +78,11 @@ final class StatusItemController: NSObject {
         refresh()
     }
 
+    /// Opens (or closes) the panel under the icon.
     private func showMenu() {
-        let caffeine = CaffeineService.shared
-        let menu = NSMenu()
-        let toggle = NSMenuItem(title: caffeine.isActive ? "Turn Caffeine Off" : "Keep Mac Awake (Caffeine)",
-                                action: #selector(menuToggleCaffeine), keyEquivalent: "")
-        toggle.target = self
-        toggle.state = caffeine.isActive ? .on : .off
-        menu.addItem(toggle)
-        menu.addItem(.separator())
-        let show = NSMenuItem(title: "Show Launcher", action: #selector(menuShowLauncher), keyEquivalent: "")
-        show.target = self
-        menu.addItem(show)
-        let settings = NSMenuItem(title: "Settings…", action: #selector(menuSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Fluence Launcher", action: #selector(menuQuit), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
-        // Attaching the menu for the duration of one click is the supported way to show it from the action.
-        item.menu = menu
-        item.button?.performClick(nil)
-        item.menu = nil
+        guard let appDelegate, let button = item.button else { return }
+        let panel = panel ?? MenuBarPanelController(appDelegate: appDelegate)
+        self.panel = panel
+        panel.toggle(below: button)
     }
-
-    @objc private func menuToggleCaffeine() { toggleCaffeine() }
-    @objc private func menuShowLauncher() { appDelegate?.toggleLauncher() }
-    @objc private func menuSettings() { appDelegate?.openSettings() }
-    @objc private func menuQuit() { NSApp.terminate(nil) }
 }

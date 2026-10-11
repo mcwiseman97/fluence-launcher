@@ -222,7 +222,7 @@ final class DockBarController {
         }
     }
 
-    private static func hideScrollers(in view: NSView) {
+    static func hideScrollers(in view: NSView) {
         if let scroll = view as? NSScrollView {
             scroll.hasVerticalScroller = false
             scroll.hasHorizontalScroller = false
