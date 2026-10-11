@@ -35,7 +35,7 @@ enum BuiltInDockWidgets {
 private struct SystemMonitorTile: View {
     @State private var stats = SystemStats.shared
     var body: some View {
-        DockTileLabel(symbol: "cpu", value: "\(Int(stats.cpu * 100))%",
+        DockTileLabel(symbol: "cpu", value: "\(DockFormat.percent(stats.cpu))%",
                       caption: "↓" + DockFormat.rate(stats.downloadRate).replacingOccurrences(of: "/s", with: ""))
             .onAppear { stats.acquire() }
             .onDisappear { stats.release() }
@@ -48,7 +48,7 @@ private struct SystemMonitorDetail: View {
     var body: some View {
         DockPopoverContent(title: "System Monitor", symbol: "gauge.with.dots.needle.67percent") {
             VStack(alignment: .leading, spacing: 14) {
-                metric("CPU", "\(Int(stats.cpu * 100))%", history: stats.cpuHistory, maximum: 1, tint: .orange)
+                metric("CPU", "\(DockFormat.percent(stats.cpu))%", history: stats.cpuHistory, maximum: 1, tint: .orange)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("Memory").font(.subheadline.weight(.medium))

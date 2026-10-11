@@ -129,8 +129,8 @@ final class SystemStats {
         guard let last = lastNetwork else { return }
         let seconds = now.timeIntervalSince(last.time)
         guard seconds > 0 else { return }
-        downloadRate = Double(received &- last.received) / seconds
-        uploadRate = Double(sent &- last.sent) / seconds
+        downloadRate = DockFormat.counterRate(new: received, old: last.received, seconds: seconds)
+        uploadRate = DockFormat.counterRate(new: sent, old: last.sent, seconds: seconds)
         push(&downloadHistory, downloadRate)
         push(&uploadHistory, uploadRate)
     }
@@ -162,8 +162,8 @@ final class SystemStats {
             if let last = lastDisks[id] {
                 let seconds = now.timeIntervalSince(last.time)
                 if seconds > 0 {
-                    drive.readRate = Double(read &- last.read) / seconds
-                    drive.writeRate = Double(written &- last.written) / seconds
+                    drive.readRate = DockFormat.counterRate(new: read, old: last.read, seconds: seconds)
+                    drive.writeRate = DockFormat.counterRate(new: written, old: last.written, seconds: seconds)
                 }
             }
             lastDisks[id] = (read, written, now)

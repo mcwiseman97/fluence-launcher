@@ -121,11 +121,3 @@ struct DockSparkline: View {
     }
 }
 
-enum DockFormat {
-    static func bytes(_ value: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file)
-    }
-    static func rate(_ bytesPerSecond: Double) -> String {
-        bytes(bytesPerSecond) + "/s"
-    }
-}
