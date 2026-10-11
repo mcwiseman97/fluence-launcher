@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ExternalDockWidgetHost.shared.reload()
         ShelfShake.shared.start()
         RadialMenuController.shared.sync()
+        FinderCutPaste.shared.sync()
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
             RadialMenuController.shared.sync()
