@@ -37,6 +37,7 @@ final class MenuBarPanelController {
         let panel = DockPopoverPanel(size: size)
         panel.level = .popUpMenu
         panel.hasShadow = true
+        panel.allowsTypingAssist = false
         panel.onClose = { [weak self] in self?.panel = nil }
         let host = NSHostingView(rootView: root)
         host.frame = NSRect(origin: .zero, size: size)

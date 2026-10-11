@@ -159,8 +159,11 @@ final class TypingAssist {
             if let copy = event.copy() { held.append(copy) }
             return false
         }
-        // This app's own windows (the launcher, Settings) edit text normally.
-        if NSApp.keyWindow != nil { reset(); return true }
+        // This app's own windows (the launcher, Settings, the menu bar panel) edit text normally. The Dock widgets'
+        // popups are the exception: a note or a chat message is typed text like any other.
+        if let window = NSApp.keyWindow {
+            guard let popup = window as? DockPopoverPanel, popup.allowsTypingAssist else { reset(); return true }
+        }
 
         let modifiers: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
         if !event.flags.intersection(modifiers).isEmpty { reset(); return true }

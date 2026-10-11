@@ -386,6 +386,8 @@ final class DockPopoverPanel: NSPanel {
 
     /// When true the popup is not dismissed by clicking elsewhere (Esc, or its tile, still closes it).
     var staysOpen = false
+    /// Whether snippet keywords and ":" emoji search work in the text fields inside this panel.
+    var allowsTypingAssist = true
 
     override var canBecomeKey: Bool { true }
 
