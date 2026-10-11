@@ -20,6 +20,7 @@ final class RadialModel {
     static let enabledKey = "radialEnabled"
     static let triggerKey = "radialFourFingerClick"
     static let mouseButtonKey = "radialMouseButton"
+    static let fingerCountKey = "radialFingerCount"
     static let innerKey = "radialInner"
     static let outerKey = "radialOuter"
     static let allowed = 4...12
@@ -52,6 +53,17 @@ final class RadialModel {
     func cancelLearning() { learningMouseButton = false }
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    /// How many fingers make the opening click: 3 or 4 (4 is the default).
+    var fingerCount: Int {
+        UserDefaults.standard.integer(forKey: Self.fingerCountKey) == 3 ? 3 : 4
+    }
+
+    /// Whether `fingers` on the trackpad at the moment of a click counts as the chosen gesture. A resting thumb
+    /// on top of a four-finger click is tolerated; a three-finger click means exactly three.
+    func matchesGesture(fingers: Int) -> Bool {
+        fingerCount == 3 ? fingers == 3 : (4...5).contains(fingers)
+    }
+
     var fourFingerClick: Bool { UserDefaults.standard.object(forKey: Self.triggerKey) as? Bool ?? true }
 
     // MARK: Catalog

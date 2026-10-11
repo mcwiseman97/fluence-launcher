@@ -2,10 +2,10 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The radial menu: a four-finger click on the trackpad opens a ring of actions at the pointer. Move onto a slice
+/// The radial menu: a three- or four-finger click on the trackpad opens a ring of actions at the pointer. Move onto a slice
 /// and let go (or click it) to run it. Clicking the hub, outside the ring, or pressing Esc closes it.
 ///
-/// A four-finger click isn't something macOS reports, so the finger count comes from the trackpad's touch feed
+/// A multi-finger click isn't something macOS reports, so the finger count comes from the trackpad's touch feed
 /// (`TrackpadTouches`). With Accessibility allowed the opening click is swallowed, so it doesn't also land on
 /// whatever is under the pointer; without it the menu still opens, and the click goes through.
 @MainActor
@@ -143,7 +143,7 @@ final class RadialMenuController {
                 return false
             }
             let fingers = TrackpadTouches.shared.fingers
-            guard model.isEnabled, model.fourFingerClick, (4...5).contains(fingers) else { return true }
+            guard model.isEnabled, model.fourFingerClick, model.matchesGesture(fingers: fingers) else { return true }
             open(at: NSEvent.mouseLocation)
             swallowingClick = true
             openingClickHeld = true

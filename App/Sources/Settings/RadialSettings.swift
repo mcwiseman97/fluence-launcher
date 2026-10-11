@@ -3,6 +3,7 @@ import SwiftUI
 struct RadialSettings: View {
     @AppStorage(RadialModel.enabledKey) private var enabled = true
     @AppStorage(RadialModel.triggerKey) private var fourFinger = true
+    @AppStorage(RadialModel.fingerCountKey) private var fingerCount = 4
     @State private var model = RadialModel.shared
     @State private var ring = RadialModel.Ring.inner
     @State private var trusted = AXIsProcessTrusted()
@@ -15,9 +16,16 @@ struct RadialSettings: View {
             Section {
                 Toggle("Enable the radial menu", isOn: $enabled)
                     .accessibilityIdentifier("radial-enable")
-                Toggle("Open it with a four-finger click on the trackpad", isOn: $fourFinger)
+                Toggle("Open it with a multi-finger click on the trackpad", isOn: $fourFinger)
                     .disabled(!enabled)
                     .accessibilityIdentifier("radial-trigger")
+                Picker("Fingers", selection: $fingerCount) {
+                    Text("Three").tag(3)
+                    Text("Four").tag(4)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!enabled || !fourFinger)
+                .accessibilityIdentifier("radial-fingers-choice")
                 LabeledContent("Mouse button") {
                     HStack(spacing: 8) {
                         if model.learningMouseButton {
@@ -49,7 +57,7 @@ struct RadialSettings: View {
             } header: {
                 Text("Radial Menu")
             } footer: {
-                Text("Click with four fingers, or press your chosen mouse button, to open the ring where the pointer is. Move onto a slice and let go, or click it, to run it. The mouse button toggles it: press again, Esc, or click the hub to close. For an MX Master, use the thumb button; if nothing registers, assign it in Logi Options+ to a plain button such as Middle Click or Button 6 first.")
+                Text("Click with three or four fingers (your choice above), or press your chosen mouse button, to open the ring where the pointer is. Move onto a slice and let go, or click it, to run it. The mouse button toggles it: press again, Esc, or click the hub to close. For an MX Master, use the thumb button; if nothing registers, assign it in Logi Options+ to a plain button such as Middle Click or Button 6 first.")
             }
 
             Section {
@@ -58,7 +66,7 @@ struct RadialSettings: View {
                         .foregroundStyle(TrackpadTouches.shared.deviceCount > 0 ? Color.green : Color.secondary)
                 }
                 LabeledContent("Fingers on the trackpad") {
-                    // Put four fingers down to check it is counting them; the menu opens on a four-finger click.
+                    // Put your fingers down to check they are counted; the menu opens on a click with the chosen number.
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                         Text("\(TrackpadTouches.shared.fingers)").monospacedDigit()
                             .accessibilityIdentifier("radial-fingers")
@@ -153,7 +161,7 @@ struct RadialSettings: View {
 extension SettingsPane {
     @MainActor static let radial = SettingsPane(
         id: "radial", title: "Radial Menu", symbol: "circle.hexagongrid.fill", tint: .pink,
-        group: "Launcher", subtitle: "A ring of actions at the pointer, opened with a four-finger click.",
+        group: "Launcher", subtitle: "A ring of actions at the pointer, opened with a three- or four-finger click.",
         content: { AnyView(RadialSettings()) }
     )
 }
