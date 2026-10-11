@@ -348,6 +348,7 @@ final class TypingAssist {
         gifs = []
         gifSelection = 0
         gifPanel.hide()
+        GifImageCache.clear()
     }
 
     private func acceptGif() {

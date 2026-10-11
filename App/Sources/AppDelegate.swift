@@ -307,6 +307,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func hideLauncher() {
         panel?.orderOut(nil)
+        navigation.panelDidHide()
+        MemoryRelief.schedule()
     }
 
     /// Escape walks back up the navigation stack before closing the panel.

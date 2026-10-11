@@ -103,16 +103,27 @@ final class GiphyClient {
     }
 }
 
-/// Downloaded GIF previews, kept in memory.
+/// Downloaded GIF previews. Only the compressed bytes are kept, and only up to a small limit: a picture is decoded
+/// while its view is on screen and released with it, so closing the picker gives the memory back.
 @MainActor
 enum GifImageCache {
-    private static let cache = NSCache<NSURL, NSImage>()
+    private static let cache: NSCache<NSURL, NSData> = {
+        let cache = NSCache<NSURL, NSData>()
+        cache.totalCostLimit = 24_000_000
+        cache.countLimit = 80
+        return cache
+    }()
 
-    static func image(for url: URL) async -> NSImage? {
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        guard let (data, _) = try? await URLSession.shared.data(from: url), let image = NSImage(data: data) else { return nil }
-        cache.setObject(image, forKey: url as NSURL)
-        return image
+    static func data(for url: URL) async -> Data? {
+        if let hit = cache.object(forKey: url as NSURL) { return hit as Data }
+        guard let (data, _) = try? await URLSession.shared.data(from: url), data.count > 100 else { return nil }
+        cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
+        return data
+    }
+
+    static func clear() {
+        cache.removeAllObjects()
+        MemoryRelief.schedule()
     }
 }
 

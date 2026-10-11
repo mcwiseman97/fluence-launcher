@@ -21,6 +21,11 @@ final class LauncherNavigation {
     /// take focus again; the hosting view outlives every show/hide.
     private(set) var focusRequest = 0
 
+    /// Bumped each time the panel is hidden, so screens holding heavy content (decoded GIFs) can let it go.
+    private(set) var hideCount = 0
+
+    func panelDidHide() { hideCount += 1 }
+
     func requestFocus() {
         focusRequest += 1
     }

@@ -24,9 +24,17 @@ struct AnimatedGif: NSViewRepresentable {
         view.image = nil
         let target = url
         Task { @MainActor in
-            let image = await GifImageCache.image(for: target)
-            if context.coordinator.loaded == target { view.image = image; view.animates = true }
+            guard let data = await GifImageCache.data(for: target), context.coordinator.loaded == target else { return }
+            view.image = NSImage(data: data)
+            view.animates = true
         }
+    }
+
+    /// The decoded frames go as soon as the view does.
+    static func dismantleNSView(_ view: NSImageView, coordinator: Coordinator) {
+        view.animates = false
+        view.image = nil
+        coordinator.loaded = nil
     }
 }
 
@@ -112,7 +120,14 @@ struct GifScreen: View {
         }
         .toolbar(.hidden)
         .onAppear { focused = true; refresh() }
+        .onDisappear { searchTask?.cancel(); items = []; GifImageCache.clear() }
         .onChange(of: navigation.focusRequest) { focused = true }
+        // The launcher panel stays alive while hidden; drop the decoded GIFs so they don't sit in memory.
+        .onChange(of: navigation.hideCount) {
+            searchTask?.cancel()
+            items = []
+            GifImageCache.clear()
+        }
         .onChange(of: query) { _, _ in
             searchTask?.cancel()
             searchTask = Task {
