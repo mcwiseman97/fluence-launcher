@@ -72,7 +72,7 @@ final class DockBarController {
     }
 
     private func defaultWidgets() -> [DockWidget] {
-        [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
+        [PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
          BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
          BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger]

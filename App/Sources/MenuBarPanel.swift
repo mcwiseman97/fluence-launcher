@@ -9,7 +9,7 @@ final class MenuBarPanelController {
     private var panel: DockPopoverPanel?
     private weak var appDelegate: AppDelegate?
 
-    static let size = CGSize(width: 380, height: 590)
+    static let size = CGSize(width: 410, height: 700)
 
     init(appDelegate: AppDelegate) { self.appDelegate = appDelegate }
 
@@ -61,7 +61,7 @@ final class MenuBarPanelController {
 // MARK: - Content
 
 private enum MenuBarTab: String, CaseIterable, Identifiable {
-    case features, dock, app, uninstall
+    case features, dock, app, uninstall, system
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -69,6 +69,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         case .dock: "Dock Bar"
         case .app: "App"
         case .uninstall: "Uninstall"
+        case .system: "System"
         }
     }
     var symbol: String {
@@ -77,6 +78,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         case .dock: "dock.rectangle"
         case .app: "square.grid.2x2"
         case .uninstall: "trash"
+        case .system: "waveform.path.ecg"
         }
     }
 }
@@ -101,6 +103,7 @@ struct MenuBarPanelView: View {
                 case .dock: DockTab()
                 case .app: AppTab(close: close)
                 case .uninstall: UninstallTab()
+                case .system: SystemTab()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

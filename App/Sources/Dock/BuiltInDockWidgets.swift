@@ -6,15 +6,6 @@ import SwiftUI
 /// The widgets that ship with the app. Each is a tile for the bar plus a detail view, drawn with the shared containers.
 @MainActor
 enum BuiltInDockWidgets {
-    static let systemMonitor = DockWidget(
-        id: "system-monitor", title: "System Monitor", symbol: "gauge.with.dots.needle.67percent",
-        tile: { AnyView(SystemMonitorTile()) },
-        detail: { AnyView(SystemMonitorDetail()) },
-        detailSize: CGSize(width: 340, height: 330),
-        inline: { AnyView(SystemMonitorInline()) },
-        inlineWidth: 200
-    )
-
     static func folder(_ url: URL) -> DockWidget {
         DockWidget(
             id: "folder:" + url.path, title: url.lastPathComponent, symbol: "folder", defaultSide: .right,
@@ -34,73 +25,7 @@ enum BuiltInDockWidgets {
     }
 }
 
-// MARK: System monitor
-
-private struct SystemMonitorTile: View {
-    @State private var stats = SystemStats.shared
-    var body: some View {
-        DockTileLabel(symbol: "cpu", value: "\(DockFormat.percent(stats.cpu))%",
-                      caption: "↓" + DockFormat.rate(stats.downloadRate).replacingOccurrences(of: "/s", with: ""))
-            .onAppear { stats.acquire() }
-            .onDisappear { stats.release() }
-    }
-}
-
-private struct SystemMonitorDetail: View {
-    @State private var stats = SystemStats.shared
-
-    var body: some View {
-        DockPopoverContent(title: "System Monitor", symbol: "gauge.with.dots.needle.67percent") {
-            VStack(alignment: .leading, spacing: 14) {
-                metric("CPU", "\(DockFormat.percent(stats.cpu))%", history: stats.cpuHistory, maximum: 1, tint: .orange)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Memory").font(.subheadline.weight(.medium))
-                        Spacer()
-                        Text("\(DockFormat.bytes(stats.memoryUsed)) of \(DockFormat.bytes(stats.memoryTotal))")
-                            .monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: min(stats.memoryUsed / max(stats.memoryTotal, 1), 1)).tint(.purple)
-                }
-                metric("Download", DockFormat.rate(stats.downloadRate), history: stats.downloadHistory, maximum: nil, tint: .green)
-                metric("Upload", DockFormat.rate(stats.uploadRate), history: stats.uploadHistory, maximum: nil, tint: .blue)
-            }
-            .onAppear { stats.acquire() }
-            .onDisappear { stats.release() }
-        }
-    }
-
-    private func metric(_ title: String, _ value: String, history: [Double], maximum: Double?, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.subheadline.weight(.medium))
-                Spacer()
-                Text(value).monospacedDigit().foregroundStyle(.secondary)
-            }
-            DockSparkline(values: history, maximum: maximum, tint: tint)
-        }
-    }
-}
-
 // MARK: Folders
-
-private struct SystemMonitorInline: View {
-    @State private var stats = SystemStats.shared
-    var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "cpu").font(.system(size: 20, weight: .medium))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("CPU \(DockFormat.percent(stats.cpu))%").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Text("↓ \(DockFormat.rate(stats.downloadRate))  ↑ \(DockFormat.rate(stats.uploadRate))")
-                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .onAppear { stats.acquire() }
-        .onDisappear { stats.release() }
-    }
-}
 
 private struct FolderInline: View {
     let url: URL
