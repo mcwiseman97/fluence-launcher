@@ -61,13 +61,14 @@ final class MenuBarPanelController {
 // MARK: - Content
 
 private enum MenuBarTab: String, CaseIterable, Identifiable {
-    case features, dock, app
+    case features, dock, app, uninstall
     var id: String { rawValue }
     var title: String {
         switch self {
         case .features: "Features"
         case .dock: "Dock Bar"
         case .app: "App"
+        case .uninstall: "Uninstall"
         }
     }
     var symbol: String {
@@ -75,6 +76,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         case .features: "slider.horizontal.3"
         case .dock: "dock.rectangle"
         case .app: "square.grid.2x2"
+        case .uninstall: "trash"
         }
     }
 }
@@ -98,6 +100,7 @@ struct MenuBarPanelView: View {
                 case .features: FeaturesTab(query: $query, openTool: openTool)
                 case .dock: DockTab()
                 case .app: AppTab(close: close)
+                case .uninstall: UninstallTab()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
