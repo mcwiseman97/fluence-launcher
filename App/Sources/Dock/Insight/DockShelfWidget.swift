@@ -12,10 +12,10 @@ extension BuiltInDockWidgets {
         id: "shelf", title: "Shelf", symbol: "tray.and.arrow.down",
         tile: { AnyView(ShelfTile()) },
         detail: { AnyView(ShelfPopup()) },
-        detailSize: CGSize(width: 440, height: 440),
+        detailSize: CGSize(width: 440, height: 560),
         fittedSize: {
             let rows = max(1, Int((Double(min(ShelfModel.shared.items.count, 24)) / 4).rounded(.up)))
-            return CGSize(width: 440, height: CGFloat(170 + rows * 104))
+            return CGSize(width: 440, height: CGFloat(ShelfModel.shared.items.isEmpty ? 260 : 370 + rows * 104))
         },
         staysOpen: true,
         acceptsFileDrops: { ShelfModel.shared.add($0) }
@@ -34,6 +34,7 @@ struct ShelfItem: Codable, Identifiable, Equatable {
 final class ShelfModel {
     static let shared = ShelfModel()
     static let limit = 60
+    static let clearAfterKey = "shelfClearAfterDrag"
 
     private(set) var items: [ShelfItem] = []
 
@@ -85,6 +86,7 @@ private struct ShelfPopup: View {
     @State private var model = ShelfModel.shared
     @State private var targeted = false
     @AppStorage(ShelfShake.enabledKey) private var shake = true
+    @AppStorage(ShelfModel.clearAfterKey) private var clearAfter = true
     @Environment(\.dismissDockPopover) private var dismissPopover
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
@@ -113,6 +115,8 @@ private struct ShelfPopup: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                stack
+                Text("IN THE STACK").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(model.items) { item in cell(item) }
@@ -121,10 +125,14 @@ private struct ShelfPopup: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 8) {
-            Toggle("Shake a file you're dragging to open the shelf", isOn: $shake)
-                .toggleStyle(.switch).controlSize(.small).font(.caption)
-                .accessibilityIdentifier("shelf-shake")
+        .safeAreaInset(edge: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Empty the shelf after dragging the stack out", isOn: $clearAfter)
+                    .accessibilityIdentifier("shelf-clear-after")
+                Toggle("Shake a file you're dragging to open the shelf", isOn: $shake)
+                    .accessibilityIdentifier("shelf-shake")
+            }
+            .toggleStyle(.switch).controlSize(.small).font(.caption)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -139,6 +147,51 @@ private struct ShelfPopup: View {
             return true
         }
         .onAppear { model.prune() }
+    }
+
+    /// Everything on the shelf as one pile. Dragging the pile moves every file together.
+    private var stack: some View {
+        let urls = model.items.map(\.url)
+        return VStack(spacing: 8) {
+            ZStack {
+                ForEach(Array(urls.prefix(4).enumerated().reversed()), id: \.offset) { index, url in
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable().frame(width: 64, height: 64)
+                        .rotationEffect(.degrees(Double(index) * 5 * (index.isMultiple(of: 2) ? 1 : -1)))
+                        .offset(x: CGFloat(index) * 3, y: CGFloat(index) * -3)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                }
+                if urls.count > 1 {
+                    Text("\(urls.count)")
+                        .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22)
+                        .background(Color.accentColor, in: Capsule())
+                        .offset(x: 34, y: -30)
+                }
+                ShelfStackDragSource(
+                    urls: { model.items.map(\.url) },
+                    onFinished: { moved in if moved && clearAfter { model.clear() } }
+                )
+            }
+            .frame(width: 130, height: 84)
+            Text(urls.count == 1 ? "Drag to move it" : "Drag to move all \(urls.count) files together")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("Reveal All") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+                    .accessibilityIdentifier("shelf-reveal")
+                Button("Copy Paths") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
+                }
+                .accessibilityIdentifier("shelf-copy-paths")
+            }
+            .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shelf-stack")
     }
 
     private func cell(_ item: ShelfItem) -> some View {
@@ -288,5 +341,65 @@ private struct ShelfFloatingContent: View {
     var body: some View {
         ShelfPopup()
             .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.62) }
+    }
+}
+
+
+// MARK: - Dragging the whole stack
+
+/// A transparent layer over the pile that starts one drag carrying every file, so they land together.
+private struct ShelfStackDragSource: NSViewRepresentable {
+    let urls: () -> [URL]
+    let onFinished: (Bool) -> Void
+
+    func makeNSView(context: Context) -> StackView {
+        let view = StackView()
+        view.urls = urls
+        view.onFinished = onFinished
+        return view
+    }
+
+    func updateNSView(_ view: StackView, context: Context) {
+        view.urls = urls
+        view.onFinished = onFinished
+    }
+
+    final class StackView: NSView, NSDraggingSource {
+        var urls: () -> [URL] = { [] }
+        var onFinished: (Bool) -> Void = { _ in }
+        private var downPoint: NSPoint?
+        private var dragging = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { downPoint = event.locationInWindow }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard !dragging, let start = downPoint,
+                  hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 4 else { return }
+            let files = urls().filter { FileManager.default.fileExists(atPath: $0.path) }
+            guard !files.isEmpty else { return }
+            dragging = true
+            let local = convert(event.locationInWindow, from: nil)
+            let items = files.enumerated().map { index, url -> NSDraggingItem in
+                let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+                let offset = CGFloat(min(index, 5)) * 4
+                item.setDraggingFrame(NSRect(x: local.x - 28 + offset, y: local.y - 28 - offset, width: 56, height: 56),
+                                      contents: NSWorkspace.shared.icon(forFile: url.path))
+                return item
+            }
+            let session = beginDraggingSession(with: items, event: event, source: self)
+            session.draggingFormation = .pile
+            session.animatesToStartingPositionsOnCancelOrFail = true
+        }
+
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .outsideApplication ? [.copy, .generic, .move] : [.copy, .generic]
+        }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            dragging = false
+            downPoint = nil
+            onFinished(!operation.isEmpty)
+        }
     }
 }
