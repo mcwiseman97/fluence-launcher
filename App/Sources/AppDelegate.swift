@@ -75,9 +75,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TitleBarSwipe.shared.sync()
         QuitOnLastWindow.shared.sync()
         GreenButtonMaximize.shared.sync()
+        TypingAssist.shared.sync()
         CaffeineService.shared.launch()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
             SettingsNavigator.shared.request = CommandLine.arguments[index + 1]
+        }
+        // Test runs: `--test-snippet "keyword|text"` adds a snippet to the (test) store.
+        if let index = CommandLine.arguments.firstIndex(of: "--test-snippet"), CommandLine.arguments.indices.contains(index + 1) {
+            let parts = CommandLine.arguments[index + 1].split(separator: "|", maxSplits: 1).map(String.init)
+            if parts.count == 2 {
+                dataContainer.mainContext.insert(Snippet(name: parts[0], keyword: parts[0], text: parts[1]))
+                try? dataContainer.mainContext.save()
+            }
         }
         if CommandLine.arguments.contains("--learn-radial-button") {
             RadialModel.shared.learnMouseButton()
@@ -93,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 RadialMenuController.shared.sync()
                 TitleBarSwipe.shared.sync()
                 GreenButtonMaximize.shared.sync()
+                TypingAssist.shared.sync()
             }
         }
         DockBarController.shared.apply()

@@ -626,8 +626,16 @@ extension LauncherTool {
 
 struct EmojiOptions: View {
     @AppStorage(TextInsertion.defaultsKey) private var paste = true
+    @AppStorage(TypingAssist.emojiKey) private var colonSearch = true
 
     var body: some View {
+        Section {
+            Toggle("Search emoji by typing a colon", isOn: $colonSearch)
+                .onChange(of: colonSearch) { _, _ in TypingAssist.shared.sync() }
+                .accessibilityIdentifier("emoji-colon")
+        } header: { Text("In any text field") } footer: {
+            Text("Type : followed by a word, such as :smile, in any text field. Matching emoji appear next to the cursor: ↑ ↓ to choose, Return or Tab to insert, Esc to dismiss. The ones you use most come first. It only starts at the beginning of a word, so times and web addresses are left alone.")
+        }
         Section {
             Toggle("Paste into the text field in front", isOn: $paste)
                 .accessibilityIdentifier("emoji-paste")

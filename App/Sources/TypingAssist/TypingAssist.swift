@@ -1,0 +1,448 @@
+import AppKit
+import ApplicationServices
+import FluenceData
+import FluenceTools
+import Observation
+import SwiftData
+import SwiftUI
+
+/// Helps while you type in any app: a snippet's keyword (such as `;date`) turns into its text, and `:` followed by
+/// letters offers matching emoji to pick.
+///
+/// It watches keystrokes through an event tap (the Accessibility access the other window and key features use).
+/// Only a short buffer of the current word is kept, in memory, and it is cleared at once on a click, a shortcut, an
+/// arrow key, a password field or when this app's own windows are in front. Nothing is stored or sent anywhere.
+@MainActor
+@Observable
+final class TypingAssist {
+    static let shared = TypingAssist()
+
+    static let snippetsKey = "snippetExpansionEnabled"
+    static let emojiKey = "emojiColonSearchEnabled"
+    /// Stamped on the keys this feature types, so its own tap ignores them.
+    private static let marker: Int64 = 0x5459_5041   // "TYPA"
+
+    var snippetsEnabled: Bool { UserDefaults.standard.object(forKey: Self.snippetsKey) as? Bool ?? true }
+    var emojiEnabled: Bool { UserDefaults.standard.object(forKey: Self.emojiKey) as? Bool ?? true }
+
+    // Emoji suggestions shown to the person.
+    private(set) var suggestions: [EmojiItem] = []
+    private(set) var selection = 0
+
+    @ObservationIgnored private var tap: CFMachPort?
+    @ObservationIgnored private var tapSource: CFRunLoopSource?
+    @ObservationIgnored private var buffer = ""
+    @ObservationIgnored private var triggers: [(trigger: String, text: String, id: UUID)] = []
+    @ObservationIgnored private var refreshTimer: Timer?
+    @ObservationIgnored private let panel = EmojiSuggestionPanel()
+    @ObservationIgnored private var observer: NSObjectProtocol?
+    /// While a replacement is being typed out, keys you press meanwhile are held and replayed after it, so they
+    /// can't land in the middle of it.
+    @ObservationIgnored private var isReplacing = false
+    @ObservationIgnored private var held: [CGEvent] = []
+
+    var isRunning: Bool { tap != nil }
+
+    // MARK: Lifecycle
+
+    func sync() {
+        let wanted = snippetsEnabled || emojiEnabled
+        if wanted, tap == nil { start() } else if !wanted, tap != nil { stop() }
+    }
+
+    private func start() {
+        guard AXIsProcessTrusted() else { return }
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+            | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
+        let callback: CGEventTapCallBack = { _, type, event, info in
+            guard let info else { return Unmanaged.passUnretained(event) }
+            let assist = Unmanaged<TypingAssist>.fromOpaque(info).takeUnretainedValue()
+            let pass = MainActor.assumeIsolated { assist.handle(type: type, event: event) }
+            return pass ? Unmanaged.passUnretained(event) : nil
+        }
+        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                           eventsOfInterest: mask, callback: callback,
+                                           userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
+        tap = port
+        tapSource = CFMachPortCreateRunLoopSource(nil, port, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), tapSource, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+        refreshTriggers()
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+            MainActor.assumeIsolated { TypingAssist.shared.refreshTriggers() }
+        }
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in MainActor.assumeIsolated { TypingAssist.shared.reset() } }
+    }
+
+    private func stop() {
+        if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        tapSource = nil
+        tap = nil
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observer = nil
+        reset()
+    }
+
+    private func reset() {
+        buffer = ""
+        hideSuggestions()
+    }
+
+    // MARK: Snippets
+
+    private func refreshTriggers() {
+        guard let container = AppDelegate.shared?.dataContainer else { return }
+        let context = ModelContext(container)
+        let snippets = (try? context.fetch(FetchDescriptor<Snippet>())) ?? []
+        var list: [(String, String, UUID)] = []
+        for snippet in snippets {
+            for raw in snippet.keyword.split(separator: ",") {
+                let trigger = raw.trimmingCharacters(in: .whitespaces)
+                if trigger.count >= 2 { list.append((trigger, snippet.text, snippet.id)) }
+            }
+        }
+        // Longest first, so ";date2" wins over ";date".
+        triggers = list.sorted { $0.0.count > $1.0.count }.map { (trigger: $0.0, text: $0.1, id: $0.2) }
+    }
+
+    private func noteUse(_ id: UUID) {
+        guard let container = AppDelegate.shared?.dataContainer else { return }
+        let context = ModelContext(container)
+        var descriptor = FetchDescriptor<Snippet>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        if let snippet = try? context.fetch(descriptor).first { snippet.useCount += 1; try? context.save() }
+    }
+
+    private static func trace(_ line: String) {
+        guard let index = CommandLine.arguments.firstIndex(of: "--typing-trace"), CommandLine.arguments.indices.contains(index + 1) else { return }
+        let path = CommandLine.arguments[index + 1]
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        if let handle = FileHandle(forWritingAtPath: path) {
+            handle.seekToEndOfFile()
+            handle.write(Data((line + "\n").utf8))
+            try? handle.close()
+        }
+    }
+
+    private static func isBoundary(_ character: Character?) -> Bool {
+        guard let character else { return true }
+        return !(character.isLetter || character.isNumber)
+    }
+
+    // MARK: Keys
+
+    /// Returns true to pass the event on, false to swallow it.
+    private func handle(type: CGEventType, event: CGEvent) -> Bool {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return true
+        case .leftMouseDown, .rightMouseDown:
+            reset()
+            return true
+        case .keyDown:
+            return handleKey(event)
+        default:
+            return true
+        }
+    }
+
+    private func handleKey(_ event: CGEvent) -> Bool {
+        if event.getIntegerValueField(.eventSourceUserData) == Self.marker { return true }
+        if isReplacing {
+            if let copy = event.copy() { held.append(copy) }
+            return false
+        }
+        // This app's own windows (the launcher, Settings) edit text normally.
+        if NSApp.keyWindow != nil { reset(); return true }
+
+        let modifiers: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+        if !event.flags.intersection(modifiers).isEmpty { reset(); return true }
+
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        let showing = !suggestions.isEmpty
+
+        switch key {
+        case 51:   // delete
+            if !buffer.isEmpty { buffer.removeLast() }
+            updateSuggestions()
+            return true
+        case 36, 76, 48:   // return, enter, tab
+            if showing { acceptSuggestion(); return false }
+            let delimiter: String = key == 48 ? "\t" : "\n"
+            return !expandIfDelimiter(delimiter, keyCode: CGKeyCode(key))
+        case 53:   // escape
+            if showing { hideSuggestions(); buffer = ""; return false }
+            reset()
+            return true
+        case 125, 126:   // down, up
+            if showing {
+                selection = (selection + (key == 125 ? 1 : suggestions.count - 1)) % suggestions.count
+                return false
+            }
+            reset()
+            return true
+        case 123, 124, 115, 119, 116, 121:   // left, right, home, end, page up/down
+            reset()
+            return true
+        default:
+            break
+        }
+
+        var length = 0
+        var characters = [UniChar](repeating: 0, count: 8)
+        event.keyboardGetUnicodeString(maxStringLength: 8, actualStringLength: &length, unicodeString: &characters)
+        guard length > 0 else { return true }
+        let typed = String(utf16CodeUnits: characters, count: length)
+        guard typed.unicodeScalars.allSatisfy({ $0.properties.generalCategory != .control }) else { reset(); return true }
+
+        if buffer.isEmpty, Self.isSecureFieldFocused() { return true }
+
+        // A space (or punctuation) after a keyword finishes it, for keywords that start with a letter.
+        if typed.count == 1, let character = typed.first, !(character.isLetter || character.isNumber), character != "_" {
+            if snippetsEnabled, expandIfDelimiter(typed, keyCode: nil) { return false }
+        }
+
+        buffer.append(typed)
+        if buffer.count > 40 { buffer.removeFirst(buffer.count - 40) }
+
+        // Keywords that begin with a symbol (";date") expand the moment they are complete.
+        if snippetsEnabled, let hit = immediateMatch() {
+            let deletions = hit.trigger.count - 1   // the last character is being swallowed, so it was never typed
+            let text = SnippetTemplate.expand(hit.text, clipboard: NSPasteboard.general.string(forType: .string) ?? "",
+                                              formats: SnippetFormatSettings.formats)
+            buffer = ""
+            hideSuggestions()
+            noteUse(hit.id)
+            beginReplace(deleting: deletions, with: text)
+            return false
+        }
+        updateSuggestions()
+        return true
+    }
+
+    private func immediateMatch() -> (trigger: String, text: String, id: UUID)? {
+        for item in triggers where buffer.hasSuffix(item.trigger) {
+            guard let first = item.trigger.first, !(first.isLetter || first.isNumber) else { continue }
+            let before = buffer.dropLast(item.trigger.count).last
+            if Self.isBoundary(before) { return item }
+        }
+        return nil
+    }
+
+    /// If the word just typed is a snippet keyword (starting with a letter), replace it and re-type the delimiter.
+    private func expandIfDelimiter(_ delimiter: String, keyCode: CGKeyCode?) -> Bool {
+        Self.trace("delimiter \(delimiter.debugDescription) buffer=\(buffer.debugDescription) triggers=\(triggers.map(\.trigger))")
+        guard snippetsEnabled, !buffer.isEmpty else { buffer = ""; hideSuggestions(); return false }
+        defer { if keyCode != nil { buffer = ""; hideSuggestions() } }
+        for item in triggers where buffer.hasSuffix(item.trigger) {
+            guard let first = item.trigger.first, first.isLetter || first.isNumber else { continue }
+            let before = buffer.dropLast(item.trigger.count).last
+            guard Self.isBoundary(before) else { continue }
+            let text = SnippetTemplate.expand(item.text, clipboard: NSPasteboard.general.string(forType: .string) ?? "",
+                                              formats: SnippetFormatSettings.formats)
+            buffer = ""
+            hideSuggestions()
+            noteUse(item.id)
+            beginReplace(deleting: item.trigger.count, with: text, then: delimiter, keyCode: keyCode)
+            return true
+        }
+        return false
+    }
+
+    // MARK: Emoji suggestions
+
+    private func updateSuggestions() {
+        Self.trace("update buffer=\(buffer.debugDescription) emoji=\(emojiEnabled)")
+        guard emojiEnabled else { hideSuggestions(); return }
+        // ":" at the start of a word, then at least two letters.
+        guard let colon = buffer.lastIndex(of: ":") else { hideSuggestions(); return }
+        let query = String(buffer[buffer.index(after: colon)...])
+        let before = buffer[..<colon].last
+        guard query.count >= 2, query.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "+" || $0 == "-" }),
+              Self.isBoundary(before) || before == nil else { hideSuggestions(); return }
+        let matches = EmojiCatalog.search(query.replacingOccurrences(of: "_", with: " "), in: EmojiCatalog.emoji, limit: 40)
+        let used = EmojiUsage.mostUsed(in: matches, limit: 6)
+        let rest = matches.filter { item in !used.contains(item) }
+        let list = Array((used + rest).prefix(6))
+        guard !list.isEmpty else { hideSuggestions(); return }
+        suggestions = list
+        selection = min(selection, list.count - 1)
+        panel.show(near: Self.caretRect())
+    }
+
+    private func hideSuggestions() {
+        guard !suggestions.isEmpty else { return }
+        suggestions = []
+        selection = 0
+        panel.hide()
+    }
+
+    private func acceptSuggestion() {
+        guard suggestions.indices.contains(selection), let colon = buffer.lastIndex(of: ":") else { hideSuggestions(); return }
+        let item = suggestions[selection]
+        let typedLength = buffer.distance(from: colon, to: buffer.endIndex)   // the colon and the letters after it
+        buffer = ""
+        hideSuggestions()
+        EmojiUsage.record(item.character)
+        beginReplace(deleting: typedLength, with: item.character)
+    }
+
+    func choose(_ index: Int) {
+        selection = index
+        acceptSuggestion()
+    }
+
+    // MARK: Typing out
+
+    /// Deletes `count` characters back, then types `text` (and a delimiter after it if one was swallowed).
+    private func beginReplace(deleting count: Int, with text: String, then delimiter: String? = nil, keyCode: CGKeyCode? = nil) {
+        isReplacing = true
+        held = []
+        DispatchQueue.main.async { [self] in
+            let source = CGEventSource(stateID: .combinedSessionState)
+            for _ in 0..<max(count, 0) {
+                for down in [true, false] { Self.post(CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: down)) }
+            }
+            Self.typeText(text, source: source)
+            if let delimiter {
+                if let keyCode, keyCode == 36 || keyCode == 76 || keyCode == 48 {
+                    for down in [true, false] { Self.post(CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down)) }
+                } else {
+                    Self.typeText(delimiter, source: source)
+                }
+            }
+            // Give the app a moment to take it all in, then let the held keys through in order.
+            let settle = 0.05 + 0.002 * Double(count + text.utf16.count)
+            DispatchQueue.main.asyncAfter(deadline: .now() + settle) { [self] in
+                isReplacing = false
+                let replay = held
+                held = []
+                for event in replay { event.post(tap: .cghidEventTap) }
+            }
+        }
+    }
+
+    private static func typeText(_ text: String, source: CGEventSource?) {
+        let units = Array(text.utf16)
+        var index = 0
+        while index < units.count {
+            let end = min(index + 16, units.count)
+            var chunk = Array(units[index..<end])
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+                event?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
+                post(event)
+            }
+            index = end
+        }
+    }
+
+    private static func post(_ event: CGEvent?) {
+        event?.setIntegerValueField(.eventSourceUserData, value: marker)
+        event?.post(tap: .cghidEventTap)
+    }
+
+    // MARK: Accessibility helpers
+
+    private static func isSecureFieldFocused() -> Bool {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.08)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let element = focused else { return false }
+        var subrole: CFTypeRef?
+        AXUIElementCopyAttributeValue(element as! AXUIElement, kAXSubroleAttribute as CFString, &subrole)
+        return (subrole as? String) == "AXSecureTextField"
+    }
+
+    /// Where the text cursor is, in screen coordinates (bottom-left origin), or the pointer when unknown.
+    private static func caretRect() -> NSRect {
+        let pointer = NSEvent.mouseLocation
+        let fallback = NSRect(x: pointer.x, y: pointer.y, width: 1, height: 18)
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.08)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let element = focused else { return fallback }
+        var rangeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element as! AXUIElement, kAXSelectedTextRangeAttribute as CFString, &rangeValue) == .success,
+              let rangeValue else { return fallback }
+        var bounds: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element as! AXUIElement, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                         rangeValue, &bounds) == .success, let bounds else { return fallback }
+        var rect = CGRect.zero
+        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect), rect.width + rect.height > 0 else { return fallback }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        return NSRect(x: rect.minX, y: primaryHeight - rect.maxY, width: max(rect.width, 1), height: rect.height)
+    }
+}
+
+// MARK: - Suggestion panel
+
+@MainActor
+private final class EmojiSuggestionPanel {
+    private var window: NSPanel?
+
+    func show(near caret: NSRect) {
+        if window == nil {
+            let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.level = .popUpMenu
+            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            panel.hidesOnDeactivate = false
+            panel.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: EmojiSuggestionView())
+            host.sizingOptions = []
+            panel.contentView = host
+            window = panel
+        }
+        guard let window else { return }
+        let rows = TypingAssist.shared.suggestions.count
+        let size = CGSize(width: 270, height: CGFloat(rows) * 34 + 16)
+        let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: caret.midX, y: caret.midY)) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        var origin = CGPoint(x: caret.minX, y: caret.minY - size.height - 6)
+        if origin.y < visible.minY + 8 { origin.y = caret.maxY + 6 }
+        origin.x = min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8)
+        window.setFrame(NSRect(origin: origin, size: size), display: true)
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    func hide() { window?.orderOut(nil) }
+}
+
+private struct EmojiSuggestionView: View {
+    @State private var assist = TypingAssist.shared
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(assist.suggestions.enumerated()), id: \.element.id) { index, item in
+                HStack(spacing: 10) {
+                    Text(item.character).font(.system(size: 20))
+                    Text(":" + item.name.replacingOccurrences(of: " ", with: "_") + ":")
+                        .font(.system(size: 13)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(index == assist.selection ? Color.accentColor.opacity(0.85) : .clear,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .foregroundStyle(index == assist.selection ? Color.white : Color.primary)
+                .accessibilityIdentifier("emoji-suggestion-\(index)")
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background { FrostedSurface(cornerRadius: 14) }
+        .preferredColorScheme(.dark)
+    }
+}

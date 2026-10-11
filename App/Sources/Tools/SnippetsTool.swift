@@ -296,10 +296,28 @@ enum SnippetFormatSettings {
 }
 
 struct SnippetsOptions: View {
+    @AppStorage(TypingAssist.snippetsKey) private var expandAsYouType = true
     @AppStorage(SnippetFormatSettings.dateKey) private var date = "yyyy-MM-dd"
     @AppStorage(SnippetFormatSettings.timeKey) private var time = "HH:mm"
 
     var body: some View {
+        Section {
+            Toggle("Expand snippets as you type", isOn: $expandAsYouType)
+                .onChange(of: expandAsYouType) { _, _ in TypingAssist.shared.sync() }
+                .accessibilityIdentifier("snippet-expand")
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                if expandAsYouType, !AXIsProcessTrusted() {
+                    HStack {
+                        Label("Needs Accessibility access", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Spacer()
+                        Button("Allow…") { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+                        Button("Retry") { TypingAssist.shared.sync() }
+                    }
+                }
+            }
+        } header: { Text("Typing") } footer: {
+            Text("Type a snippet's keyword in any text field and it turns into the snippet. Keywords that start with a symbol, like ;date, expand the moment you finish typing them. Keywords that start with a letter expand when you press space or Return. Password fields are never touched.")
+        }
         Section {
             Picker("Date", selection: $date) {
                 ForEach(SnippetTemplate.Formats.dateChoices, id: \.pattern) { Text($0.label).tag($0.pattern) }
