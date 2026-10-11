@@ -108,7 +108,7 @@ struct MenuBarPanelView: View {
         }
         .padding(16)
         .frame(width: MenuBarPanelController.size.width, height: MenuBarPanelController.size.height)
-        .background { DockGlassSurface(cornerRadius: 26, blurRadius: 24, scrim: 0.5) }
+        .background { FrostedSurface(cornerRadius: 26) }
         .preferredColorScheme(.dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Fluence Launcher menu")

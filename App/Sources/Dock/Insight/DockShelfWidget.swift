@@ -340,7 +340,7 @@ final class ShelfShake {
 private struct ShelfFloatingContent: View {
     var body: some View {
         ShelfPopup()
-            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.62) }
+            .background { FrostedSurface(cornerRadius: 22) }
     }
 }
 

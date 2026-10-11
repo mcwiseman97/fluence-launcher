@@ -95,3 +95,49 @@ struct DockGlassSurface: View {
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
     }
 }
+
+
+/// The frosted panel Apple uses for popups and HUDs: the system's own blur-and-vibrancy material, in its dark
+/// appearance, with a soft rim and shadow. It keeps text readable by frosting what is behind it, rather than by
+/// painting a dark veil over it, and it adapts to whatever sits underneath.
+struct FrostedSurface: View {
+    var cornerRadius: CGFloat = 22
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            FrostedMaterial(cornerRadius: cornerRadius)
+            shape.strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.10), .white.opacity(0.18)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 1
+            )
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+    }
+}
+
+private struct FrostedMaterial: NSViewRepresentable {
+    let cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = Self.material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        view.wantsLayer = true
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.layer?.cornerRadius = cornerRadius
+    }
+
+    /// The system's popover material in its dark appearance: Apple's own frost, deep enough for white text.
+    static let material: NSVisualEffectView.Material = .popover
+}

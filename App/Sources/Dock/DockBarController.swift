@@ -448,7 +448,7 @@ private struct DockPopoverShell: View {
     var body: some View {
         content
             .scrollIndicators(.hidden)
-            .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.62) }
+            .background { FrostedSurface(cornerRadius: 22) }
             .padding(2)
     }
 }

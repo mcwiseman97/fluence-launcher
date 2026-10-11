@@ -394,7 +394,7 @@ private struct FinderCutPanelView: View {
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { DockGlassSurface(cornerRadius: 22, blurRadius: 24, scrim: 0.5) }
+        .background { FrostedSurface(cornerRadius: 22) }
         .preferredColorScheme(.dark)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cutpaste-panel")
