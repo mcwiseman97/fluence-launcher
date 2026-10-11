@@ -31,7 +31,7 @@ enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`).
     static var panes: [SettingsPane] {
         let all = [.general, .appearance, .shortcuts, .radial, .appsAndSearch, .dockBar, .extensions, .extensionStore]
-            + ToolRegistry.tools.map(\.settingsPane) + [.finderCut, .quitOnClose]
+            + ToolRegistry.tools.map(\.settingsPane) + [.finderCut, .quitOnClose, .smoothScroll]
             + [.about]
         // Sidebar order: by group, then as listed, so related pages sit together.
         return all.enumerated().sorted {

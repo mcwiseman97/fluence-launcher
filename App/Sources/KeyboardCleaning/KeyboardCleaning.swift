@@ -101,7 +101,7 @@ private final class KeyboardCleaningPanel {
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             panel.isOpaque = false
             panel.backgroundColor = .clear
-            panel.hasShadow = false
+            panel.hasShadow = true
             panel.level = .screenSaver
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
             panel.hidesOnDeactivate = false

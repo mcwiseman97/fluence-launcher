@@ -113,8 +113,8 @@ struct FrostedSurface: View {
                 lineWidth: 1
             )
         }
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+        // The shadow is the window's own (it follows the rounded shape). One drawn here would be cut off at the
+        // window's edge and show as dark lines along the sides and corners.
     }
 }
 
@@ -127,15 +127,27 @@ struct FrostedMaterial: NSViewRepresentable {
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
-        view.wantsLayer = true
-        view.layer?.cornerRadius = cornerRadius
-        view.layer?.cornerCurve = .continuous
-        view.layer?.masksToBounds = true
+        apply(cornerRadius: cornerRadius, to: view)
         return view
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
-        view.layer?.cornerRadius = cornerRadius
+        apply(cornerRadius: cornerRadius, to: view)
+    }
+
+    /// Rounds the blur itself with a mask image. Clipping the layer alone leaves the material square, which shows
+    /// as dark corners and edges outside the rounded shape.
+    private func apply(cornerRadius: CGFloat, to view: NSVisualEffectView) {
+        guard cornerRadius > 0 else { view.maskImage = nil; return }
+        let edge = cornerRadius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
+        image.resizingMode = .stretch
+        view.maskImage = image
     }
 
     /// The system's popover material in its dark appearance: Apple's own frost, deep enough for white text.

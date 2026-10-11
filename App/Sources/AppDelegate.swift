@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuitOnLastWindow.shared.sync()
         GreenButtonMaximize.shared.sync()
         TypingAssist.shared.sync()
+        SmoothScroll.shared.sync()
         CaffeineService.shared.launch()
         CleanerModel.shared.syncSchedule()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
@@ -88,6 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 dataContainer.mainContext.insert(Snippet(name: parts[0], keyword: parts[0], text: parts[1]))
                 try? dataContainer.mainContext.save()
             }
+        }
+        if CommandLine.arguments.contains("--smoothscroll-selftest") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
         }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
