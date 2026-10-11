@@ -347,7 +347,7 @@ private struct AskAIConversation: View {
 }
 
 /// A flat row that highlights under the pointer.
-private struct DockRowButtonStyle: ButtonStyle {
+struct DockRowButtonStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {

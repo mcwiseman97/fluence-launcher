@@ -44,7 +44,9 @@ final class DockBarController {
     /// Every widget that exists, in bar order.
     func allWidgets() -> [DockWidget] {
         [BuiltInDockWidgets.systemMonitor, PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
-         PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI]
+         PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
+         BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
+         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger]
             + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
@@ -208,7 +210,10 @@ final class DockBarController {
         let content = widget.detail()
             .environment(\.dismissDockPopover, { [weak self] in self?.closePopover() })
             .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStoreFallback.container()))
-        panel.contentView = NSHostingView(rootView: DockPopoverShell(content: AnyView(content)))
+        let host = NSHostingView(rootView: DockPopoverShell(content: AnyView(content)))
+        // The popup is exactly the size chosen above; the content fits it, never the other way round.
+        host.sizingOptions = []
+        panel.contentView = host
         panel.setFrame(rect, display: true)
         panel.makeKeyAndOrderFront(nil)
         popover = panel
