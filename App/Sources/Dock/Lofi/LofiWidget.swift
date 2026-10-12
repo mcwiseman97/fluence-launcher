@@ -47,13 +47,13 @@ private struct LofiTile: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            ZStack {
-                Image(systemName: "headphones").font(.system(size: 19, weight: .medium)).foregroundStyle(Cozy.amber)
-            }
+            // White like the other tiles' icons; warm amber only while the music plays.
+            Image(systemName: "headphones").font(.system(size: 19, weight: .medium))
+                .foregroundStyle(player.isPlaying ? Cozy.amber : Color.primary)
             if player.isPlaying {
                 Equalizer(active: true)
             } else {
-                Text("lofi").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Cozy.cream.opacity(0.85))
+                Text("lofi").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
             }
         }
         .padding(4)
@@ -65,7 +65,8 @@ private struct LofiInline: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "headphones").font(.system(size: 20, weight: .medium)).foregroundStyle(Cozy.amber)
+            Image(systemName: "headphones").font(.system(size: 20, weight: .medium))
+                .foregroundStyle(player.isPlaying ? Cozy.amber : Color.primary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(player.isPlaying ? player.current.title : "Lofi").font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(player.isPlaying ? "now playing" : "tap to relax").font(.system(size: 11)).foregroundStyle(.secondary)
