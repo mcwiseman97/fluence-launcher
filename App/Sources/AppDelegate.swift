@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
         LiveRates.shared.start()
+        DragSnap.shared.sync()
         SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
@@ -154,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 GreenButtonMaximize.shared.sync()
                 TypingAssist.shared.sync()
                 TextActionsController.shared.sync()
+                DragSnap.shared.sync()
             }
         }
         DockBarController.shared.apply()

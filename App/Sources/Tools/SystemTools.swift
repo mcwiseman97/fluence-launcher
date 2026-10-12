@@ -250,6 +250,7 @@ struct WindowsOptions: View {
     @AppStorage(WindowManager.topHalfRepeatKey) private var topHalfTwice = true
     @AppStorage(TitleBarSwipe.enabledKey) private var swipeEnabled = true
     @AppStorage(GreenButtonMaximize.enabledKey) private var greenMaximizes = true
+    @AppStorage(DragSnap.enabledKey) private var dragSnap = false
     @State private var results: [WindowManager.SelfTestResult] = []
     @State private var testing = false
 
@@ -279,6 +280,13 @@ struct WindowsOptions: View {
                      ? "The self-test opens a small window and moves it through every layout, then reports which ones landed where they should."
                      : "Moving other apps' windows needs your permission once: add Fluence Launcher under Privacy & Security → Accessibility. The launcher never reads window contents.")
             }
+        }
+        Section {
+            Toggle("Drag a window to an edge or corner to snap it, with a preview", isOn: $dragSnap)
+                .onChange(of: dragSnap) { _, _ in DragSnap.shared.sync() }
+                .accessibilityIdentifier("windows-dragsnap")
+        } header: { Text("Drag to snap") } footer: {
+            Text("Drag by the title bar to the left or right edge for a half, the top edge to maximize, or a corner for a quarter. macOS has its own version of this in System Settings › Desktop & Dock › Windows; turn that one off if you use this.")
         }
         Section {
             Toggle("The green button maximizes instead of entering full screen", isOn: $greenMaximizes)
