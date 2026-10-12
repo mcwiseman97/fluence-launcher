@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
         LiveRates.shared.start()
+        SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
         CleanerModel.shared.syncSchedule()
@@ -122,6 +123,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let mode = CommandLine.arguments[index + 1], text = CommandLine.arguments[index + 2]
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 MainActor.assumeIsolated { TextActionsController.shared.debugShow(mode: mode, text: text) }
+            }
+        }
+        // Test runs: `--backup-test export|restore /path` writes or reads a settings backup file.
+        if let index = CommandLine.arguments.firstIndex(of: "--backup-test"), CommandLine.arguments.indices.contains(index + 2) {
+            let mode = CommandLine.arguments[index + 1], path = CommandLine.arguments[index + 2]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MainActor.assumeIsolated {
+                    if mode == "export" { try? SettingsBackup.shared.makeBackup().write(to: URL(fileURLWithPath: path)) }
+                    if mode == "restore" { SettingsBackup.shared.restore(from: URL(fileURLWithPath: path)) }
+                }
             }
         }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
