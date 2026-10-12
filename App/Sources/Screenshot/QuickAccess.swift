@@ -14,10 +14,18 @@ final class QuickAccessController {
 
     private var entries: [Entry] = []
     private static let size = NSSize(width: 244, height: 196)
-    private static let maxCards = 4
+    private var maxCards: Int {
+        let height = ScreenGrabber.screen(containing: NSEvent.mouseLocation)?.visibleFrame.height ?? 800
+        return max(2, Int((height - 32) / (Self.size.height + 10)))
+    }
 
     func show(_ shot: ShotItem) {
-        while entries.count >= Self.maxCards { close(entries[0].shot.id) }
+        // Room for as many cards as the screen's height holds; the oldest unpinned one makes way first.
+        let capacity = maxCards
+        while entries.count >= capacity {
+            let victim = entries.first { !$0.shot.isPinned } ?? entries[0]
+            close(victim.shot.id)
+        }
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
@@ -31,7 +39,10 @@ final class QuickAccessController {
             shot: shot,
             onHover: { [weak self] hovering in self?.hover(id, hovering) },
             onClose: { [weak self] in self?.close(id) },
-            onFinish: { [weak self] in self?.close(id) },
+            onFinish: { [weak self] in if !shot.isPinned { self?.close(id) } },
+            onPinChange: { [weak self] pinned in
+                if pinned { self?.cancelDismissal(id) } else { self?.scheduleDismissal(id) }
+            },
             onEdit: { AnnotationEditor.open(shot) },
             onDelete: { [weak self] in
                 if let url = shot.fileURL { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
@@ -74,7 +85,7 @@ final class QuickAccessController {
     }
 
     private func hover(_ id: UUID, _ hovering: Bool) {
-        if hovering { cancelDismissal(id) } else { scheduleDismissal(id) }
+        if hovering { cancelDismissal(id) } else if entries.first(where: { $0.shot.id == id })?.shot.isPinned != true { scheduleDismissal(id) }
     }
 
     private func cancelDismissal(_ id: UUID) {
@@ -85,7 +96,7 @@ final class QuickAccessController {
 
     private func scheduleDismissal(_ id: UUID) {
         cancelDismissal(id)
-        guard let index = entries.firstIndex(where: { $0.shot.id == id }) else { return }
+        guard let index = entries.firstIndex(where: { $0.shot.id == id }), !entries[index].shot.isPinned else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.close(id) } }
         entries[index].dismissal = work
         DispatchQueue.main.asyncAfter(deadline: .now() + ScreenshotSettings.quickAccessSeconds, execute: work)
@@ -109,6 +120,8 @@ private struct QuickAccessCard: View {
     let onClose: () -> Void
     /// Called after Copy or Save, the two actions that finish with the card.
     let onFinish: () -> Void
+    /// Called when the card is pinned or unpinned.
+    let onPinChange: (Bool) -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -128,13 +141,33 @@ private struct QuickAccessCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .onDrag { dragProvider() }
 
+                    if shot.isPinned && !hovering {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Image(systemName: "pin.fill").font(.system(size: 10, weight: .bold))
+                                    .frame(width: 22, height: 22)
+                                    .background(Circle().fill(.black.opacity(0.6)))
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+                                    .foregroundStyle(.white)
+                                    .padding(6)
+                                    .accessibilityLabel("Pinned")
+                            }
+                            Spacer()
+                        }
+                        .allowsHitTesting(false)
+                    }
+
                     if hovering {
                         RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.42)).allowsHitTesting(false)
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
                                 action("doc.on.doc", "Copy") { ScreenshotService.copy(shot.image); onFinish() }
                                 action("pencil.tip.crop.circle", "Edit", onEdit)
-                                action("pin", "Pin to screen") { PinnedImage.pin(shot.image) }
+                                action(shot.isPinned ? "pin.slash" : "pin", shot.isPinned ? "Unpin" : "Pin to screen") {
+                                    shot.isPinned.toggle()
+                                    onPinChange(shot.isPinned)
+                                }
                             }
                             HStack(spacing: 8) {
                                 action("text.viewfinder", "Copy text") { copyText() }
@@ -236,71 +269,5 @@ private struct QuickAccessCard: View {
         if let data = ScreenshotSettings.encode(shot.image, as: ScreenshotSettings.format), (try? data.write(to: url)) != nil,
            let provider = NSItemProvider(contentsOf: url) { return provider }
         return NSItemProvider(object: shot.image)
-    }
-}
-
-/// A picture kept above everything else on screen, for reference while working.
-@MainActor
-enum PinnedImage {
-    private static var panels: [NSPanel] = []
-
-    static func pin(_ image: NSImage) {
-        let maxWidth: CGFloat = 520
-        var size = image.size
-        if size.width > maxWidth { size = NSSize(width: maxWidth, height: size.height * maxWidth / size.width) }
-        let panel = PinnedPanel(contentRect: NSRect(origin: .zero, size: size),
-                                styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isMovableByWindowBackground = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentAspectRatio = size
-        let view = NSImageView(image: image)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.wantsLayer = true
-        view.layer?.cornerRadius = 8
-        view.layer?.masksToBounds = true
-        let menu = NSMenu()
-        let close = NSMenuItem(title: "Close", action: #selector(PinnedPanel.closePin), keyEquivalent: "")
-        close.target = panel
-        let copy = NSMenuItem(title: "Copy", action: #selector(PinnedPanel.copyImage), keyEquivalent: "")
-        copy.target = panel
-        menu.addItem(copy)
-        menu.addItem(close)
-        view.menu = menu
-        panel.pinned = image
-        panel.contentView = view
-        if let screen = ScreenGrabber.screen(containing: NSEvent.mouseLocation) {
-            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.midY - size.height / 2))
-        }
-        panel.orderFrontRegardless()
-        panels.append(panel)
-    }
-
-    fileprivate static func forget(_ panel: NSPanel) { panels.removeAll { $0 === panel } }
-}
-
-private final class PinnedPanel: NSPanel {
-    var pinned: NSImage?
-    override var canBecomeKey: Bool { true }
-
-    @objc func closePin() {
-        orderOut(nil)
-        MainActor.assumeIsolated { PinnedImage.forget(self) }
-    }
-
-    @objc func copyImage() {
-        if let pinned { MainActor.assumeIsolated { ScreenshotService.copy(pinned) } }
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { closePin() } else { super.keyDown(with: event) }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { closePin() } else { super.mouseDown(with: event) }
     }
 }

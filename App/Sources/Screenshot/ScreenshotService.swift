@@ -9,6 +9,8 @@ final class ShotItem: Identifiable {
     var image: NSImage
     /// Where it was saved, once it has been.
     var fileURL: URL?
+    /// A pinned preview stays on screen until it is unpinned or closed.
+    var isPinned = false
 
     init(image: NSImage, fileURL: URL? = nil) {
         self.image = image
