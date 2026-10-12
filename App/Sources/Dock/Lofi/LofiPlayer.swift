@@ -1,0 +1,217 @@
+import AVFoundation
+import AppKit
+import Observation
+
+/// Plays the lofi playlist, song after song, looping back to the first after the last. Songs are downloaded once
+/// into Application Support and played from there, so it works offline afterwards.
+@MainActor
+@Observable
+final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
+    static let shared = LofiPlayer()
+
+    private static let indexKey = "lofiIndex"
+    private static let volumeKey = "lofiVolume"
+
+    let tracks = LofiLibrary.tracks
+    private(set) var index: Int
+    private(set) var isPlaying = false
+    private(set) var elapsed: Double = 0
+    private(set) var duration: Double = 0
+    private(set) var downloaded: Set<String> = []
+    /// The track being fetched right now, and how far along it is (0…1).
+    private(set) var fetching: String?
+    private(set) var fetchProgress: Double = 0
+    private(set) var message: String?
+    var volume: Double {
+        didSet {
+            UserDefaults.standard.set(volume, forKey: Self.volumeKey)
+            player?.volume = Float(volume)
+        }
+    }
+
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var backgroundTask: Task<Void, Never>?
+    @ObservationIgnored private var starting = false
+
+    override init() {
+        let saved = UserDefaults.standard.integer(forKey: Self.indexKey)
+        index = LofiLibrary.tracks.indices.contains(saved) ? saved : 0
+        let defaults = UserDefaults.standard
+        volume = defaults.object(forKey: Self.volumeKey) != nil ? min(max(defaults.double(forKey: Self.volumeKey), 0), 1) : 0.7
+        duration = Double(LofiLibrary.tracks[saved >= 0 && saved < LofiLibrary.tracks.count ? saved : 0].seconds)
+        super.init()
+        refreshDownloaded()
+    }
+
+    var current: LofiTrack { tracks[index] }
+    var allDownloaded: Bool { downloaded.count == tracks.count }
+    var remainingBytes: Int { tracks.filter { !downloaded.contains($0.id) }.map(\.bytes).reduce(0, +) }
+
+    // MARK: Library on disk
+
+    private static let folder: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Fluence Launcher/Lofi", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }()
+
+    func localURL(for track: LofiTrack) -> URL { Self.folder.appendingPathComponent(track.id + ".mp3") }
+
+    private func refreshDownloaded() {
+        downloaded = Set(tracks.filter { track in
+            let size = (try? FileManager.default.attributesOfItem(atPath: localURL(for: track).path)[.size] as? Int) ?? 0
+            return size > 100_000
+        }.map(\.id))
+    }
+
+    /// Downloads one track if it isn't here yet. Returns whether it is available.
+    @discardableResult
+    private func ensure(_ track: LofiTrack) async -> Bool {
+        if downloaded.contains(track.id) { return true }
+        guard let url = track.remoteURL else { return false }
+        fetching = track.id
+        fetchProgress = 0
+        defer { fetching = nil }
+        do {
+            let (temp, response) = try await URLSession.shared.download(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let size = (try? FileManager.default.attributesOfItem(atPath: temp.path)[.size] as? Int) ?? 0
+            guard size > 100_000 else { throw URLError(.cannotParseResponse) }
+            let target = localURL(for: track)
+            try? FileManager.default.removeItem(at: target)
+            try FileManager.default.moveItem(at: temp, to: target)
+            downloaded.insert(track.id)
+            return true
+        } catch {
+            message = "Couldn't download “\(track.title)”. Check your connection."
+            return false
+        }
+    }
+
+    /// Fetches the rest of the playlist in order, one at a time, without interrupting what is playing.
+    func downloadAll() {
+        guard backgroundTask == nil, !allDownloaded else { return }
+        backgroundTask = Task { [weak self] in
+            guard let self else { return }
+            for offset in 0..<self.tracks.count {
+                let track = self.tracks[(self.index + offset) % self.tracks.count]
+                if Task.isCancelled { break }
+                if self.downloaded.contains(track.id) { continue }
+                if await self.ensure(track) == false { break }
+            }
+            self.backgroundTask = nil
+        }
+    }
+
+    // MARK: Playback
+
+    func togglePlay() {
+        if isPlaying { pause() } else { play() }
+    }
+
+    func play() {
+        message = nil
+        if let player, !isPlaying, player.url == localURL(for: current) {
+            startPlayback(player)
+            return
+        }
+        startTrack(at: index)
+    }
+
+    func pause() {
+        player?.pause()
+        isPlaying = false
+        stopTicker()
+    }
+
+    func next() { startTrack(at: (index + 1) % tracks.count) }
+
+    func previous() {
+        // A few seconds in, "previous" restarts the song, as players do.
+        if elapsed > 4, let player { player.currentTime = 0; elapsed = 0; if !isPlaying { startPlayback(player) }; return }
+        startTrack(at: (index - 1 + tracks.count) % tracks.count)
+    }
+
+    func play(track id: String) {
+        guard let position = tracks.firstIndex(where: { $0.id == id }) else { return }
+        startTrack(at: position)
+    }
+
+    func seek(to fraction: Double) {
+        guard let player, duration > 0 else { return }
+        player.currentTime = min(max(fraction, 0), 1) * duration
+        elapsed = player.currentTime
+    }
+
+    private func startTrack(at position: Int) {
+        guard !starting else { return }
+        starting = true
+        let track = tracks[position]
+        index = position
+        UserDefaults.standard.set(position, forKey: Self.indexKey)
+        elapsed = 0
+        duration = Double(track.seconds)
+        Task {
+            defer { starting = false }
+            guard await ensure(track) else { isPlaying = false; return }
+            // The person may have moved on while it downloaded.
+            guard index == position else { return }
+            do {
+                let next = try AVAudioPlayer(contentsOf: localURL(for: track))
+                next.delegate = self
+                next.volume = Float(volume)
+                next.prepareToPlay()
+                player?.stop()
+                player = next
+                duration = next.duration
+                startPlayback(next)
+                // Having one song, fetch the rest quietly so the loop never waits.
+                downloadAll()
+            } catch {
+                // A damaged file: drop it so it is fetched again next time.
+                try? FileManager.default.removeItem(at: localURL(for: track))
+                downloaded.remove(track.id)
+                message = "“\(track.title)” couldn't be played, so it will be downloaded again."
+                isPlaying = false
+            }
+        }
+    }
+
+    private func startPlayback(_ player: AVAudioPlayer) {
+        player.play()
+        isPlaying = true
+        startTicker()
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let player = self.player else { return }
+                self.elapsed = player.currentTime
+            }
+        }
+    }
+
+    private func stopTicker() {
+        ticker?.invalidate()
+        ticker = nil
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        MainActor.assumeIsolated {
+            // On to the next song, and round to the first after the last.
+            isPlaying = false
+            stopTicker()
+            next()
+        }
+    }
+
+    /// Stops the music and any downloads when the app quits.
+    func shutdown() {
+        backgroundTask?.cancel()
+        player?.stop()
+    }
+}
