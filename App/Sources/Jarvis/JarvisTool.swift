@@ -18,6 +18,11 @@ struct JarvisOptions: View {
     @AppStorage(JarvisAgent.characterKey) private var character = false
     @AppStorage(JarvisAgent.dictationKey) private var dictation = ""
     @State private var shortcuts = ShortcutsLibrary.shared
+    @AppStorage(JarvisVoice.regionKey) private var region = ""
+    @AppStorage(JarvisVoice.voiceKey) private var azureVoice = ""
+    @State private var key = ""
+    @State private var hasKey = JarvisVoice.azureKey != nil
+    @State private var keyProblem: String?
 
     var body: some View {
         Group {
@@ -29,6 +34,32 @@ struct JarvisOptions: View {
                 Toggle("Speak the answers", isOn: $speaks)
             } header: { Text("Jarvis") } footer: {
                 Text("Jarvis uses the AI provider chosen in Ask AI settings. Click the character, or press the shortcut, to talk to it. The character dances when your lofi is playing.")
+            }
+
+            Section {
+                if hasKey {
+                    LabeledContent("Azure Speech key") {
+                        HStack {
+                            Label("Saved in the Keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                            Button("Remove") { try? JarvisVoice.secrets.setSecret(nil, for: JarvisVoice.account); hasKey = false }
+                        }
+                    }
+                } else {
+                    HStack {
+                        SecureField("Azure Speech key", text: $key)
+                        Button("Save") {
+                            do { try JarvisVoice.secrets.setSecret(key.trimmingCharacters(in: .whitespacesAndNewlines), for: JarvisVoice.account); key = ""; hasKey = true; keyProblem = nil }
+                            catch { keyProblem = "Couldn't save to the Keychain." }
+                        }
+                        .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+                if let keyProblem { Text(keyProblem).font(.callout).foregroundStyle(.red) }
+                TextField("Region (for example eastus)", text: $region)
+                TextField("Voice (default en-US-AvaNeural)", text: $azureVoice)
+                Link("Get a free Azure Speech key", destination: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices")!)
+            } header: { Text("Voice") } footer: {
+                Text("Jarvis speaks with the Ava neural voice from Microsoft's Azure Speech service, the same voice family Edge reads aloud with. The free tier covers 500,000 characters a month. Without a key it uses the Ava voice built into your Mac if it is installed (System Settings › Accessibility › Spoken Content), and otherwise your Mac's default voice. Only the text of each answer is sent.")
             }
 
             Section {

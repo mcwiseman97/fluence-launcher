@@ -26,7 +26,7 @@ enum JarvisState: Equatable { case idle, listening, thinking, acting, speaking }
 /// provider's own tool format.
 @MainActor
 @Observable
-final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate {
+final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     static let shared = JarvisAgent()
 
     static let speakKey = "jarvisSpeaks"
@@ -43,6 +43,8 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var speechTask: Task<Void, Never>?
     private static let maxSteps = 8
 
     override init() {
@@ -88,7 +90,7 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate {
         let request = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty, !isBusy else { return }
         draft = ""
-        voice.stopSpeaking(at: .immediate)
+        stopSpeaking()
         lines.append(JarvisLine(kind: .you, text: request))
         history.append(ChatTurn(role: .user, content: request))
         if history.count > 24 { history.removeFirst(history.count - 24) }
@@ -99,7 +101,7 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate {
     func stop() {
         task?.cancel()
         task = nil
-        voice.stopSpeaking(at: .immediate)
+        stopSpeaking()
         if let answer { self.answer = nil; confirmation = nil; answer.resume(returning: false) }
         state = .idle
     }
@@ -188,16 +190,44 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate {
         state = .idle
     }
 
+    private func stopSpeaking() {
+        speechTask?.cancel()
+        speechTask = nil
+        player?.stop()
+        player = nil
+        voice.stopSpeaking(at: .immediate)
+    }
+
+    /// Reads the answer aloud: the Ava neural voice from Azure Speech when a key is set, else the Mac's own Ava voice.
     private func finish(speaking text: String) {
         guard speaks, !text.isEmpty else { state = .idle; return }
+        state = .speaking
+        speechTask = Task { [weak self] in
+            guard let self else { return }
+            if let data = try? await JarvisVoice.synthesize(text), !Task.isCancelled,
+               let player = try? AVAudioPlayer(data: data) {
+                self.player = player
+                player.delegate = self
+                player.play()
+                return
+            }
+            if Task.isCancelled { return }
+            self.speakWithSystemVoice(text)
+        }
+    }
+
+    private func speakWithSystemVoice(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = 0.5
-        utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.language.languageCode?.identifier ?? "en-US")
-        state = .speaking
+        utterance.voice = JarvisVoice.systemVoice()
         voice.speak(utterance)
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        MainActor.assumeIsolated { if JarvisAgent.shared.state == .speaking { JarvisAgent.shared.state = .idle } }
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         MainActor.assumeIsolated { if JarvisAgent.shared.state == .speaking { JarvisAgent.shared.state = .idle } }
     }
 

@@ -202,7 +202,9 @@ struct JarvisView: View {
 
 // MARK: - The character
 
-/// A small friend who lives on the desktop: it idles, listens, thinks, talks and dances when music plays.
+/// Pennywise, the dancing clown: pale face, red hair tufts and forehead streak, a wide smile, a ruffled collar and
+/// orange buttons. It bobs and blinks, widens its eyes while listening, floats a red balloon while thinking, moves
+/// its mouth when it speaks and sways when music is playing.
 struct JarvisFace: View {
     let state: JarvisState
     let dancing: Bool
@@ -212,68 +214,98 @@ struct JarvisFace: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 let w = size.width, h = size.height
-                let bob = sin(t * (dancing ? 6 : 1.6)) * (dancing ? 0.06 : 0.025) * h
-                let sway = dancing ? sin(t * 3) * 0.10 : (state == .thinking ? sin(t * 1.2) * 0.04 : 0)
+                let bob = sin(t * (dancing ? 6 : 1.4)) * (dancing ? 0.05 : 0.02) * h
+                let sway = dancing ? sin(t * 3) * 0.12 : (state == .thinking ? sin(t * 1.1) * 0.04 : 0)
                 var ctx = context
-                ctx.translateBy(x: w / 2, y: h / 2 + bob)
+                ctx.translateBy(x: w / 2, y: h * 0.55 + bob)
                 ctx.rotate(by: .radians(sway))
-                ctx.translateBy(x: -w / 2, y: -h / 2)
+                ctx.translateBy(x: -w / 2, y: -h * 0.55)
 
-                let amber = Color(red: 0.98, green: 0.72, blue: 0.40)
-                let rose = Color(red: 0.86, green: 0.45, blue: 0.52)
-                let plum = Color(red: 0.34, green: 0.22, blue: 0.52)
+                let skin = Color(red: 0.97, green: 0.95, blue: 0.90)
+                let shade = Color(red: 0.85, green: 0.82, blue: 0.76)
+                let red = Color(red: 0.78, green: 0.10, blue: 0.12)
+                let hair = Color(red: 0.84, green: 0.22, blue: 0.10)
+                let ink = Color(red: 0.10, green: 0.06, blue: 0.08)
+                let silver = Color(red: 0.90, green: 0.92, blue: 0.95)
+                let orange = Color(red: 0.98, green: 0.55, blue: 0.10)
 
-                // Arms
-                let armLift = dancing ? sin(t * 6) * 0.28 : (state == .listening ? -0.15 : 0.05)
-                for side in [-1.0, 1.0] {
-                    var arm = Path()
-                    let sx = w * (0.5 + side * 0.34), sy = h * 0.62
-                    arm.move(to: CGPoint(x: sx, y: sy))
-                    arm.addQuadCurve(to: CGPoint(x: w * (0.5 + side * 0.50), y: h * (0.50 - armLift * side)),
-                                     control: CGPoint(x: w * (0.5 + side * 0.48), y: h * 0.68))
-                    ctx.stroke(arm, with: .color(plum), style: StrokeStyle(lineWidth: w * 0.07, lineCap: .round))
-                }
-                // Body
-                let body = Path(ellipseIn: CGRect(x: w * 0.14, y: h * 0.18, width: w * 0.72, height: h * 0.70))
-                ctx.fill(body, with: .linearGradient(Gradient(colors: [amber, rose, plum]),
-                                                     startPoint: CGPoint(x: w * 0.3, y: h * 0.2), endPoint: CGPoint(x: w * 0.7, y: h * 0.9)))
-                ctx.stroke(body, with: .color(.white.opacity(0.25)), lineWidth: 1.2)
-                // Headphones
-                var band = Path()
-                band.addArc(center: CGPoint(x: w / 2, y: h * 0.50), radius: w * 0.42, startAngle: .degrees(190), endAngle: .degrees(350), clockwise: false)
-                ctx.stroke(band, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: w * 0.045, lineCap: .round))
-                for side in [-1.0, 1.0] {
-                    let cup = Path(roundedRect: CGRect(x: w * (0.5 + side * 0.42) - w * 0.05, y: h * 0.40, width: w * 0.10, height: h * 0.20), cornerRadius: w * 0.04)
-                    ctx.fill(cup, with: .color(.white.opacity(0.95)))
-                }
-                // Eyes
-                let blink = (Int(t * 1.0) % 4 == 0) && (t - floor(t)) < 0.12
-                let lookUp = state == .thinking ? -0.04 * h : 0
-                let eyeW = w * (state == .listening ? 0.15 : 0.12)
-                let eyeH = blink ? h * 0.01 : h * (state == .listening ? 0.17 : 0.13)
-                for side in [-1.0, 1.0] {
-                    let eye = Path(ellipseIn: CGRect(x: w * (0.5 + side * 0.15) - eyeW / 2, y: h * 0.42 + lookUp, width: eyeW, height: eyeH))
-                    ctx.fill(eye, with: .color(Color(red: 0.12, green: 0.08, blue: 0.2)))
-                }
-                // Mouth
-                let mouthY = h * 0.66
-                if state == .speaking {
-                    let open = (sin(t * 14) + 1) / 2
-                    ctx.fill(Path(ellipseIn: CGRect(x: w * 0.44, y: mouthY, width: w * 0.12, height: h * (0.02 + 0.07 * open))),
-                             with: .color(Color(red: 0.12, green: 0.08, blue: 0.2)))
-                } else {
-                    var smile = Path()
-                    smile.move(to: CGPoint(x: w * 0.42, y: mouthY))
-                    smile.addQuadCurve(to: CGPoint(x: w * 0.58, y: mouthY), control: CGPoint(x: w * 0.5, y: mouthY + h * (dancing ? 0.10 : 0.06)))
-                    ctx.stroke(smile, with: .color(Color(red: 0.12, green: 0.08, blue: 0.2)), style: StrokeStyle(lineWidth: w * 0.035, lineCap: .round))
-                }
-                // Thinking dots
+                // A red balloon rises beside the head while it thinks.
                 if state == .thinking || state == .acting {
-                    for i in 0..<3 {
-                        let phase = (sin(t * 5 - Double(i) * 0.9) + 1) / 2
-                        let dot = Path(ellipseIn: CGRect(x: w * (0.36 + Double(i) * 0.14), y: h * (0.06 - phase * 0.04), width: w * 0.07, height: w * 0.07))
-                        ctx.fill(dot, with: .color(.white.opacity(0.5 + 0.5 * phase)))
+                    let rise = (sin(t * 2) + 1) / 2 * 0.04
+                    let balloon = Path(ellipseIn: CGRect(x: w * 0.74, y: h * (0.02 - rise), width: w * 0.20, height: h * 0.25))
+                    ctx.fill(balloon, with: .linearGradient(Gradient(colors: [Color(red: 1, green: 0.35, blue: 0.3), red]),
+                                                            startPoint: CGPoint(x: w * 0.78, y: h * 0.04), endPoint: CGPoint(x: w * 0.9, y: h * 0.28)))
+                    var string = Path()
+                    string.move(to: CGPoint(x: w * 0.84, y: h * (0.27 - rise)))
+                    string.addQuadCurve(to: CGPoint(x: w * 0.70, y: h * 0.55), control: CGPoint(x: w * 0.92, y: h * 0.42))
+                    ctx.stroke(string, with: .color(.white.opacity(0.7)), lineWidth: 1)
+                }
+
+                // Hair tufts either side of the bald dome.
+                for side in [-1.0, 1.0] {
+                    for (dx, dy, r) in [(0.30, 0.20, 0.13), (0.37, 0.30, 0.12), (0.33, 0.40, 0.11), (0.38, 0.12, 0.09)] {
+                        let cx = w * (0.5 + side * dx), cy = h * dy + h * 0.10
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx - w * r, y: cy - w * r, width: w * r * 2, height: w * r * 2)), with: .color(hair))
                     }
+                }
+                // Head
+                let head = Path(ellipseIn: CGRect(x: w * 0.22, y: h * 0.14, width: w * 0.56, height: h * 0.62))
+                ctx.fill(head, with: .radialGradient(Gradient(colors: [skin, shade]), center: CGPoint(x: w * 0.45, y: h * 0.35),
+                                                     startRadius: 2, endRadius: w * 0.5))
+                ctx.stroke(head, with: .color(.black.opacity(0.18)), lineWidth: 1)
+
+                // Forehead streak and the lines running from each eye.
+                let eyeY = h * 0.40
+                let widen = state == .listening ? 1.25 : 1.0
+                for side in [-1.0, 1.0] {
+                    var line = Path()
+                    line.move(to: CGPoint(x: w * (0.5 + side * 0.13), y: eyeY))
+                    line.addQuadCurve(to: CGPoint(x: w * (0.5 + side * 0.06), y: h * 0.17),
+                                      control: CGPoint(x: w * (0.5 + side * 0.20), y: h * 0.26))
+                    ctx.stroke(line, with: .color(red), style: StrokeStyle(lineWidth: w * 0.035, lineCap: .round))
+                    // Eye
+                    let blink = (Int(t) % 5 == 0) && (t - floor(t)) < 0.12
+                    let eyeW = w * 0.13 * widen, eyeH = blink ? h * 0.012 : h * 0.085 * widen
+                    let eyeRect = CGRect(x: w * (0.5 + side * 0.13) - eyeW / 2, y: eyeY - eyeH / 2, width: eyeW, height: eyeH)
+                    ctx.fill(Path(ellipseIn: eyeRect), with: .color(Color(red: 0.98, green: 0.82, blue: 0.30)))
+                    ctx.stroke(Path(ellipseIn: eyeRect), with: .color(ink), lineWidth: 1.2)
+                    if !blink {
+                        let look = state == .thinking ? -0.012 * h : 0
+                        let pupil = Path(ellipseIn: CGRect(x: eyeRect.midX - w * 0.018, y: eyeRect.midY - w * 0.018 + look, width: w * 0.036, height: w * 0.036))
+                        ctx.fill(pupil, with: .color(ink))
+                    }
+                }
+                // Nose
+                ctx.fill(Path(ellipseIn: CGRect(x: w * 0.5 - w * 0.04, y: h * 0.48, width: w * 0.08, height: w * 0.08)), with: .color(red))
+
+                // Smile
+                let mouthY = h * 0.60
+                let open = state == .speaking ? (sin(t * 14) + 1) / 2 : (dancing ? 0.35 : 0.1)
+                var mouth = Path()
+                mouth.move(to: CGPoint(x: w * 0.33, y: mouthY - h * 0.02))
+                mouth.addQuadCurve(to: CGPoint(x: w * 0.67, y: mouthY - h * 0.02), control: CGPoint(x: w * 0.5, y: mouthY + h * (0.07 + 0.08 * open)))
+                mouth.addQuadCurve(to: CGPoint(x: w * 0.33, y: mouthY - h * 0.02), control: CGPoint(x: w * 0.5, y: mouthY - h * 0.01))
+                ctx.fill(mouth, with: .color(open > 0.2 ? ink : red))
+                ctx.stroke(mouth, with: .color(red), style: StrokeStyle(lineWidth: w * 0.03, lineJoin: .round))
+                if open > 0.2 {
+                    var teeth = Path()
+                    teeth.move(to: CGPoint(x: w * 0.40, y: mouthY + h * 0.005))
+                    teeth.addLine(to: CGPoint(x: w * 0.60, y: mouthY + h * 0.005))
+                    ctx.stroke(teeth, with: .color(.white.opacity(0.9)), lineWidth: w * 0.025)
+                }
+
+                // Ruffled collar with orange buttons.
+                let collarY = h * 0.80
+                for i in 0..<9 {
+                    let cx = w * (0.18 + Double(i) * 0.0825)
+                    let wobble = sin(t * (dancing ? 6 : 1.4) + Double(i) * 0.7) * h * (dancing ? 0.012 : 0.004)
+                    let ruff = Path(ellipseIn: CGRect(x: cx - w * 0.07, y: collarY - h * 0.06 + wobble, width: w * 0.14, height: h * 0.14))
+                    ctx.fill(ruff, with: .color(silver))
+                    ctx.stroke(ruff, with: .color(.black.opacity(0.15)), lineWidth: 0.8)
+                }
+                for (i, y) in [0.84, 0.92].enumerated() {
+                    ctx.fill(Path(ellipseIn: CGRect(x: w * 0.5 - w * 0.035, y: h * y - w * 0.035 + (i == 0 ? 0 : 0), width: w * 0.07, height: w * 0.07)),
+                             with: .color(orange))
                 }
             }
         }
