@@ -47,9 +47,8 @@ private struct LofiTile: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            // White like the other tiles' icons; warm amber only while the music plays.
             Image(systemName: "headphones").font(.system(size: 19, weight: .medium))
-                .foregroundStyle(player.isPlaying ? Cozy.amber : Color.primary)
+                .foregroundStyle(Color.primary)
             if player.isPlaying {
                 Equalizer(active: true)
             } else {
@@ -66,7 +65,7 @@ private struct LofiInline: View {
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: "headphones").font(.system(size: 20, weight: .medium))
-                .foregroundStyle(player.isPlaying ? Cozy.amber : Color.primary)
+                .foregroundStyle(Color.primary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(player.isPlaying ? player.current.title : "Lofi").font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(player.isPlaying ? "now playing" : "tap to relax").font(.system(size: 11)).foregroundStyle(.secondary)
