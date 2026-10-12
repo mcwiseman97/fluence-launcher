@@ -39,6 +39,8 @@ struct LauncherView: View {
                             ReminderFormScreen(seed: seed, dismiss: dismiss)
                         case .script(let id):
                             ScriptRunScreen(id: id, dismiss: dismiss)
+                        case .shortcut(let name):
+                            ShortcutRunScreen(name: name, dismiss: dismiss)
                         }
                     }
             }
@@ -165,6 +167,8 @@ private enum LauncherResult: Identifiable, Hashable {
     case newReminder(String)
     /// A script from the Scripts folder.
     case script(ScriptCommand, alias: String)
+    /// One of your Apple Shortcuts, found by typing its name.
+    case shortcut(String)
 
     /// The name the ranker matches against (an alias for built-in commands).
     var rankName: String {
@@ -183,6 +187,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .reminder(let item): "reminder:" + item.id
         case .newReminder: "reminder:new"
         case .script(let command, _): "script:" + command.id
+        case .shortcut(let name): "shortcut:" + name
         case .app(let app): app.launcherID
         case .command(let manifest, let command, _):
             command.id == ExtensionCommand.defaultID ? "command:" + manifest.id : "command:\(manifest.id):\(command.id)"
@@ -200,7 +205,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .define(let word): .define(word, fromDictionary: false)
         case .openURL(let url): .url(url)
         case .webSearch, .askAI: nil
-        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script: nil
+        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script, .shortcut: nil
         }
     }
 
@@ -212,6 +217,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .reminder(let item): item.title
         case .newReminder(let text): "Add reminder: \(text)"
         case .script(let command, _): command.title
+        case .shortcut(let name): name
         case .app(let app): app.name
         case .command(_, let command, _): command.name
         case .define(let word): "Define \u{201C}\(word)\u{201D}"
@@ -272,6 +278,11 @@ private struct LauncherRootView: View {
         for command in ScriptLibrary.shared.commands {
             let aliases = isEmpty ? [command.title] : [command.title] + command.keywords
             candidates += aliases.map { LauncherResult.script(command, alias: $0) }
+        }
+        // Apple Shortcuts are found by typing their names; the full list lives in the Shortcuts tool.
+        if !isEmpty, ToolSettings.shared.isEnabled(.appleShortcuts) {
+            ShortcutsLibrary.shared.refresh()
+            candidates += ShortcutsLibrary.shared.names.map { LauncherResult.shortcut($0) }
         }
         var seen = Set<String>()
         let ranked = ResultRanker.rank(
@@ -485,6 +496,9 @@ private struct LauncherRootView: View {
         case .script(let command, _):
             usage.recordLaunch(id: result.id, query: navigation.query)
             navigation.path.append(.script(command.id))
+        case .shortcut(let name):
+            usage.recordLaunch(id: result.id, query: navigation.query)
+            navigation.path.append(.shortcut(name))
         case .calculation(let answer):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(answer.copyText, forType: .string)
@@ -515,6 +529,7 @@ private struct LauncherRootView: View {
         case .reminder(let item): .symbol(item.isOverdue ? "exclamationmark.circle" : "checklist")
         case .newReminder: .symbol("plus.circle")
         case .script(let command, _): .symbol(command.icon)
+        case .shortcut: .symbol("square.stack.3d.up.fill")
         }
     }
 
@@ -532,6 +547,7 @@ private struct LauncherRootView: View {
         case .reminder(let item): item.summary
         case .newReminder: "Set the date, list and priority before saving"
         case .script(let command, _): command.summary.isEmpty ? "Script command" : command.summary
+        case .shortcut: "Apple Shortcut"
         }
     }
 }

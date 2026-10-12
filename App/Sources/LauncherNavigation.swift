@@ -16,6 +16,8 @@ enum LauncherRoute: Hashable {
     case reminderForm(ReminderFormSeed)
     /// A script command's run screen, by file path.
     case script(String)
+    /// An Apple Shortcut's run screen, by name.
+    case shortcut(String)
 }
 
 @MainActor

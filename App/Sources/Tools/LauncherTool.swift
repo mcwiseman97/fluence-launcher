@@ -90,7 +90,7 @@ enum ToolRegistry {
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate,
-        .textActions, .textFix, .reminders, .reminderAdd,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }
