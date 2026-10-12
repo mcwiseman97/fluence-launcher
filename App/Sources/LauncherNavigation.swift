@@ -10,6 +10,10 @@ enum LauncherRoute: Hashable {
     case dictionary(String)
     case tool(String)
     case chat(ChatLaunch)
+    /// A reminder's full details, by its identifier.
+    case reminder(String)
+    /// The add / edit form for a reminder.
+    case reminderForm(ReminderFormSeed)
 }
 
 @MainActor

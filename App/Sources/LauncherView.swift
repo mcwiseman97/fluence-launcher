@@ -33,6 +33,10 @@ struct LauncherView: View {
                             if let tool = ToolRegistry.tool(id: id) { tool.screen(dismiss) }
                         case .chat(let launch):
                             ChatView(launch: launch, dismiss: dismiss)
+                        case .reminder(let id):
+                            ReminderDetailScreen(id: id, dismiss: dismiss)
+                        case .reminderForm(let seed):
+                            ReminderFormScreen(seed: seed, dismiss: dismiss)
                         }
                     }
             }
@@ -143,6 +147,10 @@ private enum LauncherResult: Identifiable, Hashable {
     case system(SystemCommand, alias: String)
     /// An answer to arithmetic or a unit conversion typed in the search field.
     case calculation(InlineResult)
+    /// A reminder that is due soon, or one whose title matches the typed text.
+    case reminder(ReminderItem)
+    /// "remind me to …" typed in the search field: opens the add form with the text filled in.
+    case newReminder(String)
 
     /// The name the ranker matches against (an alias for built-in commands).
     var rankName: String {
@@ -157,6 +165,8 @@ private enum LauncherResult: Identifiable, Hashable {
         case .tool(let tool, _): "tool:" + tool.id
         case .system(let command, _): "system:" + command.id
         case .calculation(let result): "calc:" + result.display
+        case .reminder(let item): "reminder:" + item.id
+        case .newReminder: "reminder:new"
         case .app(let app): app.launcherID
         case .command(let manifest, let command, _):
             command.id == ExtensionCommand.defaultID ? "command:" + manifest.id : "command:\(manifest.id):\(command.id)"
@@ -174,7 +184,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .define(let word): .define(word, fromDictionary: false)
         case .openURL(let url): .url(url)
         case .webSearch, .askAI: nil
-        case .command, .tool, .system, .calculation: nil
+        case .command, .tool, .system, .calculation, .reminder, .newReminder: nil
         }
     }
 
@@ -183,6 +193,8 @@ private enum LauncherResult: Identifiable, Hashable {
         case .tool(let tool, _): tool.title
         case .system(let command, _): command.title
         case .calculation(let result): result.display
+        case .reminder(let item): item.title
+        case .newReminder(let text): "Add reminder: \(text)"
         case .app(let app): app.name
         case .command(_, let command, _): command.name
         case .define(let word): "Define \u{201C}\(word)\u{201D}"
@@ -250,8 +262,20 @@ private struct LauncherRootView: View {
         .filter { seen.insert($0.id).inserted }   // a command can match through several aliases
         .prefix(isEmpty ? max(Self.emptyQueryLimit, usage.snapshot.favorites.count) : Self.resultLimit)
         .map { $0 }
+        // Reminders due in the next 24 hours sit above everything when the launcher opens.
+        if isEmpty {
+            guard RemindersStore.shared.access == .granted, RemindersSettings.showUpcoming else { return ranked }
+            return RemindersStore.shared.upcoming.prefix(5).map(LauncherResult.reminder) + ranked
+        }
+        // "remind me to …" starts a new reminder.
+        if let quick = RemindersSettings.quickAddText(navigation.query) { return [.newReminder(quick)] + ranked }
+        // Reminders whose title matches what is typed.
+        let needle = navigation.query.trimmingCharacters(in: .whitespaces).lowercased()
+        let matching: [LauncherResult] = needle.count >= 3 && RemindersSettings.showUpcoming && RemindersStore.shared.access == .granted
+            ? RemindersStore.shared.incomplete.filter { $0.title.lowercased().contains(needle) }.prefix(3).map(LauncherResult.reminder) : []
         // An answer to arithmetic or a conversion comes first, above the matches.
-        if !isEmpty, let answer = InlineMath.evaluate(navigation.query) { return [.calculation(answer)] + ranked }
+        if let answer = InlineMath.evaluate(navigation.query) { return [.calculation(answer)] + ranked + matching }
+        if !matching.isEmpty { return ranked + matching }
         // Fallbacks appear only when nothing matched, so they never compete
         // with (or reshuffle) real results while typing.
         guard ranked.isEmpty, !isEmpty else { return ranked }
@@ -363,8 +387,11 @@ private struct LauncherRootView: View {
             .hintBar(hideable: navigation.notice == nil)
         }
         .toolbar(.hidden)
-        .onAppear { searchFocused = true }
-        .onChange(of: navigation.focusRequest) { searchFocused = true }
+        .onAppear { searchFocused = true; Task { await RemindersStore.shared.refresh() } }
+        .onChange(of: navigation.focusRequest) {
+            searchFocused = true
+            Task { await RemindersStore.shared.refresh() }
+        }
         .onChange(of: !navigation.hasOverlay) { _, closed in
             if closed { searchFocused = true }
         }
@@ -428,6 +455,10 @@ private struct LauncherRootView: View {
         case .system(let command, _):
             usage.recordLaunch(id: result.id, query: navigation.query)
             command.perform(navigation: navigation, dismiss: dismiss)
+        case .reminder(let item):
+            navigation.path.append(.reminder(item.id))
+        case .newReminder(let text):
+            navigation.path.append(.reminderForm(ReminderFormSeed(title: text)))
         case .calculation(let answer):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(answer.copyText, forType: .string)
@@ -455,6 +486,8 @@ private struct LauncherRootView: View {
         case .tool(let tool, _): .symbol(tool.symbol)
         case .system(let command, _): .symbol(command.symbol)
         case .calculation: .symbol("equal.circle.fill")
+        case .reminder(let item): .symbol(item.isOverdue ? "exclamationmark.circle" : "checklist")
+        case .newReminder: .symbol("plus.circle")
         }
     }
 
@@ -469,6 +502,8 @@ private struct LauncherRootView: View {
         case .tool(let tool, _): tool.summary
         case .system(let command, _): command.summary
         case .calculation(let answer): answer.caption + " · ↩ to copy"
+        case .reminder(let item): item.summary
+        case .newReminder: "Set the date, list and priority before saving"
         }
     }
 }

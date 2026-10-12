@@ -30,5 +30,9 @@
 	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
 </dict>
 </plist>
