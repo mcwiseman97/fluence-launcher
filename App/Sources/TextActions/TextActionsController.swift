@@ -93,6 +93,7 @@ final class TextActionsController {
         )
         let host = NSHostingView(rootView: view)
         host.sizingOptions = [.intrinsicContentSize]
+        host.safeAreaRegions = []
         let size = host.fittingSize
         let panel = barPanel ?? TextActionsPanel(canBecomeKey: false)
         barPanel = panel
@@ -175,6 +176,8 @@ final class TextActionsController {
         )
         let panel = TextActionsPanel(canBecomeKey: true)
         let host = NSHostingView(rootView: view)
+        host.sizingOptions = []
+        host.safeAreaRegions = []
         host.frame = NSRect(x: 0, y: 0, width: 460, height: 520)
         panel.contentView = host
         panel.setContentSize(NSSize(width: 460, height: 520))

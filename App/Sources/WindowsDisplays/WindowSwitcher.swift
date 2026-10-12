@@ -89,6 +89,8 @@ final class WindowSwitcher {
         let view = SwitcherView(model: model, choose: { [weak self] window in self?.activate(window) }, dismiss: { [weak self] in self?.close() })
         let panel = TextActionsPanel(canBecomeKey: true)
         let host = NSHostingView(rootView: view)
+        host.sizingOptions = []
+        host.safeAreaRegions = []
         let width = min(1100, (NSScreen.main?.visibleFrame.width ?? 1200) - 80)
         host.frame = NSRect(x: 0, y: 0, width: width, height: 460)
         panel.contentView = host

@@ -8,5 +8,7 @@
     <!-- Peripheral Matrix reads Bluetooth LE battery levels. -->
     <key>com.apple.security.device.bluetooth</key>
     <true/>
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 </dict>
 </plist>

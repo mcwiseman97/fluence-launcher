@@ -51,6 +51,8 @@ final class QuickAccessController {
             }
         )
         let hosting = NSHostingView(rootView: card)
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
         hosting.frame = NSRect(origin: .zero, size: Self.size)
         panel.contentView = hosting
         entries.append(Entry(shot: shot, panel: panel))

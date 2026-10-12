@@ -187,10 +187,15 @@ final class DockBarController {
             if created {
                 let model = DockBarModel()
                 panel.model = model
-                panel.contentView = NSHostingView(rootView: DockBarView(
+                let bar = NSHostingView(rootView: DockBarView(
                     model: model, alignment: side == .left ? .trailing : .leading,
                     select: { [weak self] widget, _ in self?.toggle(widget) }
                 ))
+                // The window is sized by the code below, never by the content, and has no safe area: otherwise a
+                // layout pass can ask for another and the system stops the app.
+                bar.sizingOptions = []
+                bar.safeAreaRegions = []
+                panel.contentView = bar
             }
             // The content animates its own width; the window only has to be big enough to hold it. It grows at
             // once and shrinks after the animation, so nothing is ever clipped or jumps.
@@ -274,6 +279,7 @@ final class DockBarController {
         let host = NSHostingView(rootView: DockPopoverShell(content: AnyView(content)))
         // The popup is exactly the size chosen above; the content fits it, never the other way round.
         host.sizingOptions = []
+        host.safeAreaRegions = []
         panel.contentView = host
         panel.setFrame(rect, display: true)
         panel.makeKeyAndOrderFront(nil)

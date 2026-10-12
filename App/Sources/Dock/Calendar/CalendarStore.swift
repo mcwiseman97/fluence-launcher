@@ -64,6 +64,8 @@ final class CalendarStore {
         if fake { return true }
         if access == .granted { return true }
         if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
+            // The system's permission question only appears for an app that is in front.
+            NSApp.activate(ignoringOtherApps: true)
             _ = try? await store.requestFullAccessToEvents()
         }
         access = Self.current()

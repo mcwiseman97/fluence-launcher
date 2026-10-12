@@ -196,6 +196,7 @@ final class RemindersStore {
     func ensureAccess() async -> Bool {
         if access == .granted { return true }
         if EKEventStore.authorizationStatus(for: .reminder) == .notDetermined {
+            NSApp.activate(ignoringOtherApps: true)
             _ = try? await store.requestFullAccessToReminders()
         }
         access = Self.currentAccess()

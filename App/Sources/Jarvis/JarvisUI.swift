@@ -18,6 +18,8 @@ final class JarvisController {
         ShortcutsLibrary.shared.refresh()
         let panel = TextActionsPanel(canBecomeKey: true)
         let host = NSHostingView(rootView: JarvisView(close: { [weak self] in self?.close() }))
+        host.sizingOptions = []
+        host.safeAreaRegions = []
         host.frame = NSRect(x: 0, y: 0, width: 500, height: 560)
         panel.contentView = host
         panel.setContentSize(NSSize(width: 500, height: 560))
@@ -339,6 +341,8 @@ final class JarvisCharacter {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let host = NSHostingView(rootView: CharacterView())
+        host.sizingOptions = []
+        host.safeAreaRegions = []
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
         let screen = NSScreen.main ?? NSScreen.screens[0]
