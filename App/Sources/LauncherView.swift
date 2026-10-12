@@ -329,7 +329,8 @@ private struct LauncherRootView: View {
                                     title: result.title,
                                     subtitle: subtitle(for: result),
                                     isSelected: result.id == selection,
-                                    isFavorite: usage.isFavorite(result.id)
+                                    isFavorite: usage.isFavorite(result.id),
+                                    tint: { if case .reminder(let item) = result, item.isDueSoon { return Color.orange }; return nil }()
                                 )
                             }
                             .buttonStyle(.plain)
@@ -680,12 +681,14 @@ struct LauncherRow: View {
     let subtitle: String?
     let isSelected: Bool
     var isFavorite = false
+    /// Colours the icon and text, to draw the eye (a reminder that is due soon).
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: 12) {
             Group {
                 switch icon {
-                case .symbol(let name): Image(systemName: name).font(.title3)
+                case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(tint ?? Color.primary)
                 case .image(let image): Image(nsImage: image).resizable().interpolation(.high)
                 }
             }
@@ -693,10 +696,11 @@ struct LauncherRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.body.weight(.medium))
+                    .foregroundStyle(tint ?? Color.primary)
                 if let subtitle {
                     Text(subtitle)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(tint.map { AnyShapeStyle($0.opacity(0.85)) } ?? AnyShapeStyle(.secondary))
                 }
             }
             Spacer(minLength: 0)

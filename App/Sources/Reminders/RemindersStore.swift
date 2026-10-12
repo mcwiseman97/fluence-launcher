@@ -29,6 +29,14 @@ struct ReminderItem: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// Overdue, or due within the next 24 hours.
+    var isDueSoon: Bool {
+        guard let due, !isCompleted else { return false }
+        let horizon = Date().addingTimeInterval(24 * 3600)
+        let end = dueHasTime ? due : (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: due)) ?? due)
+        return end <= horizon || due <= horizon
+    }
+
     var isOverdue: Bool {
         guard let due, !isCompleted else { return false }
         return dueHasTime ? due < Date() : Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date())
@@ -187,13 +195,8 @@ final class RemindersStore {
 
     /// Reminders due within the next 24 hours, plus anything overdue, soonest first.
     var upcoming: [ReminderItem] {
-        let horizon = Date().addingTimeInterval(24 * 3600)
-        return incomplete
-            .filter { item in
-                guard let due = item.due else { return false }
-                let end = item.dueHasTime ? due : (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: due)) ?? due)
-                return end <= horizon || due <= horizon
-            }
+        incomplete
+            .filter(\.isDueSoon)
             .sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
     }
 
