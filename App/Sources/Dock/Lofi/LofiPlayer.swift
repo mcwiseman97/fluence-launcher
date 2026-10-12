@@ -10,6 +10,8 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
     static let shared = LofiPlayer()
 
     private static let indexKey = "lofiIndex"
+    private static let shuffleKey = "lofiShuffle"
+    private static let remainingKey = "lofiRemaining"
     private static let volumeKey = "lofiVolume"
 
     let tracks = LofiLibrary.tracks
@@ -22,6 +24,16 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
     private(set) var fetching: String?
     private(set) var fetchProgress: Double = 0
     private(set) var message: String?
+    /// Random order. Every song plays once per round before any plays again.
+    private(set) var shuffle: Bool
+    /// Songs still to play in this round, in the order they will come.
+    var remaining: [Int] { _ = remainingRevision; return bag.remaining }
+    @ObservationIgnored private var bag = LofiShuffleBag(count: LofiLibrary.tracks.count) {
+        didSet { UserDefaults.standard.set(bag.remaining, forKey: Self.remainingKey); remainingRevision += 1 }
+    }
+    /// Bumped when the round changes, so views reading `remaining` update.
+    private(set) var remainingRevision = 0
+    @ObservationIgnored private var history: [Int] = []
     var volume: Double {
         didSet {
             UserDefaults.standard.set(volume, forKey: Self.volumeKey)
@@ -40,7 +52,13 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
         let defaults = UserDefaults.standard
         volume = defaults.object(forKey: Self.volumeKey) != nil ? min(max(defaults.double(forKey: Self.volumeKey), 0), 1) : 0.7
         duration = Double(LofiLibrary.tracks[saved >= 0 && saved < LofiLibrary.tracks.count ? saved : 0].seconds)
+        shuffle = defaults.object(forKey: Self.shuffleKey) as? Bool ?? true
         super.init()
+        // Pick up the round where it was left, if what was saved still makes sense.
+        let count = LofiLibrary.tracks.count
+        let kept = (defaults.array(forKey: Self.remainingKey) as? [Int] ?? []).filter { $0 >= 0 && $0 < count && $0 != index }
+        bag.reset(Array(NSOrderedSet(array: kept)) as? [Int] ?? [])
+        if shuffle, bag.remaining.isEmpty { bag.refill(excluding: index) }
         refreshDownloaded()
     }
 
@@ -108,8 +126,10 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
         guard backgroundTask == nil else { return }
         backgroundTask = Task { [weak self] in
             guard let self else { return }
-            for offset in 1...count {
-                let track = self.tracks[(self.index + offset) % self.tracks.count]
+            // What comes next: the head of the shuffled round, or the following songs in the list.
+            let upcoming = self.shuffle ? Array(self.remaining.prefix(count)) : (1...count).map { (self.index + $0) % self.tracks.count }
+            for position in upcoming {
+                let track = self.tracks[position]
                 if Task.isCancelled { break }
                 if self.downloaded.contains(track.id) { continue }
                 if await self.ensure(track) == false { break }
@@ -154,17 +174,48 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
         stopTicker()
     }
 
-    func next() { startTrack(at: (index + 1) % tracks.count) }
+    func next() {
+        remember(index)
+        startTrack(at: nextIndex())
+    }
 
     func previous() {
         // A few seconds in, "previous" restarts the song, as players do.
         if elapsed > 4, let player { player.currentTime = 0; elapsed = 0; if !isPlaying { startPlayback(player) }; return }
-        startTrack(at: (index - 1 + tracks.count) % tracks.count)
+        if shuffle {
+            // Back to the song played before; going forward again plays the one left behind.
+            guard let last = history.popLast() else { return }
+            bag.markPlayed(last)
+            bag.putBack(index)
+            startTrack(at: last)
+        } else {
+            startTrack(at: (index - 1 + tracks.count) % tracks.count)
+        }
     }
 
     func play(track id: String) {
-        guard let position = tracks.firstIndex(where: { $0.id == id }) else { return }
+        guard let position = tracks.firstIndex(where: { $0.id == id }), position != index else { return }
+        remember(index)
+        // A song picked by hand counts as played this round.
+        bag.markPlayed(position)
         startTrack(at: position)
+    }
+
+    func setShuffle(_ on: Bool) {
+        shuffle = on
+        UserDefaults.standard.set(on, forKey: Self.shuffleKey)
+        if on { bag.refill(excluding: index) } else { bag.reset([]) }
+    }
+
+    private func remember(_ position: Int) {
+        history.append(position)
+        if history.count > 60 { history.removeFirst(history.count - 60) }
+    }
+
+    /// The song that comes after this one: the next in the round when shuffled, else the next in the list.
+    private func nextIndex() -> Int {
+        guard shuffle else { return (index + 1) % tracks.count }
+        return bag.next(after: index)
     }
 
     func seek(to fraction: Double) {

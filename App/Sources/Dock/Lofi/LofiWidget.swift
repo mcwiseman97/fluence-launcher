@@ -166,7 +166,18 @@ private struct LofiPopup: View {
 
     private var controls: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 26) {
+            HStack(spacing: 22) {
+                Button { player.setShuffle(!player.shuffle) } label: {
+                    Image(systemName: "shuffle").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(player.shuffle ? Cozy.amber : Color.secondary)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Cozy.amber.opacity(player.shuffle ? 0.16 : 0)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(player.shuffle ? "Shuffle is on: every song plays once before any repeats" : "Shuffle is off")
+                .accessibilityLabel(player.shuffle ? "Shuffle on" : "Shuffle off")
+                .accessibilityIdentifier("lofi-shuffle")
                 control("backward.fill", 18, "Previous") { player.previous() }
                 Button { player.togglePlay() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -180,6 +191,7 @@ private struct LofiPopup: View {
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play lofi")
                 .accessibilityIdentifier("lofi-play")
                 control("forward.fill", 18, "Next") { player.next() }
+                Color.clear.frame(width: 34, height: 34)
             }
             HStack(spacing: 8) {
                 Image(systemName: "speaker.fill").font(.system(size: 10)).foregroundStyle(.secondary)
@@ -201,6 +213,17 @@ private struct LofiPopup: View {
     }
 
     private var playlist: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(player.shuffle ? "Shuffled · \(player.remaining.count) still to play this round" : "In order")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                Spacer()
+            }
+            playlistList
+        }
+    }
+
+    private var playlistList: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
@@ -215,6 +238,7 @@ private struct LofiPopup: View {
                                 .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(track.title).font(.system(size: 13, weight: isCurrent ? .semibold : .regular)).lineLimit(1)
+                                        .opacity(player.shuffle && !isCurrent && !player.remaining.contains(position) ? 0.45 : 1)
                                     if !track.artist.isEmpty {
                                         Text(track.artist).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                                     }
