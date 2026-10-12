@@ -37,6 +37,13 @@ struct JarvisOptions: View {
             }
 
             Section {
+                LabeledContent("edge-tts on this Mac") {
+                    if let path = JarvisVoice.edgeTTSPath {
+                        Label(path.replacingOccurrences(of: NSHomeDirectory(), with: "~"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                    } else {
+                        Text("Not found").foregroundStyle(.secondary)
+                    }
+                }
                 if hasKey {
                     LabeledContent("Azure Speech key") {
                         HStack {
@@ -59,7 +66,10 @@ struct JarvisOptions: View {
                 TextField("Voice (default en-US-AvaNeural)", text: $azureVoice)
                 Link("Get a free Azure Speech key", destination: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices")!)
             } header: { Text("Voice") } footer: {
-                Text("Jarvis speaks with the Ava neural voice from Microsoft's Azure Speech service, the same voice family Edge reads aloud with. The free tier covers 500,000 characters a month. Without a key it uses the Ava voice built into your Mac if it is installed (System Settings › Accessibility › Spoken Content), and otherwise your Mac's default voice. Only the text of each answer is sent.")
+                Text((JarvisVoice.edgeTTSPath != nil
+                      ? "Jarvis uses the edge-tts command you already have installed, with the Ava voice. It starts for each answer, saves one small audio file and exits, so nothing stays running. "
+                      : "Install edge-tts (pipx install edge-tts) and Jarvis will use it, with the Ava voice. ")
+                     + "Without it, an Azure Speech key below works, then the Ava voice built into your Mac if installed, then your Mac's default voice. Only the text of each answer is sent, and only by edge-tts or Azure.")
             }
 
             Section {

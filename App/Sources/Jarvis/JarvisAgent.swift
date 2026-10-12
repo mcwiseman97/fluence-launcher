@@ -190,6 +190,11 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
         state = .idle
     }
 
+    fileprivate func releaseAudio() {
+        player = nil
+        speechTask = nil
+    }
+
     private func stopSpeaking() {
         speechTask?.cancel()
         speechTask = nil
@@ -198,14 +203,15 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
         voice.stopSpeaking(at: .immediate)
     }
 
-    /// Reads the answer aloud: the Ava neural voice from Azure Speech when a key is set, else the Mac's own Ava voice.
+    /// Reads the answer aloud: the local edge-tts command first, then Azure Speech, then the Mac's own voice.
     private func finish(speaking text: String) {
         guard speaks, !text.isEmpty else { state = .idle; return }
         state = .speaking
         speechTask = Task { [weak self] in
             guard let self else { return }
-            if let data = try? await JarvisVoice.synthesize(text), !Task.isCancelled,
-               let player = try? AVAudioPlayer(data: data) {
+            var data = try? await JarvisVoice.synthesizeLocally(text)
+            if data == nil, !Task.isCancelled { data = try? await JarvisVoice.synthesize(text) }
+            if let data, !Task.isCancelled, let player = try? AVAudioPlayer(data: data) {
                 self.player = player
                 player.delegate = self
                 player.play()
@@ -228,7 +234,11 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        MainActor.assumeIsolated { if JarvisAgent.shared.state == .speaking { JarvisAgent.shared.state = .idle } }
+        // Done: let go of the audio so nothing stays in memory between answers.
+        MainActor.assumeIsolated {
+            JarvisAgent.shared.releaseAudio()
+            if JarvisAgent.shared.state == .speaking { JarvisAgent.shared.state = .idle }
+        }
     }
 
     // MARK: Dictation with Superwhisper
