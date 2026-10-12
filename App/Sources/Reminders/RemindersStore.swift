@@ -37,6 +37,18 @@ struct ReminderItem: Identifiable, Hashable, Sendable {
         return end <= horizon || due <= horizon
     }
 
+    /// A few words for a badge: "Overdue", "in 25 min", "in 3 h", "Today".
+    var dueBadge: String {
+        guard let due else { return "" }
+        if isOverdue { return "Overdue" }
+        guard dueHasTime else { return Calendar.current.isDateInToday(due) ? "Today" : "Tomorrow" }
+        let minutes = Int((due.timeIntervalSinceNow / 60).rounded(.up))
+        if minutes <= 1 { return "Now" }
+        if minutes < 60 { return "in \(minutes) min" }
+        let hours = Int((Double(minutes) / 60).rounded())
+        return "in \(hours) h"
+    }
+
     var isOverdue: Bool {
         guard let due, !isCompleted else { return false }
         return dueHasTime ? due < Date() : Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date())

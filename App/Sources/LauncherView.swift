@@ -330,8 +330,7 @@ private struct LauncherRootView: View {
                                     subtitle: subtitle(for: result),
                                     isSelected: result.id == selection,
                                     isFavorite: usage.isFavorite(result.id),
-                                    tint: { if case .reminder(let item) = result, item.isDueSoon { return Color(red: 1.0, green: 0.23, blue: 0.23) }; return nil }(),
-                                    subtitleTint: { if case .reminder(let item) = result, item.isDueSoon { return Color(red: 1.0, green: 0.46, blue: 0.04) }; return nil }()
+                                    attention: { if case .reminder(let item) = result, item.isDueSoon { return item.dueBadge }; return nil }()
                                 )
                             }
                             .buttonStyle(.plain)
@@ -682,16 +681,14 @@ struct LauncherRow: View {
     let subtitle: String?
     let isSelected: Bool
     var isFavorite = false
-    /// Colours the icon and title, to draw the eye (a reminder that is due soon).
-    var tint: Color?
-    /// Colours the line under the title; the title's tint when not set.
-    var subtitleTint: Color?
+    /// A short label that makes the row stand out as something to act on ("Overdue", "in 3 h").
+    var attention: String?
 
     var body: some View {
         HStack(spacing: 12) {
             Group {
                 switch icon {
-                case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(tint ?? Color.primary)
+                case .symbol(let name): Image(systemName: name).font(.title3)
                 case .image(let image): Image(nsImage: image).resizable().interpolation(.high)
                 }
             }
@@ -699,16 +696,21 @@ struct LauncherRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(tint ?? Color.primary)
-                    .compositingGroup()
                 if let subtitle {
                     Text(subtitle)
                         .font(.callout)
-                        .foregroundStyle((subtitleTint ?? tint).map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
-                        .compositingGroup()
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
+            if let attention {
+                Text(attention)
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(Capsule().fill(Color.orange))
+                    .foregroundStyle(Color.black.opacity(0.82))
+                    .accessibilityHidden(true)
+            }
             if isFavorite {
                 Image(systemName: "star.fill")
                     .font(.callout)
@@ -729,7 +731,22 @@ struct LauncherRow: View {
         .contentShape(.rect)
         // A plain shape rather than a per-row glass effect: moving the
         // selection must not re-sample or morph glass on every keystroke.
-        .background { if isSelected { SelectionHighlight() } }
+        .background {
+            if isSelected { SelectionHighlight() }
+        }
+        // Something due soon: an orange edge and a faint orange wash, so it reads as a card apart from the apps.
+        .overlay {
+            if attention != nil {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.85), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background {
+            if attention != nil {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.orange.opacity(0.14))
+            }
+        }
     }
 }
 
