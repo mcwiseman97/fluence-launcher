@@ -133,7 +133,7 @@ final class HyperKeyService {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let service = Unmanaged<HyperKeyService>.fromOpaque(info).takeUnretainedValue()
-            let keep = MainActor.assumeIsolated { service.handle(type: type, event: event) }
+            let keep = FeatureMeter.shared.time(.hyperKey) { MainActor.assumeIsolated { service.handle(type: type, event: event) } }
             return keep ? Unmanaged.passUnretained(event) : nil
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,

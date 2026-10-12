@@ -86,7 +86,7 @@ final class SmoothScroll {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let service = Unmanaged<SmoothScroll>.fromOpaque(info).takeUnretainedValue()
-            let pass = MainActor.assumeIsolated { service.handle(type: type, event: event) }
+            let pass = FeatureMeter.shared.time(.smoothScroll) { MainActor.assumeIsolated { service.handle(type: type, event: event) } }
             return pass ? Unmanaged.passUnretained(event) : nil
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -148,7 +148,7 @@ final class SmoothScroll {
     private func startTicking() {
         guard ticker == nil else { return }
         ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { _ in
-            MainActor.assumeIsolated { SmoothScroll.shared.tick() }
+            FeatureMeter.shared.time(.smoothScroll) { MainActor.assumeIsolated { SmoothScroll.shared.tick() } }
         }
         RunLoop.main.add(ticker!, forMode: .common)
     }

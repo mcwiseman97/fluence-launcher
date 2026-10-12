@@ -75,7 +75,7 @@ final class RadialMenuController {
             guard let info else { return Unmanaged.passUnretained(event) }
             let controller = Unmanaged<RadialMenuController>.fromOpaque(info).takeUnretainedValue()
             let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
-            let pass = MainActor.assumeIsolated { controller.handle(type: type, button: button) }
+            let pass = FeatureMeter.shared.time(.radial) { MainActor.assumeIsolated { controller.handle(type: type, button: button) } }
             return pass ? Unmanaged.passUnretained(event) : nil
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -226,7 +226,7 @@ final class RadialMenuController {
         }
         self.panel = panel
         poller = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in
-            MainActor.assumeIsolated { RadialMenuController.shared.tick() }
+            FeatureMeter.shared.time(.radial) { MainActor.assumeIsolated { RadialMenuController.shared.tick() } }
         }
     }
 

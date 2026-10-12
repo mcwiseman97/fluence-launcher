@@ -87,12 +87,14 @@ final class QuitOnLastWindow {
         if isEnabled, timer == nil {
             hadWindows = []
             emptyChecks = [:]
+            startInputMonitor()
             timer = Timer.scheduledTimer(withTimeInterval: Self.dryRunLog == nil ? Self.interval : 0.1, repeats: true) { _ in
-                MainActor.assumeIsolated { QuitOnLastWindow.shared.check() }
+                FeatureMeter.shared.time(.quitOnLastWindow) { MainActor.assumeIsolated { QuitOnLastWindow.shared.check() } }
             }
         } else if !isEnabled, timer != nil {
             timer?.invalidate()
             timer = nil
+            stopInputMonitor()
             hadWindows = []
             emptyChecks = [:]
         }
@@ -114,7 +116,30 @@ final class QuitOnLastWindow {
         return pids
     }
 
+    /// Reading every window on the Mac is the expensive part, so it runs at full pace only for a few seconds after
+    /// a click, a key press or an app switch (the ways a window gets closed), and slowly otherwise.
+    private var fastUntil = Date.distantPast
+    private var lastFull = Date.distantPast
+    private var inputMonitor: Any?
+    private static let idleInterval: TimeInterval = 2.5
+
+    private func startInputMonitor() {
+        guard inputMonitor == nil else { return }
+        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .keyDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fastUntil = Date().addingTimeInterval(6) }
+        }
+    }
+
+    private func stopInputMonitor() {
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
+        inputMonitor = nil
+    }
+
     private func check() {
+        let now = Date()
+        let pending = emptyChecks.values.contains { $0 > 0 }
+        if !pending, now > fastUntil, now.timeIntervalSince(lastFull) < Self.idleInterval { return }
+        lastFull = now
         let withWindows = Self.pidsWithWindows()
         let me = ProcessInfo.processInfo.processIdentifier
         let apps = NSWorkspace.shared.runningApplications.filter {

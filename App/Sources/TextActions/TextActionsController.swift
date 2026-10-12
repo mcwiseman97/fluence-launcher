@@ -34,7 +34,7 @@ final class TextActionsController {
         }
         let up = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] event in
             let clicks = event.clickCount
-            MainActor.assumeIsolated { self?.mouseUp(clicks: clicks) }
+            FeatureMeter.shared.time(.textActions) { MainActor.assumeIsolated { self?.mouseUp(clicks: clicks) } }
         }
         let dismissers = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] _ in
             MainActor.assumeIsolated { self?.hideBar() }

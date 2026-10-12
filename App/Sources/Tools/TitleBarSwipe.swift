@@ -60,7 +60,7 @@ final class TitleBarSwipe {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let swipe = Unmanaged<TitleBarSwipe>.fromOpaque(info).takeUnretainedValue()
-            MainActor.assumeIsolated { swipe.handle(type: type, event: event) }
+            FeatureMeter.shared.time(.windowSwipe) { MainActor.assumeIsolated { swipe.handle(type: type, event: event) } }
             return Unmanaged.passUnretained(event)
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,

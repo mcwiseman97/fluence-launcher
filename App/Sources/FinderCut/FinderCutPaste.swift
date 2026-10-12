@@ -78,7 +78,7 @@ final class FinderCutPaste {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let service = Unmanaged<FinderCutPaste>.fromOpaque(info).takeUnretainedValue()
-            let pass = MainActor.assumeIsolated { service.handle(type: type, event: event) }
+            let pass = FeatureMeter.shared.time(.finderCut) { MainActor.assumeIsolated { service.handle(type: type, event: event) } }
             return pass ? Unmanaged.passUnretained(event) : nil
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,

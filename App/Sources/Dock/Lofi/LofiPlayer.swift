@@ -267,9 +267,11 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
     private func startTicker() {
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let player = self.player else { return }
-                self.elapsed = player.currentTime
+            FeatureMeter.shared.time(.lofi) {
+                MainActor.assumeIsolated {
+                    guard let self, let player = self.player else { return }
+                    self.elapsed = player.currentTime
+                }
             }
         }
     }

@@ -32,7 +32,7 @@ enum SettingsRegistry {
     static var panes: [SettingsPane] {
         let all = [.general, .appearance, .shortcuts, .radial, .appsAndSearch, .dockBar, .extensions, .extensionStore]
             + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.finderCut, .quitOnClose, .smoothScroll]
-            + [.about]
+            + [.performance, .about]
         // Sidebar order: by group, then as listed, so related pages sit together.
         return all.enumerated().sorted {
             let a = groupOrder.firstIndex(of: $0.element.group ?? "") ?? groupOrder.count

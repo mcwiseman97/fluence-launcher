@@ -134,7 +134,14 @@ struct MenuBarPanelView: View {
                 Text("Your Mac, at a glance.").font(.callout).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            MemoryMeter()
+            Button {
+                SettingsNavigator.shared.request = "performance"
+                openSettings()
+            } label: {
+                MemoryMeter()
+            }
+            .buttonStyle(.plain)
+            .help("See what each feature costs")
         }
         .padding(.horizontal, 4)
     }

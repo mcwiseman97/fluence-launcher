@@ -35,7 +35,7 @@ final class DockMonitor {
         let autohides = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
         interval = autohides ? 1.0 / 60.0 : 0.3
         timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+            FeatureMeter.shared.time(.dockBar) { MainActor.assumeIsolated { self?.poll() } }
         }
         RunLoop.main.add(timer!, forMode: .common)
     }

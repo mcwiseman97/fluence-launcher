@@ -66,7 +66,7 @@ final class FocusLedger {
             MainActor.assumeIsolated { FocusLedger.shared.activated(app) }
         }
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { FocusLedger.shared.tick() }
+            FeatureMeter.shared.time(.focusLedger) { MainActor.assumeIsolated { FocusLedger.shared.tick() } }
         }
     }
 
