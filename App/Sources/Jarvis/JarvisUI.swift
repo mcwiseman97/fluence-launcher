@@ -89,7 +89,7 @@ struct JarvisView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            JarvisFace(state: agent.state, dancing: false).frame(width: 36, height: 36)
+            JarvisAvatar().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Jarvis").font(.system(size: 15, weight: .semibold))
                 Text(statusText).font(.caption).foregroundStyle(.secondary)
@@ -210,112 +210,120 @@ struct JarvisView: View {
 
 // MARK: - The character
 
-/// Pennywise, the dancing clown: pale face, red hair tufts and forehead streak, a wide smile, a ruffled collar and
-/// orange buttons. It bobs and blinks, widens its eyes while listening, floats a red balloon while thinking, moves
-/// its mouth when it speaks and sways when music is playing.
+/// The frames of Pennywise: standing (idle), eight head turns, and a dance loop. Loaded once, kept for the session.
+@MainActor
+enum PennywiseFrames {
+    static let idle: [NSImage] = load("idle", count: 4)
+    static let look: [NSImage] = load("look", count: 8)
+    static let dance: [NSImage] = load("dance", count: 24)
+
+    private static func load(_ prefix: String, count: Int) -> [NSImage] {
+        (0..<count).compactMap { index in
+            let name = "\(prefix)\(String(format: "%02d", index))"
+            guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Pennywise") else { return nil }
+            return NSImage(contentsOf: url)
+        }
+    }
+
+    /// Which head-turn frame faces a point at `angle` degrees (0 is to the right, 90 is up).
+    static func lookIndex(angle: Double) -> Int {
+        var a = angle
+        while a > 180 { a -= 360 }
+        while a <= -180 { a += 360 }
+        switch a {
+        case 65...115: return 0            // up
+        case 20..<65: return 5             // up and to the right
+        case -20..<20: return 3            // right
+        case -75..<(-20): return 7         // down and to the right
+        case -115..<(-75): return 1        // down
+        case -160..<(-115): return 6       // down and to the left
+        case 115..<160: return 4           // up and to the left
+        default: return 2                  // left
+        }
+    }
+}
+
+/// Finds the window a view sits in, so the sprite can tell where the pointer is relative to it.
+private struct WindowProbe: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { onWindow(view.window) }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { DispatchQueue.main.async { onWindow(view.window) } }
+}
+
+/// Pennywise as frames: standing while idle, dancing while Jarvis works, and turning his head toward the pointer
+/// when it is near.
 struct JarvisFace: View {
     let state: JarvisState
     let dancing: Bool
+    @State private var window: NSWindow?
+    @State private var lookAngle: Double?
+
+    /// How close the pointer has to be, in points, before he notices it.
+    private static let attentionRadius: Double = 420
+
+    private var working: Bool { state == .thinking || state == .acting || dancing }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+        TimelineView(.periodic(from: .now, by: working ? 0.1 : 0.12)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { context, size in
-                let w = size.width, h = size.height
-                let bob = sin(t * (dancing ? 6 : 1.4)) * (dancing ? 0.05 : 0.02) * h
-                let sway = dancing ? sin(t * 3) * 0.12 : (state == .thinking ? sin(t * 1.1) * 0.04 : 0)
-                var ctx = context
-                ctx.translateBy(x: w / 2, y: h * 0.55 + bob)
-                ctx.rotate(by: .radians(sway))
-                ctx.translateBy(x: -w / 2, y: -h * 0.55)
+            let image = frame(at: t)
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(image.size, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                // The dance frames are a chunkier drawing, so they are drawn larger to match him standing.
+                .scaleEffect(working ? 1.7 : 1, anchor: .bottom)
+                .onChange(of: timeline.date) { _, _ in updateLook() }
+        }
+        .background(WindowProbe { window = $0 })
+        .accessibilityHidden(true)
+    }
 
-                let skin = Color(red: 0.97, green: 0.95, blue: 0.90)
-                let shade = Color(red: 0.85, green: 0.82, blue: 0.76)
-                let red = Color(red: 0.78, green: 0.10, blue: 0.12)
-                let hair = Color(red: 0.84, green: 0.22, blue: 0.10)
-                let ink = Color(red: 0.10, green: 0.06, blue: 0.08)
-                let silver = Color(red: 0.90, green: 0.92, blue: 0.95)
-                let orange = Color(red: 0.98, green: 0.55, blue: 0.10)
+    private func frame(at t: Double) -> NSImage {
+        if working, !PennywiseFrames.dance.isEmpty {
+            // Dance loop at about ten frames a second.
+            return PennywiseFrames.dance[Int(t * 10) % PennywiseFrames.dance.count]
+        }
+        if let angle = lookAngle, PennywiseFrames.look.indices.contains(PennywiseFrames.lookIndex(angle: angle)) {
+            return PennywiseFrames.look[PennywiseFrames.lookIndex(angle: angle)]
+        }
+        let idle = PennywiseFrames.idle
+        guard !idle.isEmpty else { return NSImage() }
+        // Breathing: forward and back through the standing frames.
+        let order = [0, 1, 2, 3, 2, 1]
+        return idle[order[Int(t * 1.6) % order.count] % idle.count]
+    }
 
-                // A red balloon rises beside the head while it thinks.
-                if state == .thinking || state == .acting {
-                    let rise = (sin(t * 2) + 1) / 2 * 0.04
-                    let balloon = Path(ellipseIn: CGRect(x: w * 0.74, y: h * (0.02 - rise), width: w * 0.20, height: h * 0.25))
-                    ctx.fill(balloon, with: .linearGradient(Gradient(colors: [Color(red: 1, green: 0.35, blue: 0.3), red]),
-                                                            startPoint: CGPoint(x: w * 0.78, y: h * 0.04), endPoint: CGPoint(x: w * 0.9, y: h * 0.28)))
-                    var string = Path()
-                    string.move(to: CGPoint(x: w * 0.84, y: h * (0.27 - rise)))
-                    string.addQuadCurve(to: CGPoint(x: w * 0.70, y: h * 0.55), control: CGPoint(x: w * 0.92, y: h * 0.42))
-                    ctx.stroke(string, with: .color(.white.opacity(0.7)), lineWidth: 1)
-                }
+    private func updateLook() {
+        guard !working, let window else { lookAngle = nil; return }
+        let mouse = NSEvent.mouseLocation
+        let frame = window.frame
+        // The head is in the upper part of the window.
+        let head = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.72)
+        let dx = Double(mouse.x - head.x), dy = Double(mouse.y - head.y)
+        let distance = hypot(dx, dy)
+        if distance < Self.attentionRadius, distance > 12 {
+            lookAngle = atan2(dy, dx) * 180 / .pi
+        } else {
+            lookAngle = nil
+        }
+    }
+}
 
-                // Hair tufts either side of the bald dome.
-                for side in [-1.0, 1.0] {
-                    for (dx, dy, r) in [(0.30, 0.20, 0.13), (0.37, 0.30, 0.12), (0.33, 0.40, 0.11), (0.38, 0.12, 0.09)] {
-                        let cx = w * (0.5 + side * dx), cy = h * dy + h * 0.10
-                        ctx.fill(Path(ellipseIn: CGRect(x: cx - w * r, y: cy - w * r, width: w * r * 2, height: w * r * 2)), with: .color(hair))
-                    }
-                }
-                // Head
-                let head = Path(ellipseIn: CGRect(x: w * 0.22, y: h * 0.14, width: w * 0.56, height: h * 0.62))
-                ctx.fill(head, with: .radialGradient(Gradient(colors: [skin, shade]), center: CGPoint(x: w * 0.45, y: h * 0.35),
-                                                     startRadius: 2, endRadius: w * 0.5))
-                ctx.stroke(head, with: .color(.black.opacity(0.18)), lineWidth: 1)
-
-                // Forehead streak and the lines running from each eye.
-                let eyeY = h * 0.40
-                let widen = state == .listening ? 1.25 : 1.0
-                for side in [-1.0, 1.0] {
-                    var line = Path()
-                    line.move(to: CGPoint(x: w * (0.5 + side * 0.13), y: eyeY))
-                    line.addQuadCurve(to: CGPoint(x: w * (0.5 + side * 0.06), y: h * 0.17),
-                                      control: CGPoint(x: w * (0.5 + side * 0.20), y: h * 0.26))
-                    ctx.stroke(line, with: .color(red), style: StrokeStyle(lineWidth: w * 0.035, lineCap: .round))
-                    // Eye
-                    let blink = (Int(t) % 5 == 0) && (t - floor(t)) < 0.12
-                    let eyeW = w * 0.13 * widen, eyeH = blink ? h * 0.012 : h * 0.085 * widen
-                    let eyeRect = CGRect(x: w * (0.5 + side * 0.13) - eyeW / 2, y: eyeY - eyeH / 2, width: eyeW, height: eyeH)
-                    ctx.fill(Path(ellipseIn: eyeRect), with: .color(Color(red: 0.98, green: 0.82, blue: 0.30)))
-                    ctx.stroke(Path(ellipseIn: eyeRect), with: .color(ink), lineWidth: 1.2)
-                    if !blink {
-                        let look = state == .thinking ? -0.012 * h : 0
-                        let pupil = Path(ellipseIn: CGRect(x: eyeRect.midX - w * 0.018, y: eyeRect.midY - w * 0.018 + look, width: w * 0.036, height: w * 0.036))
-                        ctx.fill(pupil, with: .color(ink))
-                    }
-                }
-                // Nose
-                ctx.fill(Path(ellipseIn: CGRect(x: w * 0.5 - w * 0.04, y: h * 0.48, width: w * 0.08, height: w * 0.08)), with: .color(red))
-
-                // Smile
-                let mouthY = h * 0.60
-                let open = state == .speaking ? (sin(t * 14) + 1) / 2 : (dancing ? 0.35 : 0.1)
-                var mouth = Path()
-                mouth.move(to: CGPoint(x: w * 0.33, y: mouthY - h * 0.02))
-                mouth.addQuadCurve(to: CGPoint(x: w * 0.67, y: mouthY - h * 0.02), control: CGPoint(x: w * 0.5, y: mouthY + h * (0.07 + 0.08 * open)))
-                mouth.addQuadCurve(to: CGPoint(x: w * 0.33, y: mouthY - h * 0.02), control: CGPoint(x: w * 0.5, y: mouthY - h * 0.01))
-                ctx.fill(mouth, with: .color(open > 0.2 ? ink : red))
-                ctx.stroke(mouth, with: .color(red), style: StrokeStyle(lineWidth: w * 0.03, lineJoin: .round))
-                if open > 0.2 {
-                    var teeth = Path()
-                    teeth.move(to: CGPoint(x: w * 0.40, y: mouthY + h * 0.005))
-                    teeth.addLine(to: CGPoint(x: w * 0.60, y: mouthY + h * 0.005))
-                    ctx.stroke(teeth, with: .color(.white.opacity(0.9)), lineWidth: w * 0.025)
-                }
-
-                // Ruffled collar with orange buttons.
-                let collarY = h * 0.80
-                for i in 0..<9 {
-                    let cx = w * (0.18 + Double(i) * 0.0825)
-                    let wobble = sin(t * (dancing ? 6 : 1.4) + Double(i) * 0.7) * h * (dancing ? 0.012 : 0.004)
-                    let ruff = Path(ellipseIn: CGRect(x: cx - w * 0.07, y: collarY - h * 0.06 + wobble, width: w * 0.14, height: h * 0.14))
-                    ctx.fill(ruff, with: .color(silver))
-                    ctx.stroke(ruff, with: .color(.black.opacity(0.15)), lineWidth: 0.8)
-                }
-                for (i, y) in [0.84, 0.92].enumerated() {
-                    ctx.fill(Path(ellipseIn: CGRect(x: w * 0.5 - w * 0.035, y: h * y - w * 0.035 + (i == 0 ? 0 : 0), width: w * 0.07, height: w * 0.07)),
-                             with: .color(orange))
-                }
-            }
+/// Just the head and shoulders, for small places.
+struct JarvisAvatar: View {
+    var body: some View {
+        if let image = PennywiseFrames.idle.first {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 36, height: 36, alignment: .top)
+                .clipShape(Circle())
         }
     }
 }
@@ -336,7 +344,7 @@ final class JarvisCharacter {
     }
 
     private func show() {
-        let size = NSSize(width: 112, height: 112)
+        let size = NSSize(width: 170, height: 260)
         let panel = CharacterPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
         panel.level = .floating

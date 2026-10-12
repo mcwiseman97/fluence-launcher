@@ -62,7 +62,7 @@ final class JarvisMini {
     }
 
     private func show() {
-        let size = NSSize(width: 320, height: 420)
+        let size = NSSize(width: 320, height: 470)
         let panel = MiniPanel(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
@@ -132,7 +132,7 @@ private struct MiniView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
-        .frame(width: 320, height: 420, alignment: .bottom)
+        .frame(width: 320, height: 470, alignment: .bottom)
         .preferredColorScheme(.dark)
         .onChange(of: state.focusToken) { _, _ in focused = true }
         .onChange(of: state.composing) { _, on in if on { focused = true } }
@@ -191,7 +191,7 @@ private struct MiniView: View {
 
     private var pet: some View {
         JarvisFace(state: agent.state, dancing: lofi.isPlaying && agent.state == .idle)
-            .frame(width: 128, height: 128)
+            .frame(width: 120, height: 250)
             .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
             .contentShape(Rectangle())
             .onTapGesture {

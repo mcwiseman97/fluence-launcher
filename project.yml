@@ -66,6 +66,9 @@ targets:
       - path: App/Resources/Registry
         type: folder
         buildPhase: resources
+      - path: App/Resources/Pennywise
+        type: folder
+        buildPhase: resources
       - path: App/Resources/TrustedKeys.json
         buildPhase: resources
       - path: App/Resources/TrustedKeys.dev.json
