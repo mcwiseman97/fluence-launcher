@@ -25,7 +25,9 @@ enum AnnotationEditor {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(white: 0.10, alpha: 1)
+        // Transparent window: the toolbar paints itself solid, and the area around the picture is frosted glass.
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
         window.minSize = NSSize(width: 380, height: 380)
@@ -45,13 +47,17 @@ struct AnnotationEditorView: View {
     let close: () -> Void
     @State private var note: String?
 
+    private static let barColor = NSColor(white: 0.145, alpha: 1)
     private static let palette: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .white, .black]
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            AnnotationCanvas(document: document, onCommand: perform)
-                .accessibilityIdentifier("annotation-canvas")
+            ZStack {
+                FrostedMaterial(cornerRadius: 0)
+                AnnotationCanvas(document: document, onCommand: perform)
+                    .accessibilityIdentifier("annotation-canvas")
+            }
         }
     }
 
@@ -110,8 +116,9 @@ struct AnnotationEditorView: View {
         .padding(.top, 34)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FrostedMaterial(cornerRadius: 0))
-        .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.1)).frame(height: 1) }
+        // Solid and the same dark as the title bar, so the two read as one band.
+        .background(Color(nsColor: Self.barColor))
+        .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
     }
 
     private func icon(_ symbol: String, _ label: String, enabled: Bool, _ run: @escaping () -> Void) -> some View {
@@ -211,8 +218,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         guard document != nil, let context = NSGraphicsContext.current?.cgContext else { return }
-        NSColor(white: 0.13, alpha: 1).setFill()
-        bounds.fill()
         let frame = imageFrame, s = scale
         let size = document.image.size
 
