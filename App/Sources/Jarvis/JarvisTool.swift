@@ -1,0 +1,53 @@
+import AppKit
+import SwiftUI
+
+extension LauncherTool {
+    @MainActor static let jarvis = LauncherTool(
+        id: "jarvis", title: "Jarvis", summary: "Ask for anything and it does it on your Mac, with a yes needed for risky things",
+        symbol: "sparkles", tint: .gray,
+        keywords: ["jarvis", "assistant", "agent", "do", "hey", "siri", "voice", "ask"],
+        screen: { _ in AnyView(EmptyView()) },
+        directAction: { JarvisController.shared.toggle() },
+        options: { AnyView(JarvisOptions()) }
+    )
+}
+
+struct JarvisOptions: View {
+    @AppStorage(JarvisAgent.speakKey) private var speaks = true
+    @AppStorage(JarvisAgent.autoSendKey) private var autoSend = false
+    @AppStorage(JarvisAgent.characterKey) private var character = false
+    @AppStorage(JarvisAgent.dictationKey) private var dictation = ""
+    @State private var shortcuts = ShortcutsLibrary.shared
+
+    var body: some View {
+        Group {
+            Section {
+                LabeledContent("Open Jarvis") { ShortcutRecorder(id: ShortcutStore.toolKey("jarvis")) }
+                Toggle("Show the desktop character", isOn: $character)
+                    .onChange(of: character) { _, _ in JarvisCharacter.shared.sync() }
+                    .accessibilityIdentifier("jarvis-show-character")
+                Toggle("Speak the answers", isOn: $speaks)
+            } header: { Text("Jarvis") } footer: {
+                Text("Jarvis uses the AI provider chosen in Ask AI settings. Click the character, or press the shortcut, to talk to it. The character dances when your lofi is playing.")
+            }
+
+            Section {
+                Picker("Dictation shortcut", selection: $dictation) {
+                    Text("Automatic (a shortcut with “Superwhisper” in its name)").tag("")
+                    ForEach(shortcuts.names, id: \.self) { Text($0).tag($0) }
+                }
+                Toggle("Send by itself when dictation stops", isOn: $autoSend)
+                    .accessibilityIdentifier("jarvis-autosend")
+            } header: { Text("Superwhisper") } footer: {
+                Text("The microphone button runs the Apple Shortcut that toggles Superwhisper, which types what you say into Jarvis's box. You can also use Superwhisper's own hotkey while Jarvis is open. Nothing is recorded by Fluence.")
+            }
+
+            Section {
+                Label("Opening links, apps and files, timers, reminders, reading the calendar and clipboard, window layouts, volume and music run straight away.", systemImage: "checkmark.circle")
+                Label("Shell commands that only read run straight away. Anything that writes, quits an app, types for you or trashes a file asks first.", systemImage: "hand.raised")
+                Label("Commands that need administrator rights, erase disks, wipe folders, touch keys and passwords or shut down never run.", systemImage: "nosign")
+            } header: { Text("What it can do on its own") }
+        }
+        .onAppear { shortcuts.refresh(force: true) }
+    }
+}

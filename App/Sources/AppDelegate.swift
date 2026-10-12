@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DisplayLayouts.shared.sync()
         AppearanceSchedule.shared.sync()
         DisplayControls.shared.reapplySoftware()
+        JarvisCharacter.shared.sync()
         SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()

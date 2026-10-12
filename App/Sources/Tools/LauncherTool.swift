@@ -43,7 +43,7 @@ struct LauncherTool: Identifiable, Hashable {
         switch id {
         case "clipboard", "snippets", "notes", "emoji", "gifs", "text-grab", "text-actions", "reminders", "apple-shortcuts": "Write & Clipboard"
         case "search-files", "define-word", "converter", "color-picker", "dev-tools": "Find & Calculate"
-        case "ask-ai", "ask-ai-history": "AI"
+        case "ask-ai", "ask-ai-history", "jarvis": "AI"
         case "window-switcher", "displays": "Mac & Windows"
         default: "Mac & Windows"
         }
@@ -91,7 +91,7 @@ enum ToolRegistry {
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }
