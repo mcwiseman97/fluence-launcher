@@ -47,6 +47,18 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
     var current: LofiTrack { tracks[index] }
     var allDownloaded: Bool { downloaded.count == tracks.count }
     var remainingBytes: Int { tracks.filter { !downloaded.contains($0.id) }.map(\.bytes).reduce(0, +) }
+    var savedBytes: Int { tracks.filter { downloaded.contains($0.id) }.map(\.bytes).reduce(0, +) }
+
+    /// Deletes the saved songs except the one in use; they are fetched again when they come round.
+    func freeUpSpace() {
+        backgroundTask?.cancel()
+        backgroundTask = nil
+        for track in tracks where track.id != current.id || !isPlaying {
+            if track.id == current.id, player != nil { continue }
+            try? FileManager.default.removeItem(at: localURL(for: track))
+        }
+        refreshDownloaded()
+    }
 
     // MARK: Library on disk
 
@@ -90,7 +102,23 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// Fetches the rest of the playlist in order, one at a time, without interrupting what is playing.
+    /// Fetches the next few songs ahead of the one playing, so the loop never waits, and nothing more: the
+    /// playlist stays as large as it is without taking the disk or the app with it.
+    func prefetchAhead(_ count: Int = 3) {
+        guard backgroundTask == nil else { return }
+        backgroundTask = Task { [weak self] in
+            guard let self else { return }
+            for offset in 1...count {
+                let track = self.tracks[(self.index + offset) % self.tracks.count]
+                if Task.isCancelled { break }
+                if self.downloaded.contains(track.id) { continue }
+                if await self.ensure(track) == false { break }
+            }
+            self.backgroundTask = nil
+        }
+    }
+
+    /// Fetches the whole playlist, in order from here, one song at a time.
     func downloadAll() {
         guard backgroundTask == nil, !allDownloaded else { return }
         backgroundTask = Task { [weak self] in
@@ -167,8 +195,8 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
                 player = next
                 duration = next.duration
                 startPlayback(next)
-                // Having one song, fetch the rest quietly so the loop never waits.
-                downloadAll()
+                // Having one song, get the next few quietly so the loop never waits.
+                prefetchAhead()
             } catch {
                 // A damaged file: drop it so it is fetched again next time.
                 try? FileManager.default.removeItem(at: localURL(for: track))

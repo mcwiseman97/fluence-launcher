@@ -126,7 +126,7 @@ private struct LofiPopup: View {
             LinearGradient(colors: [Cozy.plum.opacity(0.55), Cozy.rose.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
         }
-        .onAppear { if !player.allDownloaded, player.isPlaying { player.downloadAll() } }
+
     }
 
     private var nowPlaying: some View {
@@ -254,19 +254,26 @@ private struct LofiPopup: View {
 
     private var footer: some View {
         VStack(spacing: 6) {
-            if !player.allDownloaded {
-                Button {
-                    player.downloadAll()
-                } label: {
-                    Label("Save all songs to this Mac (\(ByteCountFormatter.string(fromByteCount: Int64(player.remainingBytes), countStyle: .file)))",
-                          systemImage: "arrow.down.circle")
-                        .font(.system(size: 12))
+            HStack(spacing: 8) {
+                if !player.allDownloaded {
+                    Button { player.downloadAll() } label: {
+                        Label("Save all (\(ByteCountFormatter.string(fromByteCount: Int64(player.remainingBytes), countStyle: .file)))",
+                              systemImage: "arrow.down.circle")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityIdentifier("lofi-download-all")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("lofi-download-all")
+                if player.savedBytes > 0 {
+                    Button { player.freeUpSpace() } label: {
+                        Label("Free up \(ByteCountFormatter.string(fromByteCount: Int64(player.savedBytes), countStyle: .file))", systemImage: "trash")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityIdentifier("lofi-free-space")
+                }
             }
-            Text("\(player.tracks.count) free-to-use songs, played in a loop · “Tame The Beast” by Lofi Lion, CC BY 4.0")
+            Text("\(player.tracks.count) free-to-use songs, looped · songs are fetched as they come up · Chillhop Raw Cuts (CC BY-NC-ND 4.0), ciij and Lofi Lion (CC BY 4.0)")
                 .font(.system(size: 10)).foregroundStyle(.tertiary).multilineTextAlignment(.center)
         }
     }
