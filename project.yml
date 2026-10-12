@@ -105,6 +105,8 @@ targets:
         NSAppleEventsUsageDescription: Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V.
         NSRemindersFullAccessUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
         NSRemindersUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
+        NSCalendarsFullAccessUsageDescription: Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.
+        NSCalendarsUsageDescription: Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.
         NSBluetoothAlwaysUsageDescription: Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.
         LSApplicationCategoryType: public.app-category.productivity
     settings:

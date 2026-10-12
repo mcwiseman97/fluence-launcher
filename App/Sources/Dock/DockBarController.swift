@@ -75,7 +75,7 @@ final class DockBarController {
         [PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
          BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
-         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi]
+         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi, BuiltInDockWidgets.calendar]
             + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
