@@ -64,6 +64,15 @@ struct JarvisOptions: View {
                 if let keyProblem { Text(keyProblem).font(.callout).foregroundStyle(.red) }
                 TextField("Region (for example eastus)", text: $region)
                 TextField("Voice (default en-US-AvaNeural)", text: $azureVoice)
+                LabeledContent("Ava on this Mac") {
+                    HStack {
+                        let installed = JarvisVoice.systemVoice()?.name.hasPrefix("Ava") == true
+                        Text(installed ? "Installed" : "Not installed").foregroundStyle(.secondary)
+                        Button("Open Voice Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent") { NSWorkspace.shared.open(url) }
+                        }
+                    }
+                }
                 Link("Get a free Azure Speech key", destination: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices")!)
             } header: { Text("Voice") } footer: {
                 Text((JarvisVoice.edgeTTSPath != nil
