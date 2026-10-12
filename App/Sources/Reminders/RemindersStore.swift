@@ -148,6 +148,13 @@ final class RemindersStore {
                 item("f5", "Plan the offsite", 0, due: 86_400 * 6, time: false, priority: 9, notes: "Venue shortlist in Notes."),
                 item("f6", "Renew passport", 1, due: nil),
             ]
+            if let index = CommandLine.arguments.firstIndex(of: "--reminders-fake-count"), CommandLine.arguments.indices.contains(index + 1),
+               let extra = Int(CommandLine.arguments[index + 1]) {
+                for n in 0..<extra {
+                    incomplete.append(item("x\(n)", "Sample reminder number \(n) with a fairly long title to measure layout", n % 3,
+                                           due: n % 4 == 0 ? nil : Double(n) * 3600, notes: "Some notes for \(n)"))
+                }
+            }
             loaded = true
         }
 
@@ -195,6 +202,11 @@ final class RemindersStore {
     /// Reloads the lists and every incomplete reminder.
     func refresh() async {
         if fake { return }
+        if CommandLine.arguments.contains("--reminders-log") {
+            let line = "refresh \(Date().timeIntervalSince1970)\n"
+            if let handle = FileHandle(forWritingAtPath: "/tmp/rem.log") { handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close() }
+            else { try? line.write(toFile: "/tmp/rem.log", atomically: true, encoding: .utf8) }
+        }
         access = Self.currentAccess()
         guard access == .granted, !refreshing else { return }
         refreshing = true

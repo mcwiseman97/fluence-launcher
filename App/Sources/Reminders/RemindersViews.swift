@@ -54,8 +54,13 @@ struct RemindersScreen: View {
     @State private var store = RemindersStore.shared
     @FocusState private var focused: Bool
     @State private var query = ""
-    @State private var scope = Scope.soon
+    @AppStorage("remindersScope") private var scopeRaw = Scope.soon.rawValue
     @State private var selection: String?
+
+    private var scope: Scope {
+        get { Scope(rawValue: scopeRaw) ?? .soon }
+        nonmutating set { scopeRaw = newValue.rawValue }
+    }
 
     enum Scope: String, CaseIterable, Identifiable {
         case soon = "Next 24 hours", scheduled = "Scheduled", all = "All"
@@ -121,11 +126,13 @@ struct RemindersScreen: View {
                 .accessibilityLabel("Add reminder")
                 .accessibilityIdentifier("reminders-add-button")
             }
+            .contentShape(Rectangle())
+            .zIndex(2)
 
             if store.access != .granted {
                 RemindersAccessCard()
             } else {
-                Picker("", selection: $scope) {
+                Picker("", selection: Binding(get: { scope }, set: { scope = $0 })) {
                     ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
