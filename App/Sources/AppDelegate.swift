@@ -77,10 +77,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GreenButtonMaximize.shared.sync()
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
+        LiveRates.shared.start()
+        TextActionsController.shared.sync()
         CaffeineService.shared.launch()
         CleanerModel.shared.syncSchedule()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
             SettingsNavigator.shared.request = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self.openSettings() } }
         }
         // Test runs: `--test-snippet "keyword|text"` adds a snippet to the (test) store.
         if let index = CommandLine.arguments.firstIndex(of: "--test-snippet"), CommandLine.arguments.indices.contains(index + 1) {
@@ -110,6 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let id = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.openTool(id) } }
         }
+        // Test runs: `--text-actions-test palette|bar "some text"` shows the palette or bar for that text.
+        if let index = CommandLine.arguments.firstIndex(of: "--text-actions-test"), CommandLine.arguments.indices.contains(index + 2) {
+            let mode = CommandLine.arguments[index + 1], text = CommandLine.arguments[index + 2]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MainActor.assumeIsolated { TextActionsController.shared.debugShow(mode: mode, text: text) }
+            }
+        }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
         }
@@ -128,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 TitleBarSwipe.shared.sync()
                 GreenButtonMaximize.shared.sync()
                 TypingAssist.shared.sync()
+                TextActionsController.shared.sync()
             }
         }
         DockBarController.shared.apply()
@@ -303,6 +314,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let panel else { return }
         panel.makeKeyAndOrderFront(nil)
         navigation.requestFocus()
+    }
+
+    /// Opens the launcher on a new chat that starts with `text`.
+    func askAI(about text: String) {
+        showLauncher()
+        navigation.path.append(.chat(ChatLaunch(prompt: "Help me with this text:\n\n" + text)))
     }
 
     func hideLauncher() {

@@ -51,11 +51,12 @@ public enum InlineMath {
               let to = (m.output[3].substring).map({ $0.trimmingCharacters(in: .whitespaces) })
         else { return nil }
 
-        if let a = Currency.rate(from), let b = Currency.rate(to) {
+        if let fromCode = Currency.code(for: from), let toCode = Currency.code(for: to),
+           let a = Currency.rate(fromCode), let b = Currency.rate(toCode) {
             let value = amount / a * b
             let text = String(format: "%.2f", value)
-            return InlineResult(display: "\(format(amount)) \(from.uppercased()) = \(text) \(to.uppercased())",
-                                copyText: text, caption: "Offline rates, \(Currency.asOf) — placeholders, not live")
+            return InlineResult(display: "\(format(amount)) \(fromCode.uppercased()) = \(text) \(toCode.uppercased())",
+                                copyText: text, caption: Currency.sourceCaption)
         }
         guard let source = Units.lookup(from), let target = Units.lookup(to), source.kind == target.kind else { return nil }
         let base = source.toBase(amount)
@@ -133,15 +134,75 @@ enum Units {
     static func lookup(_ name: String) -> Unit_? { table[name.lowercased()] }
 }
 
-/// Fixed, offline exchange rates (units per US dollar). They are placeholders:
-/// the launcher makes no network requests, so they do not move.
+/// Exchange rates (units per US dollar). A fixed offline table is always there; the app can lay fresher rates
+/// over it with `setLive`, and a code the live table doesn't know still falls back to the offline one.
 public enum Currency {
     public static let asOf = "2026-10-01"
     static let perUSD: [String: Double] = [
         "usd": 1, "eur": 0.92, "gbp": 0.78, "jpy": 149.5, "cad": 1.36, "aud": 1.52, "chf": 0.88,
         "cny": 7.25, "inr": 83.2, "mxn": 17.1, "brl": 5.0, "krw": 1340, "sek": 10.7, "nzd": 1.65,
     ]
-    public static func rate(_ code: String) -> Double? { perUSD[code.lowercased()] }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var live: [String: Double] = [:]
+    nonisolated(unsafe) private static var liveDate: String?
+
+    /// Replaces the live table. Codes are case-insensitive; non-positive or non-finite rates are dropped.
+    public static func setLive(_ rates: [String: Double], date: String) {
+        var clean: [String: Double] = [:]
+        for (code, value) in rates where value > 0 && value.isFinite { clean[code.lowercased()] = value }
+        lock.lock(); defer { lock.unlock() }
+        live = clean
+        liveDate = clean.isEmpty ? nil : date
+    }
+
+    public static var isLive: Bool { lock.lock(); defer { lock.unlock() }; return liveDate != nil }
+
+    /// Where the numbers came from, for a caption.
+    public static var sourceCaption: String {
+        lock.lock(); defer { lock.unlock() }
+        if let liveDate { return "Live rates, \(liveDate)" }
+        return "Offline rates, \(asOf) — approximate, not live"
+    }
+
+    public static func rate(_ code: String) -> Double? {
+        let key = code.lowercased()
+        lock.lock(); defer { lock.unlock() }
+        return live[key] ?? perUSD[key]
+    }
+
+    /// Every code with a rate, upper case, sorted.
+    public static var knownCodes: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return Set(live.keys).union(perUSD.keys).map { $0.uppercased() }.sorted()
+    }
+
+    /// Converts between two codes, or nil when either is unknown.
+    public static func convert(_ amount: Double, from: String, to: String) -> Double? {
+        guard let a = rate(from), let b = rate(to) else { return nil }
+        return amount / a * b
+    }
+
+    /// "$", "€", "euros", "bucks" … to an ISO code (lower case). Plain three-letter codes are not handled here.
+    static let symbols: [String: String] = [
+        "$": "usd", "us$": "usd", "€": "eur", "£": "gbp", "¥": "jpy", "₹": "inr", "₩": "krw", "₽": "rub", "₺": "try",
+        "₪": "ils", "₫": "vnd", "฿": "thb", "₱": "php", "zł": "pln", "kr": "sek", "r$": "brl", "a$": "aud", "c$": "cad",
+        "nz$": "nzd", "hk$": "hkd", "s$": "sgd", "chf": "chf",
+    ]
+    static let names: [String: String] = [
+        "dollar": "usd", "dollars": "usd", "buck": "usd", "bucks": "usd", "usd": "usd",
+        "euro": "eur", "euros": "eur", "pound sterling": "gbp", "pounds sterling": "gbp", "quid": "gbp", "gbp": "gbp",
+        "yen": "jpy", "rupee": "inr", "rupees": "inr", "yuan": "cny", "renminbi": "cny", "rmb": "cny",
+        "peso": "mxn", "pesos": "mxn", "franc": "chf", "francs": "chf", "won": "krw", "krona": "sek", "kronor": "sek",
+        "real": "brl", "reais": "brl", "loonie": "cad", "canadian dollars": "cad", "australian dollars": "aud",
+    ]
+
+    /// The ISO code (lower case) for a symbol, a currency name or a three-letter code with a known rate.
+    static func code(for text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        if let code = symbols[t] ?? names[t] { return code }
+        return t.count == 3 && rate(t) != nil ? t : nil
+    }
 }
 
 /// A small recursive-descent calculator. It replaces NSExpression, which raises

@@ -55,7 +55,7 @@ final class TypingAssist {
     // MARK: Lifecycle
 
     func sync() {
-        let wanted = snippetsEnabled || emojiEnabled || gifsEnabled
+        let wanted = snippetsEnabled || emojiEnabled || gifsEnabled || TextActionsSettings.autocorrect
         if wanted, tap == nil { start() } else if !wanted, tap != nil { stop() }
     }
 
@@ -184,6 +184,16 @@ final class TypingAssist {
 
         switch key {
         case 51:   // delete
+            // Backspace right after an automatic correction puts back what was typed, and that word is left alone.
+            if let last = lastCorrection, Date().timeIntervalSince(last.at) < 4 {
+                lastCorrection = nil
+                rememberIgnored(last.original)
+                buffer = ""
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in
+                    beginReplace(deleting: last.replacement.count, with: last.original)
+                }
+                return true
+            }
             if !buffer.isEmpty { buffer.removeLast() }
             updateSuggestions()
             return true
@@ -227,7 +237,16 @@ final class TypingAssist {
         // A space (or punctuation) after a keyword finishes it, for keywords that start with a letter.
         if typed.count == 1, let character = typed.first, !(character.isLetter || character.isNumber), character != "_" {
             if snippetsEnabled, expandIfDelimiter(typed, keyCode: nil) { return false }
+            if TextActionsSettings.autocorrect, " .,;:!?)".contains(character), let fix = autoCorrection() {
+                lastCorrection = (fix.original, fix.fixed, Date())
+                buffer = typed   // the delimiter just typed is what precedes the next word
+                hideSuggestions()
+                hideGifs()
+                beginReplace(deleting: fix.original.count, with: fix.fixed, then: typed)
+                return false
+            }
         }
+        lastCorrection = nil
 
         buffer.append(typed)
         if buffer.count > 40 { buffer.removeFirst(buffer.count - 40) }
@@ -313,6 +332,39 @@ final class TypingAssist {
         hideSuggestions()
         EmojiUsage.record(item.character)
         beginReplace(deleting: typedLength, with: item.character)
+    }
+
+    // MARK: Automatic typo correction
+
+    @ObservationIgnored private var lastCorrection: (original: String, replacement: String, at: Date)?
+    @ObservationIgnored private var ignoredWords: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "autocorrectIgnored") ?? [])
+
+    private func rememberIgnored(_ word: String) {
+        ignoredWords.insert(word.lowercased())
+        UserDefaults.standard.set(Array(ignoredWords.prefix(500)), forKey: "autocorrectIgnored")
+    }
+
+    /// The correction for the word just finished, if one is safe: whole word typed here, not part of a link,
+    /// path or name, and one the system autocorrect is sure about.
+    private func autoCorrection() -> (original: String, fixed: String)? {
+        if let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, TextActionsSettings.excluded.contains(app) { return nil }
+        let chars = Array(buffer)
+        var start = chars.count
+        while start > 0, chars[start - 1].isLetter || chars[start - 1] == "'" || chars[start - 1] == "\u{2019}" { start -= 1 }
+        let word = String(chars[start...])
+        guard word.count >= 3, word.count <= 24, start > 0 else { return nil }
+        let before = chars[start - 1]
+        guard before.isWhitespace || "([{\"\u{201C}\u{2018}-\u{2014}".contains(before) else { return nil }
+        guard !ignoredWords.contains(word.lowercased()) else { return nil }
+        // Capitalised in the middle of a sentence is a name; leave it.
+        if let first = word.first, first.isUppercase {
+            let preceding = String(chars[..<start]).trimmingCharacters(in: .whitespaces)
+            let startsSentence = preceding.isEmpty || preceding.hasSuffix(".") || preceding.hasSuffix("!") || preceding.hasSuffix("?") || String(chars[..<start]).hasSuffix("\n")
+            if !startsSentence { return nil }
+        }
+        let result = SpellFixer.fix(word, confidentOnly: true)
+        guard result.fixes.count == 1, result.text != word, !result.text.contains("\n") else { return nil }
+        return (word, result.text)
     }
 
     // MARK: GIF suggestions

@@ -3,7 +3,18 @@ import Testing
 import FluenceXPC
 @testable import FluenceTools
 
+@Suite(.serialized)
 struct InlineMathTests {
+    @Test func liveRatesOverlayTheOfflineTable() {
+        Currency.setLive(["usd": 1, "zzz": 0.5], date: "2026-10-12")
+        defer { Currency.setLive([:], date: "") }
+        #expect(Currency.isLive)
+        #expect(Currency.convert(10, from: "usd", to: "zzz") == 5)
+        // A code the live table lacks still uses the offline one.
+        #expect(Currency.rate("gbp") == 0.78)
+        #expect(Currency.sourceCaption.contains("Live"))
+    }
+
     private func calc(_ s: String) -> String? { InlineMath.evaluate(s)?.copyText }
 
     @Test func arithmetic() {

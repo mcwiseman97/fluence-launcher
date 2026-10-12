@@ -140,7 +140,7 @@ public enum TextTransform: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// Splits on spaces, punctuation and lower-to-upper case changes.
-    static func words(_ text: String) -> [String] {
+    public static func words(_ text: String) -> [String] {
         let spaced = text.replacingOccurrences(of: #"([a-z0-9])([A-Z])"#, with: "$1 $2", options: .regularExpression)
         return spaced.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
