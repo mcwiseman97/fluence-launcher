@@ -38,13 +38,25 @@ private struct CalendarTile: View {
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        let day = Calendar.current.component(.day, from: now)
         let next = store.upcoming.first
-        VStack(spacing: 1) {
-            ZStack {
-                Image(systemName: "calendar").font(.system(size: 22, weight: .regular)).foregroundStyle(.primary)
-                Text("\(day)").font(.system(size: 9, weight: .bold, design: .rounded)).offset(y: 3)
+        VStack(spacing: 3) {
+            // A small calendar page: a red band with the month, and the day in large, plain type.
+            VStack(spacing: 0) {
+                Text(now.formatted(.dateTime.month(.abbreviated)).uppercased())
+                    .font(.system(size: 7, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 10)
+                    .background(Color(red: 0.93, green: 0.26, blue: 0.24))
+                Text("\(Calendar.current.component(.day, from: now))")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
             }
+            .frame(width: 28, height: 28)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 0.5))
             Text(next.map { untilText($0.start) } ?? (store.access == .granted ? "free" : "calendar"))
                 .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -78,6 +90,7 @@ private struct CalendarPopup: View {
     @State private var month = Calendar.current.startOfDay(for: Date())
     @State private var selected = Calendar.current.startOfDay(for: Date())
     @State private var expanded: String?
+    @State private var choosing = false
     private let calendar = Calendar.current
 
     var body: some View {
@@ -86,9 +99,13 @@ private struct CalendarPopup: View {
                 accessCard
             } else {
                 header
-                monthGrid
-                Divider().opacity(0.4)
-                agenda
+                if choosing {
+                    calendarChooser
+                } else {
+                    monthGrid
+                    Divider().opacity(0.4)
+                    agenda
+                }
             }
         }
         .padding(16)
@@ -122,6 +139,10 @@ private struct CalendarPopup: View {
                 Text(month.formatted(.dateTime.year())).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            nav(choosing ? "checkmark" : "line.3.horizontal.decrease.circle", choosing ? "Done choosing calendars" : "Choose calendars") {
+                choosing.toggle()
+            }
+            .accessibilityIdentifier("calendar-choose")
             nav("chevron.left", "Previous month") { shift(-1) }
             Button("Today") {
                 month = calendar.startOfDay(for: Date()); selected = month; store.load(month: month)
@@ -130,6 +151,39 @@ private struct CalendarPopup: View {
             .accessibilityIdentifier("calendar-today")
             nav("chevron.right", "Next month") { shift(1) }
         }
+    }
+
+    /// Which calendars show on the widget, grouped by account.
+    private var calendarChooser: some View {
+        let groups = Dictionary(grouping: store.calendars, by: \.account).sorted { $0.key < $1.key }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Show these calendars").font(.system(size: 13, weight: .semibold))
+                ForEach(groups, id: \.key) { account, items in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(account.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                        ForEach(items) { item in
+                            Button { store.setShown(item.id, !store.isShown(item.id)) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: store.isShown(item.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(eventColor(item.colorHex))
+                                        .font(.system(size: 16))
+                                    Text(item.title).font(.system(size: 13)).lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(.vertical, 5).padding(.horizontal, 8)
+                                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("calendar-toggle-" + item.title)
+                        }
+                    }
+                }
+                if store.calendars.isEmpty { Text("No calendars found.").foregroundStyle(.secondary) }
+            }
+        }
+        .scrollIndicators(.never)
     }
 
     private func nav(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {

@@ -26,9 +26,18 @@ struct CalendarEvent: Identifiable, Hashable, Sendable {
 }
 
 /// Events from the Calendar app (iCloud, Google and anything else added to it), read through EventKit.
+struct CalendarInfo: Identifiable, Hashable, Sendable {
+    let id: String
+    var title: String
+    var account: String
+    var colorHex: String?
+}
+
 @MainActor
 @Observable
 final class CalendarStore {
+    static let hiddenKey = "calendarWidgetHidden"
+
     static let shared = CalendarStore()
 
     enum Access { case unknown, granted, denied }
@@ -38,6 +47,9 @@ final class CalendarStore {
     /// Events keyed by the start of their day, for the month on screen plus a week either side.
     private(set) var byDay: [Date: [CalendarEvent]] = [:]
     private(set) var upcoming: [CalendarEvent] = []
+    /// Every calendar on this Mac, and the ones switched off for the widget.
+    private(set) var calendars: [CalendarInfo] = []
+    private(set) var hidden: Set<String> = Set(UserDefaults.standard.stringArray(forKey: CalendarStore.hiddenKey) ?? [])
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var loadedMonth: Date?
     @ObservationIgnored private let fake = CommandLine.arguments.contains("--calendar-fake")
@@ -73,6 +85,38 @@ final class CalendarStore {
         return access == .granted
     }
 
+    func isShown(_ id: String) -> Bool { !hidden.contains(id) }
+
+    func setShown(_ id: String, _ shown: Bool) {
+        if shown { hidden.remove(id) } else { hidden.insert(id) }
+        UserDefaults.standard.set(Array(hidden), forKey: Self.hiddenKey)
+        reload()
+    }
+
+    private func refreshCalendars() {
+        if fake {
+            calendars = [CalendarInfo(id: "w", title: "Work", account: "iCloud", colorHex: "#FF9500"),
+                         CalendarInfo(id: "p", title: "Personal", account: "iCloud", colorHex: "#34C759"),
+                         CalendarInfo(id: "f", title: "Family", account: "iCloud", colorHex: "#FF2D55"),
+                         CalendarInfo(id: "h", title: "US Holidays", account: "Other", colorHex: "#A2845E")]
+            return
+        }
+        calendars = store.calendars(for: .event).map { c in
+            var hex: String?
+            if let cg = c.cgColor, let converted = cg.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
+               let comps = converted.components, comps.count >= 3 {
+                hex = String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
+            }
+            return CalendarInfo(id: c.calendarIdentifier, title: c.title, account: c.source?.title ?? "Other", colorHex: hex)
+        }.sorted { ($0.account, $0.title) < ($1.account, $1.title) }
+    }
+
+    /// The calendars to read: every one that isn't switched off, or nil when none is.
+    private var shownCalendars: [EKCalendar]? {
+        guard !hidden.isEmpty else { return nil }
+        return store.calendars(for: .event).filter { !hidden.contains($0.calendarIdentifier) }
+    }
+
     func events(on day: Date) -> [CalendarEvent] {
         byDay[calendar.startOfDay(for: day)] ?? []
     }
@@ -81,11 +125,14 @@ final class CalendarStore {
     func load(month date: Date) {
         loadedMonth = date
         guard access == .granted else { return }
+        refreshCalendars()
         if fake { loadFake(month: date); return }
         guard let interval = calendar.dateInterval(of: .month, for: date),
               let start = calendar.date(byAdding: .day, value: -7, to: interval.start),
               let end = calendar.date(byAdding: .day, value: 7, to: interval.end) else { return }
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        // With every calendar hidden nothing is read at all.
+        if let shown = shownCalendars, shown.isEmpty { byDay = [:]; upcoming = []; return }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: shownCalendars)
         var grouped: [Date: [CalendarEvent]] = [:]
         for event in store.events(matching: predicate) {
             let item = Self.snapshot(event)
@@ -115,7 +162,8 @@ final class CalendarStore {
             return
         }
         let end = calendar.date(byAdding: .day, value: 2, to: now) ?? now.addingTimeInterval(172_800)
-        let predicate = store.predicateForEvents(withStart: now, end: end, calendars: nil)
+        if let shown = shownCalendars, shown.isEmpty { upcoming = []; return }
+        let predicate = store.predicateForEvents(withStart: now, end: end, calendars: shownCalendars)
         upcoming = store.events(matching: predicate)
             .map(Self.snapshot)
             .filter { !$0.isAllDay && $0.end > now }
@@ -178,7 +226,10 @@ final class CalendarStore {
             at(8, 9, title: "Quarterly review", color: "#FF9500"),
         ]
         var grouped: [Date: [CalendarEvent]] = [:]
-        for item in items { grouped[calendar.startOfDay(for: item.start), default: []].append(item) }
+        let hiddenTitles = Set(calendars.filter { hidden.contains($0.id) }.map(\.title))
+        for item in items where !hiddenTitles.contains(item.calendarTitle) {
+            grouped[calendar.startOfDay(for: item.start), default: []].append(item)
+        }
         byDay = grouped
         updateUpcoming()
     }
