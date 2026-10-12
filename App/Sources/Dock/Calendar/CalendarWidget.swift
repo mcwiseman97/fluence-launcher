@@ -39,28 +39,12 @@ private struct CalendarTile: View {
 
     var body: some View {
         let next = store.upcoming.first
-        VStack(spacing: 3) {
-            // A small calendar page: a red band with the month, and the day in large, plain type.
-            VStack(spacing: 0) {
-                Text(now.formatted(.dateTime.month(.abbreviated)).uppercased())
-                    .font(.system(size: 7, weight: .heavy))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 10)
-                    .background(Color(red: 0.93, green: 0.26, blue: 0.24))
-                Text("\(Calendar.current.component(.day, from: now))")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.black.opacity(0.85))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.white)
-            }
-            .frame(width: 28, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 0.5))
-            Text(next.map { untilText($0.start) } ?? (store.access == .granted ? "free" : "calendar"))
-                .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(4)
+        // The same layout every other tile uses: a symbol, one line of value, one of caption.
+        DockTileLabel(
+            symbol: "calendar",
+            value: now.formatted(.dateTime.month(.abbreviated).day()),
+            caption: next.map { untilText($0.start) } ?? (store.access == .granted ? "free" : "calendar")
+        )
         .onReceive(timer) { now = $0 }
         .onAppear { store.refreshUpcoming() }
     }
