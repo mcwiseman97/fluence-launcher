@@ -107,6 +107,16 @@ final class AnnotationDocument {
         onChange?()
     }
 
+    /// Swaps the picture for a new base (after beautifying): marks were flattened into it, so they are cleared.
+    func replaceImage(_ new: NSImage) {
+        image = new
+        annotations = []
+        redoStack = []
+        cropRect = nil
+        counter = 1
+        onChange?()
+    }
+
     func clear() {
         annotations = []
         redoStack = []

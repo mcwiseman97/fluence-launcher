@@ -46,6 +46,7 @@ struct AnnotationEditorView: View {
     let shot: ShotItem
     let close: () -> Void
     @State private var note: String?
+    @State private var shareItems: [Any]?
 
     private static let barColor = NSColor(white: 0.145, alpha: 1)
     private static let palette: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .white, .black]
@@ -104,6 +105,20 @@ struct AnnotationEditorView: View {
 
             HStack(spacing: 8) {
                 if let note { Text(note).font(.callout).foregroundStyle(.white.opacity(0.7)) }
+                Menu("Beautify") {
+                    ForEach(BeautifyStyle.allCases) { style in
+                        Button(style.title) {
+                            UserDefaults.standard.set(style.rawValue, forKey: "screenshotBeautifyStyle")
+                            beautify(style)
+                        }
+                    }
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .accessibilityIdentifier("annotation-beautify")
+                Button { shareItems = [AnnotationRenderer.render(document)] } label: { Image(systemName: "square.and.arrow.up") }
+                    .help("Share")
+                    .accessibilityLabel("Share")
                 Button("Copy") { perform(.copy) }
                     .accessibilityIdentifier("annotation-copy")
                 Button("Save") { perform(.save) }
@@ -118,6 +133,7 @@ struct AnnotationEditorView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // Solid and the same dark as the title bar, so the two read as one band.
         .background(Color(nsColor: Self.barColor))
+        .background { ShareAnchor(items: $shareItems) }
         .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
     }
 
@@ -155,6 +171,13 @@ struct AnnotationEditorView: View {
             }
         case .close: close()
         }
+    }
+
+    /// Flattens the marks onto the picture and sets it on a background. The result replaces the picture being edited.
+    private func beautify(_ style: BeautifyStyle) {
+        let flattened = AnnotationRenderer.render(document)
+        document.replaceImage(Beautifier.render(flattened, style: style))
+        flash("Beautified as \(style.title)")
     }
 
     private func flash(_ text: String) {

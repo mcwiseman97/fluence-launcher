@@ -128,6 +128,7 @@ private struct QuickAccessCard: View {
 
     @State private var hovering = false
     @State private var note: String?
+    @State private var shareItems: [Any]?
 
     var body: some View {
         ZStack {
@@ -161,16 +162,18 @@ private struct QuickAccessCard: View {
 
                     if hovering {
                         RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.42)).allowsHitTesting(false)
-                        VStack(spacing: 8) {
-                            HStack(spacing: 8) {
+                        VStack(spacing: 10) {
+                            HStack(spacing: 10) {
                                 action("doc.on.doc", "Copy") { ScreenshotService.copy(shot.image); onFinish() }
                                 action("pencil.tip.crop.circle", "Edit", onEdit)
+                                action("paintbrush.pointed", "Beautify") { beautify() }
+                                action("square.and.arrow.up", "Share") { shareItems = [shareable()] }
+                            }
+                            HStack(spacing: 10) {
                                 action(shot.isPinned ? "pin.slash" : "pin", shot.isPinned ? "Unpin" : "Pin to screen") {
                                     shot.isPinned.toggle()
                                     onPinChange(shot.isPinned)
                                 }
-                            }
-                            HStack(spacing: 8) {
                                 action("text.viewfinder", "Copy text") { copyText() }
                                 action(shot.fileURL == nil ? "square.and.arrow.down" : "folder", shot.fileURL == nil ? "Save" : "Show in Finder") { saveOrReveal() }
                                 action("trash", "Delete", onDelete)
@@ -213,6 +216,7 @@ private struct QuickAccessCard: View {
             }
         }
         .frame(width: 244, height: 196)
+        .background { ShareAnchor(items: $shareItems) }
         .onHover { inside in
             hovering = inside
             onHover(inside)
@@ -223,8 +227,8 @@ private struct QuickAccessCard: View {
     private func action(_ symbol: String, _ label: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 34, height: 34)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 32, height: 32)
                 .background(Circle().fill(.black.opacity(0.55)))
                 .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
         }
@@ -232,6 +236,22 @@ private struct QuickAccessCard: View {
         .foregroundStyle(.white)
         .help(label)
         .accessibilityLabel(label)
+    }
+
+    /// Puts the picture on a soft background with a shadow, replacing the one on the card and copying it.
+    private func beautify() {
+        let styled = Beautifier.render(shot.image)
+        shot.image = styled
+        ScreenshotService.copy(styled)
+        if shot.fileURL != nil, let url = ScreenshotService.shared.save(styled) { shot.fileURL = url }
+        flash("Beautified")
+    }
+
+    /// The saved file when there is one (so shares carry a real name), else the picture itself.
+    private func shareable() -> Any {
+        if let url = shot.fileURL { return url }
+        if let url = ScreenshotService.shared.save(shot.image) { shot.fileURL = url; return url }
+        return shot.image
     }
 
     private func flash(_ text: String) {
