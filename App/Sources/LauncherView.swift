@@ -42,6 +42,7 @@ struct LauncherView: View {
             }
             .scrollContentBackground(.hidden)
             // Above the whole stack so ⌘K works on pushed screens too.
+            .overlay { quickLookOverlay }
             .overlay(alignment: .bottomTrailing) { actionsOverlay(leading: false) }
             .overlay(alignment: .bottomLeading) { actionsOverlay(leading: true) }
             .overlay(alignment: .bottomLeading) { gearButton }
@@ -56,6 +57,15 @@ struct LauncherView: View {
         // The menu bar icon opens Settings through this.
         .onAppear { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
         .task { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
+    }
+
+    /// The file preview that ⌘Y opens over the launcher.
+    @ViewBuilder private var quickLookOverlay: some View {
+        if let url = navigation.quickLookURL {
+            QuickLookCard(url: url, close: { navigation.quickLookURL = nil })
+                .padding(6)
+                .transition(.opacity)
+        }
     }
 
     /// Opens the launcher menu: About, Settings, Restart and Quit.

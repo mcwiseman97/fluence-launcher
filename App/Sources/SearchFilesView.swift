@@ -41,6 +41,13 @@ struct SearchFilesView: View {
                     .onSubmit { if let hit = selected(in: searcher.results) { open(hit) } }
                     .onKeyPress(.downArrow) { move(1, in: searcher.results) }
                     .onKeyPress(.upArrow) { move(-1, in: searcher.results) }
+                    .onKeyPress(characters: ["y"], phases: .down) { press in
+                        guard press.modifiers == .command else { return .ignored }
+                        if navigation.quickLookURL != nil { navigation.quickLookURL = nil; return .handled }
+                        guard let hit = selected(in: searcher.results) else { return .ignored }
+                        navigation.quickLookURL = hit.url
+                        return .handled
+                    }
                     .onKeyPress(characters: ["k"], phases: .down) { press in
                         guard press.modifiers == .command, let hit = selected(in: searcher.results) else { return .ignored }
                         navigation.actionsTarget = .file(hit)
@@ -95,6 +102,8 @@ struct SearchFilesView: View {
                 Label("Open", systemImage: "return")
                 Label("Show in Finder", systemImage: "command")
                     .labelStyle(ShortcutLabelStyle(key: "↩"))
+                Label("Preview", systemImage: "command")
+                    .labelStyle(ShortcutLabelStyle(key: "Y"))
                 Label("Actions", systemImage: "command")
                     .labelStyle(ShortcutLabelStyle(key: "K"))
             }

@@ -42,7 +42,10 @@ final class LauncherNavigation {
     /// a sheet takes key status from the panel, which then closes itself.
     var confirmation: PendingConfirmation?
 
-    var hasOverlay: Bool { actionsTarget != nil || uninstallPlan != nil || confirmation != nil }
+    /// A file being previewed with Quick Look over the launcher.
+    var quickLookURL: URL?
+
+    var hasOverlay: Bool { actionsTarget != nil || uninstallPlan != nil || confirmation != nil || quickLookURL != nil }
 
     /// A short result message shown in the footer for a few seconds.
     private(set) var notice: String?
@@ -54,11 +57,13 @@ final class LauncherNavigation {
         actionsTarget = nil
         uninstallPlan = nil
         confirmation = nil
+        quickLookURL = nil
         notice = nil
     }
 
     /// Closes the topmost overlay. Returns `false` if none was open.
     func dismissOverlay() -> Bool {
+        if quickLookURL != nil { quickLookURL = nil; return true }
         if confirmation != nil { confirmation = nil; return true }
         if uninstallPlan != nil { uninstallPlan = nil; return true }
         if actionsTarget != nil { actionsTarget = nil; return true }
