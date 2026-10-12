@@ -37,6 +37,8 @@ struct LauncherView: View {
                             ReminderDetailScreen(id: id, dismiss: dismiss)
                         case .reminderForm(let seed):
                             ReminderFormScreen(seed: seed, dismiss: dismiss)
+                        case .script(let id):
+                            ScriptRunScreen(id: id, dismiss: dismiss)
                         }
                     }
             }
@@ -161,12 +163,15 @@ private enum LauncherResult: Identifiable, Hashable {
     case reminder(ReminderItem)
     /// "remind me to …" typed in the search field: opens the add form with the text filled in.
     case newReminder(String)
+    /// A script from the Scripts folder.
+    case script(ScriptCommand, alias: String)
 
     /// The name the ranker matches against (an alias for built-in commands).
     var rankName: String {
         if case .tool(_, let alias) = self { return alias }
         if case .system(_, let alias) = self { return alias }
         if case .command(_, _, let alias) = self { return alias }
+        if case .script(_, let alias) = self { return alias }
         return title
     }
 
@@ -177,6 +182,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .calculation(let result): "calc:" + result.display
         case .reminder(let item): "reminder:" + item.id
         case .newReminder: "reminder:new"
+        case .script(let command, _): "script:" + command.id
         case .app(let app): app.launcherID
         case .command(let manifest, let command, _):
             command.id == ExtensionCommand.defaultID ? "command:" + manifest.id : "command:\(manifest.id):\(command.id)"
@@ -194,7 +200,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .define(let word): .define(word, fromDictionary: false)
         case .openURL(let url): .url(url)
         case .webSearch, .askAI: nil
-        case .command, .tool, .system, .calculation, .reminder, .newReminder: nil
+        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script: nil
         }
     }
 
@@ -205,6 +211,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .calculation(let result): result.display
         case .reminder(let item): item.title
         case .newReminder(let text): "Add reminder: \(text)"
+        case .script(let command, _): command.title
         case .app(let app): app.name
         case .command(_, let command, _): command.name
         case .define(let word): "Define \u{201C}\(word)\u{201D}"
@@ -260,6 +267,11 @@ private struct LauncherRootView: View {
                 let aliases = isEmpty ? [command.title] : command.aliases
                 candidates += aliases.map { LauncherResult.system(command, alias: $0) }
             }
+        }
+        ScriptLibrary.shared.refresh()
+        for command in ScriptLibrary.shared.commands {
+            let aliases = isEmpty ? [command.title] : [command.title] + command.keywords
+            candidates += aliases.map { LauncherResult.script(command, alias: $0) }
         }
         var seen = Set<String>()
         let ranked = ResultRanker.rank(
@@ -470,6 +482,9 @@ private struct LauncherRootView: View {
             navigation.path.append(.reminder(item.id))
         case .newReminder(let text):
             navigation.path.append(.reminderForm(ReminderFormSeed(title: text)))
+        case .script(let command, _):
+            usage.recordLaunch(id: result.id, query: navigation.query)
+            navigation.path.append(.script(command.id))
         case .calculation(let answer):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(answer.copyText, forType: .string)
@@ -499,6 +514,7 @@ private struct LauncherRootView: View {
         case .calculation: .symbol("equal.circle.fill")
         case .reminder(let item): .symbol(item.isOverdue ? "exclamationmark.circle" : "checklist")
         case .newReminder: .symbol("plus.circle")
+        case .script(let command, _): .symbol(command.icon)
         }
     }
 
@@ -515,6 +531,7 @@ private struct LauncherRootView: View {
         case .calculation(let answer): answer.caption + " · ↩ to copy"
         case .reminder(let item): item.summary
         case .newReminder: "Set the date, list and priority before saving"
+        case .script(let command, _): command.summary.isEmpty ? "Script command" : command.summary
         }
     }
 }

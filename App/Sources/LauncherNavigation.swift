@@ -14,6 +14,8 @@ enum LauncherRoute: Hashable {
     case reminder(String)
     /// The add / edit form for a reminder.
     case reminderForm(ReminderFormSeed)
+    /// A script command's run screen, by file path.
+    case script(String)
 }
 
 @MainActor
