@@ -98,6 +98,7 @@ private struct ShelfPopup: View {
     @AppStorage(ShelfShake.enabledKey) private var shake = true
     @AppStorage(ShelfModel.clearAfterKey) private var clearAfter = true
     @Environment(\.dismissDockPopover) private var dismissPopover
+    @State private var shareItems: [Any]?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
@@ -196,12 +197,35 @@ private struct ShelfPopup: View {
                 .accessibilityIdentifier("shelf-copy-paths")
             }
             .controlSize(.small)
+            // Send the whole pile straight to someone, without dragging it anywhere.
+            HStack(spacing: 8) {
+                shareButton("AirDrop", "wifi", service: .sendViaAirDrop, urls: urls)
+                shareButton("Mail", "envelope", service: .composeEmail, urls: urls)
+                shareButton("Messages", "message", service: .composeMessage, urls: urls)
+                Button { shareItems = urls } label: { Label("More…", systemImage: "square.and.arrow.up") }
+                    .accessibilityIdentifier("shelf-share-more")
+            }
+            .controlSize(.small)
+            .labelStyle(.titleOnly)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background { ShareAnchor(items: $shareItems) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shelf-stack")
+    }
+
+    /// A button for one macOS sharing service. Hidden when this Mac doesn't offer it (no Mail account, no AirDrop).
+    @ViewBuilder
+    private func shareButton(_ title: String, _ symbol: String, service: NSSharingService.Name, urls: [URL]) -> some View {
+        if let sharing = NSSharingService(named: service), sharing.canPerform(withItems: urls) {
+            Button {
+                sharing.perform(withItems: urls)
+                dismissPopover()
+            } label: { Label(title, systemImage: symbol) }
+            .accessibilityIdentifier("shelf-share-" + title.lowercased())
+        }
     }
 
     private func cell(_ item: ShelfItem) -> some View {
@@ -226,6 +250,8 @@ private struct ShelfPopup: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }
+            Button("AirDrop…") { NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url]) }
+            Button("Share…") { shareItems = [url] }
             Divider()
             Button("Remove from Shelf") { model.remove(item.id) }
         }
