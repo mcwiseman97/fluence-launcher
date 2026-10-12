@@ -330,7 +330,8 @@ private struct LauncherRootView: View {
                                     subtitle: subtitle(for: result),
                                     isSelected: result.id == selection,
                                     isFavorite: usage.isFavorite(result.id),
-                                    tint: { if case .reminder(let item) = result, item.isDueSoon { return Color.orange }; return nil }()
+                                    tint: { if case .reminder(let item) = result, item.isDueSoon { return Color(red: 1.0, green: 0.23, blue: 0.23) }; return nil }(),
+                                    subtitleTint: { if case .reminder(let item) = result, item.isDueSoon { return Color(red: 1.0, green: 0.46, blue: 0.04) }; return nil }()
                                 )
                             }
                             .buttonStyle(.plain)
@@ -681,8 +682,10 @@ struct LauncherRow: View {
     let subtitle: String?
     let isSelected: Bool
     var isFavorite = false
-    /// Colours the icon and text, to draw the eye (a reminder that is due soon).
+    /// Colours the icon and title, to draw the eye (a reminder that is due soon).
     var tint: Color?
+    /// Colours the line under the title; the title's tint when not set.
+    var subtitleTint: Color?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -697,10 +700,12 @@ struct LauncherRow: View {
                 Text(title)
                     .font(.body.weight(.medium))
                     .foregroundStyle(tint ?? Color.primary)
+                    .compositingGroup()
                 if let subtitle {
                     Text(subtitle)
                         .font(.callout)
-                        .foregroundStyle(tint.map { AnyShapeStyle($0.opacity(0.85)) } ?? AnyShapeStyle(.secondary))
+                        .foregroundStyle((subtitleTint ?? tint).map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+                        .compositingGroup()
                 }
             }
             Spacer(minLength: 0)
