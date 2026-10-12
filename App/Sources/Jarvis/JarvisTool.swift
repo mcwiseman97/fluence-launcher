@@ -21,6 +21,8 @@ struct JarvisOptions: View {
     @AppStorage(JarvisVoice.regionKey) private var region = ""
     @AppStorage(JarvisVoice.voiceKey) private var azureVoice = ""
     @State private var key = ""
+    @AppStorage(JarvisVoice.kokoroVoiceKey) private var kokoroVoice = "af_heart"
+    @AppStorage(JarvisVoice.kokoroSpeedKey) private var kokoroSpeed = 1.0
     @State private var hasKey = JarvisVoice.azureKey != nil
     @State private var keyProblem: String?
 
@@ -34,6 +36,23 @@ struct JarvisOptions: View {
                 Toggle("Speak the answers", isOn: $speaks)
             } header: { Text("Jarvis") } footer: {
                 Text("Jarvis uses the AI provider chosen in Ask AI settings. Click the character, or press the shortcut, to talk to it. The character dances when your lofi is playing.")
+            }
+
+            Section {
+                if JarvisVoice.kokoroInstalled {
+                    Picker("Voice", selection: $kokoroVoice) {
+                        ForEach(JarvisVoice.kokoroVoices, id: \.id) { Text($0.name).tag($0.id) }
+                    }
+                    HStack {
+                        Text("Speed").frame(width: 130, alignment: .leading)
+                        Slider(value: $kokoroSpeed, in: 0.8...1.3, step: 0.05)
+                        Text(String(format: "%.2f×", kokoroSpeed)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                    }
+                } else {
+                    Text("The local voice model isn't installed.").foregroundStyle(.secondary)
+                }
+            } header: { Text("Local voice (Kokoro)") } footer: {
+                Text("A small neural voice model that runs on this Mac, offline. It loads for each answer and exits right after, so nothing stays in memory. It's kept in Application Support › Fluence Launcher › Voice (about 120 MB). Delete that folder to remove it.")
             }
 
             Section {

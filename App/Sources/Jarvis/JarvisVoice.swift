@@ -33,6 +33,63 @@ enum JarvisVoice {
 
     enum Failure: Error { case noKey, rejected, offline, empty }
 
+    // MARK: Local Kokoro model
+
+    static let kokoroVoiceKey = "jarvisKokoroVoice"
+    static let kokoroSpeedKey = "jarvisKokoroSpeed"
+    static let kokoroVoices: [(id: String, name: String)] = [
+        ("af_heart", "Heart (American, warm)"), ("af_bella", "Bella (American, bright)"), ("af_nicole", "Nicole (American, soft)"),
+        ("af_sarah", "Sarah (American, clear)"), ("af_sky", "Sky (American, light)"), ("am_michael", "Michael (American, male)"),
+        ("am_adam", "Adam (American, male)"), ("bf_emma", "Emma (British)"), ("bm_george", "George (British, male)"),
+    ]
+
+    private static var voiceFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Fluence Launcher/Voice", isDirectory: true)
+    }
+    private static var kokoroPython: URL { voiceFolder.appendingPathComponent("venv/bin/python") }
+    private static var kokoroScript: URL { voiceFolder.appendingPathComponent("speak.py") }
+
+    static var kokoroInstalled: Bool {
+        let fm = FileManager.default
+        return fm.isExecutableFile(atPath: kokoroPython.path) && fm.fileExists(atPath: kokoroScript.path)
+            && (fm.fileExists(atPath: voiceFolder.appendingPathComponent("kokoro-v1.0.int8.onnx").path)
+                || fm.fileExists(atPath: voiceFolder.appendingPathComponent("kokoro-v1.0.onnx").path))
+    }
+
+    /// WAV audio for `text` from the local Kokoro model. The model is loaded for this one answer and the process
+    /// exits straight after, so nothing stays in memory.
+    static func synthesizeKokoro(_ text: String) async throws -> Data {
+        guard kokoroInstalled else { throw Failure.noKey }
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { throw Failure.empty }
+        let id = UUID().uuidString
+        let input = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-\(id).txt")
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-\(id).wav")
+        try clean.write(to: input, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: input); try? FileManager.default.removeItem(at: output) }
+        let voice = UserDefaults.standard.string(forKey: kokoroVoiceKey).flatMap { $0.isEmpty ? nil : $0 } ?? "af_heart"
+        let speed = UserDefaults.standard.double(forKey: kokoroSpeedKey)
+        let python = kokoroPython.path, script = kokoroScript.path
+        let status: Int32 = await Task.detached(priority: .userInitiated) { () -> Int32 in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: python)
+            process.arguments = [script, "--text-file", input.path, "--out", output.path, "--voice", voice,
+                                 "--speed", String(speed > 0.5 ? min(speed, 1.6) : 1.0)]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return -1 }
+            let killer = DispatchWorkItem { process.terminate() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: killer)
+            process.waitUntilExit()
+            killer.cancel()
+            return process.terminationStatus
+        }.value
+        guard status == 0, let data = try? Data(contentsOf: output), data.count > 1000 else { throw Failure.empty }
+        return data
+    }
+
     // MARK: Local edge-tts
 
     /// Where the `edge-tts` command is, if installed.

@@ -203,13 +203,14 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
         voice.stopSpeaking(at: .immediate)
     }
 
-    /// Reads the answer aloud: the local edge-tts command first, then Azure Speech, then the Mac's own voice.
+    /// Reads the answer aloud: the local Kokoro model first, then edge-tts, Azure Speech, and the Mac's own voice.
     private func finish(speaking text: String) {
         guard speaks, !text.isEmpty else { state = .idle; return }
         state = .speaking
         speechTask = Task { [weak self] in
             guard let self else { return }
-            var data = try? await JarvisVoice.synthesizeLocally(text)
+            var data = try? await JarvisVoice.synthesizeKokoro(text)
+            if data == nil, !Task.isCancelled { data = try? await JarvisVoice.synthesizeLocally(text) }
             if data == nil, !Task.isCancelled { data = try? await JarvisVoice.synthesize(text) }
             if let data, !Task.isCancelled, let player = try? AVAudioPlayer(data: data) {
                 self.player = player
