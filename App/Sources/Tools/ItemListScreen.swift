@@ -32,6 +32,8 @@ struct ItemListScreen: View {
     @State private var query = ""
     @State private var selection: String?
     @State private var tick = 0
+    /// The swatch just copied, shown with a check mark for a moment.
+    @State private var copiedHex: String?
     /// True once the arrow keys moved the highlight for this query; until then it follows the first row.
     @State private var moved = false
 
@@ -54,7 +56,7 @@ struct ItemListScreen: View {
                     VStack(spacing: 4) {
                         ForEach(list) { item in
                             if let swatches = item.swatches {
-                                PaletteRow(title: item.title, detail: item.subtitle ?? "", hexes: swatches, isSelected: item.id == selection, copy: copySwatch)
+                                PaletteRow(title: item.title, detail: item.subtitle ?? "", hexes: swatches, isSelected: item.id == selection, copied: copiedHex, copy: copySwatch)
                                     .id(item.id)
                             } else {
                             Button { selection = item.id; item.perform() } label: {
@@ -85,7 +87,8 @@ struct ItemListScreen: View {
             .transaction { $0.animation = nil }
 
             HStack(spacing: 16) {
-                if let leading { Text(leading) }
+                if let copiedHex { Label("Copied \(copiedHex)", systemImage: "checkmark.circle.fill").accessibilityIdentifier("swatch-copied") }
+                else if let leading { Text(leading) }
                 Spacer()
                 Label("Run", systemImage: "return")
                 ForEach(Array(footer.enumerated()), id: \.offset) { $1 }
@@ -112,7 +115,11 @@ struct ItemListScreen: View {
 
     private func copySwatch(_ hex: String) {
         copyToPasteboard(hex)
-        navigation.show("Copied \(hex)")
+        copiedHex = hex
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if copiedHex == hex { copiedHex = nil }
+        }
     }
 
     private func runSelected() {
@@ -143,6 +150,8 @@ struct PaletteRow: View {
     let detail: String
     let hexes: [String]
     let isSelected: Bool
+    /// The swatch that was just copied, marked with a check.
+    var copied: String?
     let copy: (String) -> Void
 
     var body: some View {
@@ -160,6 +169,14 @@ struct PaletteRow: View {
                                 .fill(Color(hex: hex))
                                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
                                 .frame(width: 46, height: 30)
+                                .overlay {
+                                    if copied == hex {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.black.opacity(0.35))
+                                            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                                        }
+                                    }
+                                }
                             Text(hex).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
                         }
                     }
