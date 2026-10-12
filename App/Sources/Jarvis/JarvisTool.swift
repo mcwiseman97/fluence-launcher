@@ -16,6 +16,8 @@ struct JarvisOptions: View {
     @AppStorage(JarvisAgent.speakKey) private var speaks = true
     @AppStorage(JarvisAgent.autoSendKey) private var autoSend = false
     @AppStorage(JarvisAgent.characterKey) private var character = false
+    @AppStorage("jarvisMode") private var mode = "window"
+    @AppStorage(JarvisMini.visibleKey) private var miniVisible = true
     @AppStorage(JarvisAgent.dictationKey) private var dictation = ""
     @State private var shortcuts = ShortcutsLibrary.shared
     @AppStorage(JarvisVoice.regionKey) private var region = ""
@@ -30,12 +32,23 @@ struct JarvisOptions: View {
         Group {
             Section {
                 LabeledContent("Open Jarvis") { ShortcutRecorder(id: ShortcutStore.toolKey("jarvis")) }
-                Toggle("Show the desktop character", isOn: $character)
-                    .onChange(of: character) { _, _ in JarvisCharacter.shared.sync() }
-                    .accessibilityIdentifier("jarvis-show-character")
+                Picker("Style", selection: $mode) {
+                    Text("Window").tag("window")
+                    Text("Mini pet (Pennywise on the desktop)").tag("mini")
+                }
+                .onChange(of: mode) { _, _ in JarvisMini.shared.sync(); JarvisCharacter.shared.sync() }
+                .accessibilityIdentifier("jarvis-mode")
+                if mode == "mini" {
+                    Toggle("Show Pennywise", isOn: $miniVisible)
+                        .onChange(of: miniVisible) { _, _ in JarvisMini.shared.sync() }
+                } else {
+                    Toggle("Show the desktop character", isOn: $character)
+                        .onChange(of: character) { _, _ in JarvisCharacter.shared.sync() }
+                        .accessibilityIdentifier("jarvis-show-character")
+                }
                 Toggle("Speak the answers", isOn: $speaks)
             } header: { Text("Jarvis") } footer: {
-                Text("Jarvis uses the AI provider chosen in Ask AI settings. Click the character, or press the shortcut, to talk to it. The character dances when your lofi is playing.")
+                Text("Jarvis uses the AI provider chosen in Ask AI settings. In Mini pet style Pennywise sits on the desktop with a small bar: type, dictate with Superwhisper, or open the window. The shortcut brings him up and puts the cursor in his box. He dances when your lofi is playing.")
             }
 
             Section {

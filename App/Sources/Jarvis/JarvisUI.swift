@@ -11,7 +11,13 @@ final class JarvisController {
 
     var isOpen: Bool { panel != nil }
 
-    func toggle() { isOpen ? close() : open() }
+    /// The shortcut and the launcher entry: the pet's box in mini mode, the window otherwise.
+    func toggle() {
+        if JarvisMode.current == .mini { JarvisMini.shared.focus(); return }
+        isOpen ? close() : open()
+    }
+
+    func openWindow() { open() }
 
     func open() {
         guard panel == nil else { panel?.makeKeyAndOrderFront(nil); return }
@@ -325,7 +331,7 @@ final class JarvisCharacter {
     var isShown: Bool { panel != nil }
 
     func sync() {
-        let wanted = UserDefaults.standard.bool(forKey: JarvisAgent.characterKey)
+        let wanted = UserDefaults.standard.bool(forKey: JarvisAgent.characterKey) && JarvisMode.current == .window
         if wanted, panel == nil { show() } else if !wanted, panel != nil { hide() }
     }
 

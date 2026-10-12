@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppearanceSchedule.shared.sync()
         DisplayControls.shared.reapplySoftware()
         JarvisCharacter.shared.sync()
+        JarvisMini.shared.sync()
         SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
@@ -139,6 +140,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if mode == "restore" { SettingsBackup.shared.restore(from: URL(fileURLWithPath: path)) }
                 }
             }
+        }
+        // Test runs: `--jarvis-ask "question"` puts the question to Jarvis a few seconds after launch.
+        if let index = CommandLine.arguments.firstIndex(of: "--jarvis-ask"), CommandLine.arguments.indices.contains(index + 1) {
+            let question = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { JarvisAgent.shared.submit(question) } }
         }
         if CommandLine.arguments.contains("--start-keyboard-cleaning") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { KeyboardCleaning.shared.start() } }
