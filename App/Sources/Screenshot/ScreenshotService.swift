@@ -38,6 +38,10 @@ final class ScreenshotService {
 
     var delay: Int { UserDefaults.standard.integer(forKey: Self.delayKey) }
 
+    /// True while choosing what to capture or counting down. Popups that close when they lose focus (the launcher,
+    /// the menu bar panel, Dock widgets) stay open meanwhile, so they can be part of the picture.
+    var holdsWindowsOpen: Bool { overlay != nil || busy }
+
     /// Saved screenshots that still exist, newest first.
     var recent: [URL] {
         let paths = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
@@ -215,6 +219,7 @@ private final class CountdownHUD {
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 96, height: 96), styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
+        panel.identifier = ScreenGrabber.chromeIdentifier
         panel.level = .screenSaver
         panel.isOpaque = false
         panel.backgroundColor = .clear

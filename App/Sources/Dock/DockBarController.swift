@@ -394,7 +394,7 @@ final class DockPopoverPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onClose?(); orderOut(nil) }
     override func resignKey() {
         super.resignKey()
-        guard !staysOpen else { return }
+        guard !staysOpen, !MainActor.assumeIsolated({ ScreenshotService.shared.holdsWindowsOpen }) else { return }
         onClose?()
         orderOut(nil)
     }

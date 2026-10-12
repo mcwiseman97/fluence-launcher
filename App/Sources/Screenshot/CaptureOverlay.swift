@@ -72,6 +72,7 @@ final class CaptureOverlay {
 private final class OverlayPanel: NSPanel {
     init(screen: NSScreen, overlay: CaptureOverlay) {
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        identifier = ScreenGrabber.chromeIdentifier
         level = .screenSaver
         isOpaque = false
         backgroundColor = .clear

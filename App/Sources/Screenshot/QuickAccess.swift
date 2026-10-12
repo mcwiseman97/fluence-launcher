@@ -28,6 +28,7 @@ final class QuickAccessController {
         }
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.identifier = ScreenGrabber.chromeIdentifier
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear

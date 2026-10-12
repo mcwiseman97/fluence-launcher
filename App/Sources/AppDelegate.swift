@@ -55,7 +55,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .modelContainer(dataContainer)
         )
         panel.onEscape = { [weak self] in self?.handleEscape() }
-        panel.onResignKey = { [weak self] in self?.hideLauncher() }
+        panel.onResignKey = { [weak self] in
+            // Choosing a screenshot area takes the keys for a moment; the launcher stays so it can be captured.
+            if ScreenshotService.shared.holdsWindowsOpen { return }
+            self?.hideLauncher()
+        }
         self.panel = panel
 
         ShortcutStore.shared.onChange = { [weak self] in self?.syncHotKeys() }
@@ -246,7 +250,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opens a tool's screen directly, as its global shortcut does. Pressing it again while it is showing hides the panel.
     func openTool(_ id: String) {
         if let action = ToolRegistry.tool(id: id)?.directAction {
-            hideLauncher()
+            // A screenshot shortcut leaves the launcher alone, so the launcher itself can be captured.
+            if !id.hasPrefix("screenshot") { hideLauncher() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { action() } }
             return
         }

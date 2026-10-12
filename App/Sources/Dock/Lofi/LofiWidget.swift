@@ -57,10 +57,6 @@ private struct LofiTile: View {
             }
         }
         .padding(4)
-        .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Cozy.gradient.opacity(player.isPlaying ? 0.55 : 0.32))
-        }
     }
 }
 

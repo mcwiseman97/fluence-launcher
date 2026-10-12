@@ -7,6 +7,14 @@ import ScreenCaptureKit
 enum ScreenGrabber {
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
 
+    /// Marks the capture tool's own windows (selection overlay, preview cards, countdown) so they are left out of
+    /// pictures. Every other Fluence window (launcher, settings, Dock bar, menu bar panel) is captured like any app's.
+    static let chromeIdentifier = NSUserInterfaceItemIdentifier("fluence.capture-chrome")
+
+    static func chromeWindowIDs() -> Set<CGWindowID> {
+        Set(NSApp.windows.filter { $0.identifier == chromeIdentifier && $0.windowNumber > 0 }.map { CGWindowID($0.windowNumber) })
+    }
+
     static func requestPermission() {
         if !CGRequestScreenCaptureAccess(), let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
@@ -27,8 +35,9 @@ enum ScreenGrabber {
         guard let id = displayID(of: screen),
               let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == id }) else { return nil }
-        let own = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
-        let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let hidden = chromeWindowIDs()
+        let left = content.windows.filter { hidden.contains($0.windowID) }
+        let filter = SCContentFilter(display: display, excludingWindows: left)
         let configuration = SCStreamConfiguration()
         let scale = screen.backingScaleFactor
         // sourceRect is in display points with a top-left origin.
@@ -77,16 +86,15 @@ enum WindowCatalog {
     static func windows() -> [PickableWindow] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0
-        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let chrome = MainActor.assumeIsolated { ScreenGrabber.chromeWindowIDs() }
         var result: [PickableWindow] = []
         for info in list {
             guard (info[kCGWindowLayer as String] as? Int) == 0,
-                  (info[kCGWindowOwnerPID as String] as? Int32) != ownPID,
                   (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
                   let number = info[kCGWindowNumber as String] as? UInt32,
                   let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"], let h = bounds["Height"],
-                  w > 40, h > 40 else { continue }
+                  !chrome.contains(number), w > 40, h > 40 else { continue }
             result.append(PickableWindow(id: number, frame: CGRect(x: x, y: mainHeight - y - h, width: w, height: h),
                                          owner: info[kCGWindowOwnerName as String] as? String ?? ""))
         }
