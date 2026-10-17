@@ -8,10 +8,8 @@ struct AudioMatrixView: View {
         Group {
             switch surface {
             case .compact:
-                VStack(spacing: 5) {
-                    Image(systemName: model.microphoneMuted ? "mic.slash.fill" : "slider.horizontal.3").font(.title2)
-                    Text(model.outputName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
-                }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
+                DockTileLabel(symbol: model.microphoneMuted ? "mic.slash.fill" : "slider.horizontal.3", caption: model.outputName)
+                    .foregroundStyle(tileColor)
             case .inline:
                 HStack(spacing: 9) {
                     Image(systemName: "speaker.wave.2.fill").font(.system(size: 20, weight: .medium))

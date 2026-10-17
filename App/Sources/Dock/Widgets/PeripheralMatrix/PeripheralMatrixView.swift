@@ -8,11 +8,9 @@ struct PeripheralMatrixView: View {
         Group {
             switch surface {
             case .compact:
-                VStack(spacing: 4) {
-                    Image(systemName: model.dockIcon).font(.title2)
-                        .accessibilityLabel(model.lowestPeripheral.map { "\($0.name), lowest battery" } ?? "Peripherals")
-                    Text(model.lowestBattery.map { "\($0)%" } ?? "Devices").font(.system(size: 10, weight: .semibold))
-                }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
+                DockTileLabel(symbol: model.dockIcon, caption: model.lowestBattery.map { "\($0)%" } ?? "Devices")
+                    .foregroundStyle(tileColor)
+                    .accessibilityLabel(model.lowestPeripheral.map { "\($0.name), lowest battery" } ?? "Peripherals")
             case .inline:
                 HStack(spacing: 9) {
                     Image(systemName: model.dockIcon).font(.system(size: 20, weight: .medium))

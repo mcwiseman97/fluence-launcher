@@ -69,7 +69,7 @@ struct DockBackdrop: NSViewRepresentable {
     }
 }
 
-/// Fill, rim and shadow that finish the Dock look over a `DockBackdrop`.
+/// Fill and rim that finish the Dock look over a `DockBackdrop`.
 struct DockGlassSurface: View {
     var cornerRadius: CGFloat = 13
     /// How much the backdrop is blurred. Popups hold text, so they blur more than the bar.
@@ -91,8 +91,6 @@ struct DockGlassSurface: View {
             )
             shape.inset(by: 1).strokeBorder(.black.opacity(0.10), lineWidth: 0.5)
         }
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
     }
 }
 

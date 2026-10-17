@@ -18,13 +18,8 @@ extension BuiltInDockWidgets {
 // MARK: Tile
 
 private struct AskAITile: View {
-    @Query private var chats: [ChatConversation]
-    @State private var settings = AISettings.shared
-
     var body: some View {
-        DockTileLabel(symbol: "sparkles", value: "Ask AI",
-                      caption: chats.isEmpty ? "new chat" : "\(chats.count) chat\(chats.count == 1 ? "" : "s")",
-                      iconSize: 14)
+        DockTileLabel(symbol: "sparkles", caption: "Ask AI")
     }
 }
 

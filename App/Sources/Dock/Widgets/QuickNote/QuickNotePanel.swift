@@ -44,7 +44,7 @@ enum QuickNotePanel {
     /// permits, stepping each further panel down by `cascade` title bars.
     static func placeBesideKeyWindow(_ panel: NSPanel, cascade: Int = 0) {
         guard let editor = NSApp.keyWindow, editor !== panel, let screen = editor.screen else { return }
-        let bounds = screen.visibleFrame
+        let bounds = screen.dockClearFrame
         let right = editor.frame.maxX + 12
         let x = right + panel.frame.width <= bounds.maxX ? right : editor.frame.minX - panel.frame.width - 12
         let y = editor.frame.maxY - panel.frame.height - CGFloat(cascade % 8) * 28

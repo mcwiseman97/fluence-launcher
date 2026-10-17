@@ -174,6 +174,19 @@ final class CalendarStore {
         if access == .granted, byDay.isEmpty, loadedMonth == nil { load(month: Date()) } else { updateUpcoming() }
     }
 
+    /// Every event overlapping `start…end` in the calendars that are switched on, soonest first. Used by the notch,
+    /// which looks further ahead than the month on screen.
+    func events(from start: Date, to end: Date) -> [CalendarEvent] {
+        guard access == .granted, end > start else { return [] }
+        if fake {
+            if byDay.isEmpty { loadFake(month: Date()) }
+            return byDay.values.flatMap { $0 }.filter { $0.end > start && $0.start < end }.sorted { $0.start < $1.start }
+        }
+        if let shown = shownCalendars, shown.isEmpty { return [] }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: shownCalendars)
+        return store.events(matching: predicate).map(Self.snapshot).sorted { $0.start < $1.start }
+    }
+
     private static let joinPattern = try? NSRegularExpression(
         pattern: #"https?://[^\s<>"']*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|around\.co|gotomeet|facetime\.apple\.com)[^\s<>"']*"#,
         options: .caseInsensitive)

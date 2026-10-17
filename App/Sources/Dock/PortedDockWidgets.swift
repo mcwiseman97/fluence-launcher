@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Widgets ported from Vehla Dock extensions. Their models and views are the original code (see
+/// Widgets ported from Vehla Dock extensions (https://github.com/ibuhs/vehla-extensions, by Shubham Kaila, MIT). Their models and views are the original code (see
 /// `Dock/Widgets/`); these wrappers only connect them to the Dock bar's tile and popover.
 @MainActor
 enum PortedDockWidgets {

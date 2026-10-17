@@ -19,10 +19,11 @@ private func eventColor(_ hex: String?) -> Color {
     return Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
 }
 
-private func untilText(_ date: Date) -> String {
+/// `short` drops the unit to "m", for the tile's one line.
+private func untilText(_ date: Date, short: Bool = false) -> String {
     let minutes = Int((date.timeIntervalSinceNow / 60).rounded(.up))
     if minutes <= 0 { return "now" }
-    if minutes < 60 { return "in \(minutes) min" }
+    if minutes < 60 { return short ? "in \(minutes)m" : "in \(minutes) min" }
     if minutes < 24 * 60 {
         let formatter = DateFormatter()
         formatter.timeStyle = .short
@@ -38,12 +39,11 @@ private struct CalendarTile: View {
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        let next = store.upcoming.first
-        // The same layout every other tile uses: a symbol, one line of value, one of caption.
+        // Today's date, or the countdown to an event starting within the hour.
+        let soon = store.upcoming.first.flatMap { $0.start.timeIntervalSince(now) < 3600 ? $0 : nil }
         DockTileLabel(
-            symbol: "calendar",
-            value: now.formatted(.dateTime.month(.abbreviated).day()),
-            caption: next.map { untilText($0.start) } ?? (store.access == .granted ? "free" : "calendar")
+            symbol: soon == nil ? "calendar" : "calendar.badge.clock",
+            caption: soon.map { untilText($0.start, short: true) } ?? now.formatted(.dateTime.month(.abbreviated).day())
         )
         .onReceive(timer) { now = $0 }
         .onAppear { store.refreshUpcoming() }

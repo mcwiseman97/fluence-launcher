@@ -136,9 +136,7 @@ private struct ScenesTile: View {
     @State private var model = ScenesModel.shared
     var body: some View {
         DockTileLabel(symbol: "square.stack.3d.up",
-                      value: model.scenes.isEmpty ? "Scenes" : "\(model.scenes.count)",
-                      caption: model.scenes.isEmpty ? "set up" : (model.scenes.count == 1 ? "scene" : "scenes"),
-                      iconSize: 16)
+                      caption: model.scenes.isEmpty ? "Scenes" : "\(model.scenes.count) scene\(model.scenes.count == 1 ? "" : "s")")
     }
 }
 

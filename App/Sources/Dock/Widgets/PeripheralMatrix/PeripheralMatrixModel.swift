@@ -59,7 +59,7 @@ import Combine
         poll?.cancel()
         poll = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
+                await WidgetPolling.sleep(widget: "peripheral-matrix", fast: 2, slow: 20)
                 guard !Task.isCancelled, let self else { return }
                 self.refresh(forceRegistry: false)
             }
@@ -98,7 +98,7 @@ import Combine
     }
     func refresh() { refresh(forceRegistry: true) }
     private func refresh(forceRegistry: Bool) {
-        if registryTask == nil && (forceRegistry || Date().timeIntervalSince(lastRegistryRead) >= 30) {
+        if registryTask == nil && (forceRegistry || Date().timeIntervalSince(lastRegistryRead) >= (WidgetPolling.isOpen("peripheral-matrix") ? 30 : 120)) {
             registryTask = Task { [weak self, readRegistry] in
                 let snapshot = await readRegistry()
                 guard !Task.isCancelled, let self else { return }

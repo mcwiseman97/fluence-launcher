@@ -44,7 +44,7 @@ final class PortsModel {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(for: .seconds(3))
+                await WidgetPolling.sleep(widget: "ports", fast: 3, slow: 30)
             }
         }
     }
@@ -119,7 +119,7 @@ private struct PortsTile: View {
     @State private var model = PortsModel.shared
     var body: some View {
         DockTileLabel(symbol: "point.3.connected.trianglepath.dotted",
-                      value: model.loaded ? "\(model.ports.count)" : "–", caption: "ports", iconSize: 15)
+                      caption: model.loaded ? "\(model.ports.count) port\(model.ports.count == 1 ? "" : "s")" : "Ports")
             .onAppear { model.acquire() }
             .onDisappear { model.release() }
     }

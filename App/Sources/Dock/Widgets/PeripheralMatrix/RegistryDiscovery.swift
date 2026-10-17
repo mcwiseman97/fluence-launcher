@@ -41,8 +41,11 @@ enum RegistryDiscovery {
 actor RegistryReader {
     private var lastHeadphoneRead = Date.distantPast
     private var headphones: [PeripheralSnapshot] = []
-    func read() -> [PeripheralSnapshot] {
-        if Date().timeIntervalSince(lastHeadphoneRead) >= 60 {
+    func read() async -> [PeripheralSnapshot] {
+        // `system_profiler` is the heaviest thing the widget does, so with only the tile showing it runs every
+        // five minutes instead of every minute.
+        let open = await MainActor.run { WidgetPolling.isOpen("peripheral-matrix") }
+        if Date().timeIntervalSince(lastHeadphoneRead) >= (open ? 60 : 300) {
             lastHeadphoneRead = Date()
             headphones = ConnectedHeadphones.discover()
         }

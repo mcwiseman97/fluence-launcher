@@ -47,12 +47,21 @@ import Combine
         refresh()
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                let counters = await Task.detached(priority: .utility) { DiskActivityReader.read() }.value
-                guard !Task.isCancelled, let self, self.visible else { return }
-                let rates = self.sampler.sample(counters, at: ProcessInfo.processInfo.systemUptime)
-                if self.rates != rates { self.rates = rates }
-                if Date().timeIntervalSince(self.lastRefresh) >= 30 { self.refresh() }
-                try? await Task.sleep(for: .seconds(1))
+                guard let self, self.visible else { return }
+                let open = WidgetPolling.isOpen("volume-matrix")
+                if open {
+                    // Device counters are read only while the popup shows them, a second apart.
+                    let counters = await Task.detached(priority: .utility) { DiskActivityReader.read() }.value
+                    guard !Task.isCancelled, self.visible else { return }
+                    let rates = self.sampler.sample(counters, at: ProcessInfo.processInfo.systemUptime)
+                    if self.rates != rates { self.rates = rates }
+                } else if !self.rates.isEmpty {
+                    self.sampler = ActivitySampler()
+                    self.rates = [:]
+                }
+                // Mounts and unmounts arrive as notifications, so the volume list only needs an occasional re-read.
+                if Date().timeIntervalSince(self.lastRefresh) >= (open ? 30 : 300) { self.refresh() }
+                await WidgetPolling.sleep(widget: "volume-matrix", fast: 1, slow: 30)
             }
         }
     }

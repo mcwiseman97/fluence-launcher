@@ -27,6 +27,7 @@ private enum Cozy {
 private struct Equalizer: View {
     let active: Bool
     var tint: Color = Cozy.amber
+    var height: CGFloat = 15
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !active)) { timeline in
@@ -34,10 +35,10 @@ private struct Equalizer: View {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<3, id: \.self) { i in
                     let phase = active ? (sin(t * (3.2 + Double(i) * 1.1) + Double(i) * 1.7) + 1) / 2 : 0.25
-                    RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3, height: 4 + 10 * phase)
+                    RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3, height: height * (0.27 + 0.67 * phase))
                 }
             }
-            .frame(height: 15, alignment: .bottom)
+            .frame(height: height, alignment: .bottom)
         }
     }
 }
@@ -46,16 +47,16 @@ private struct LofiTile: View {
     @State private var player = LofiPlayer.shared
 
     var body: some View {
-        VStack(spacing: 3) {
-            Image(systemName: "headphones").font(.system(size: 19, weight: .medium))
-                .foregroundStyle(Color.primary)
+        DockTileFace { metrics in
+            DockTileSymbol(symbol: "headphones", metrics: metrics)
+        } caption: { metrics in
+            // While music plays the equalizer takes the caption's line, at the caption's height.
             if player.isPlaying {
-                Equalizer(active: true)
+                Equalizer(active: true, height: metrics.captionHeight)
             } else {
-                Text("lofi").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                DockTileCaption(text: "Lofi", metrics: metrics)
             }
         }
-        .padding(4)
     }
 }
 

@@ -33,6 +33,12 @@ struct DockWidget: Identifiable {
     /// Keeps the popup open when focus moves elsewhere, until it is closed from the widget or the tile.
     /// For widgets you work with while using other apps, such as a shelf you drag files to and from.
     var staysOpen = false
+    /// Draws no frosted panel behind the popup, for widgets that lay their own items out (a folder's fan).
+    var bare = false
+    /// A bare popup that still wants the window's own soft shadow (a bubble with a caret, like the Dock's grid).
+    var popupShadow = false
+    /// Extra entries for the tile's right-click menu, drawn by the widget (sections with checkmarks, say).
+    var contextMenu: (@MainActor () -> AnyView)?
     /// Makes the tile a drop target for files. While one is held over the tile the popup opens beneath it.
     var acceptsFileDrops: (@MainActor ([URL]) -> Void)?
 }
@@ -51,36 +57,118 @@ final class DockBadgeState {
     var tint: Color = .red
 }
 
-/// The compact face of a widget: a symbol, a value and a caption, in the same layout for every widget.
-struct DockTileLabel: View {
-    let symbol: String
-    var value: String?
-    var caption: String?
-    var tint: Color = .primary
-    /// Symbol size; widgets whose symbol is visually heavy use a smaller one so the text keeps its room.
-    var iconSize: CGFloat = 19
+// MARK: Tile face
+
+/// The sizes every compact tile is drawn at, worked out from the tile's side so all widgets match at any dock size.
+/// At 48pt that is a 20pt symbol in a 23pt box and a 10pt caption; small docks drop the caption and show the symbol.
+struct DockTileMetrics: Equatable {
+    let side: CGFloat
+
+    /// Below this the caption can't be read, so tiles show their symbol alone.
+    static let captionThreshold: CGFloat = 40
+
+    var showsCaption: Bool { side >= Self.captionThreshold }
+    var iconSize: CGFloat { (side * (showsCaption ? 0.42 : 0.5)).rounded() }
+    /// Every symbol sits in a box this tall, so captions line up across tiles whatever the glyph's shape.
+    var iconBox: CGFloat { (iconSize * 1.15).rounded() }
+    var captionSize: CGFloat { min(max((side * 0.21).rounded(), 9), 13) }
+    var captionHeight: CGFloat { (captionSize * 1.25).rounded() }
+    var spacing: CGFloat { (side * 0.05).rounded() }
+    /// Room left and right of the caption before it truncates.
+    var inset: CGFloat { max((side * 0.04).rounded(), 2) }
+
+    var captionFont: Font { .system(size: captionSize, weight: .semibold, design: .rounded) }
+}
+
+private struct DockTileSideKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 48
+}
+
+extension EnvironmentValues {
+    /// The side of the square a compact tile is drawn in. Set by the bar and the Fluence Dock.
+    var dockTileSide: CGFloat {
+        get { self[DockTileSideKey.self] }
+        set { self[DockTileSideKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Frames a widget's compact face at `side` and holds it to the shared tile style, so any text a widget draws
+    /// (including widgets from other packages) stays on one line in the caption font.
+    func dockTileFrame(_ side: CGFloat) -> some View {
+        let metrics = DockTileMetrics(side: side)
+        return environment(\.dockTileSide, side)
+            .font(metrics.captionFont)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(width: side, height: side)
+    }
+}
+
+/// The layout every compact tile shares: an icon in a fixed box, and one line of caption under it.
+struct DockTileFace<Icon: View, Caption: View>: View {
+    @Environment(\.dockTileSide) private var side
+    @ViewBuilder var icon: (DockTileMetrics) -> Icon
+    @ViewBuilder var caption: (DockTileMetrics) -> Caption
 
     var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(tint)
-            if let value {
-                Text(value)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            if let caption {
-                Text(caption)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+        let metrics = DockTileMetrics(side: side)
+        VStack(spacing: metrics.spacing) {
+            icon(metrics)
+                .frame(width: side - 2 * metrics.inset, height: metrics.iconBox)
+            if metrics.showsCaption {
+                caption(metrics)
+                    .frame(width: side - 2 * metrics.inset, height: metrics.captionHeight)
             }
         }
-        .padding(4)
+        .frame(width: side, height: side)
+    }
+}
+
+/// The compact face of a widget: a symbol and one line of caption, in the same size and style for every widget.
+struct DockTileLabel: View {
+    let symbol: String
+    let caption: String
+    /// The symbol's color, for a state worth noticing (a low battery, a failing connection). Otherwise it takes the
+    /// surrounding foreground style.
+    var tint: Color?
+
+    var body: some View {
+        DockTileFace { metrics in
+            DockTileSymbol(symbol: symbol, tint: tint, metrics: metrics)
+        } caption: { metrics in
+            DockTileCaption(text: caption, metrics: metrics)
+        }
+    }
+}
+
+/// A tile's symbol at the shared size and weight.
+struct DockTileSymbol: View {
+    let symbol: String
+    var tint: Color?
+    let metrics: DockTileMetrics
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: metrics.iconSize, weight: .medium))
+            .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+            .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+/// A tile's one line of text, in the shared caption style.
+struct DockTileCaption: View {
+    let text: String
+    let metrics: DockTileMetrics
+
+    var body: some View {
+        Text(text)
+            .font(metrics.captionFont)
+            .monospacedDigit()
+            .foregroundStyle(.primary.opacity(0.8))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.85)
     }
 }
 

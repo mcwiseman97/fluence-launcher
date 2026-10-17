@@ -8,12 +8,9 @@ struct QuickNoteRootView: View {
     var body: some View {
         switch surface {
         case .compact:
-            VStack(spacing: 3) {
-                Image(systemName: model.autoPaste ? "clipboard.fill" : "note.text").font(.system(size: 18, weight: .semibold))
-                Text(model.notes.isEmpty ? "Notes" : "\(model.notes.count)").font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundStyle(Color(nsColor: model.tileTextColor))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            DockTileLabel(symbol: model.autoPaste ? "clipboard.fill" : "note.text",
+                          caption: model.notes.isEmpty ? "Notes" : "\(model.notes.count) note\(model.notes.count == 1 ? "" : "s")")
+                .foregroundStyle(Color(nsColor: model.tileTextColor))
             .help(model.autoPaste ? "AutoPaste is collecting copies into \(model.selected?.title ?? "a note")" : model.selected?.title ?? "Your scratchpad")
         case .inline:
             HStack(spacing: 9) {

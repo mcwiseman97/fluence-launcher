@@ -274,6 +274,7 @@ final class LofiPlayer: NSObject, AVAudioPlayerDelegate {
                 }
             }
         }
+        ticker?.tolerance = 0.1
     }
 
     private func stopTicker() {

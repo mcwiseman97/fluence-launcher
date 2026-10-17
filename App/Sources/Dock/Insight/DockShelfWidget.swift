@@ -15,7 +15,7 @@ extension BuiltInDockWidgets {
         detailSize: CGSize(width: 440, height: 560),
         fittedSize: {
             let rows = max(1, Int((Double(min(ShelfModel.shared.items.count, 24)) / 4).rounded(.up)))
-            return CGSize(width: 440, height: CGFloat(ShelfModel.shared.items.isEmpty ? 260 : 370 + rows * 104))
+            return CGSize(width: 440, height: CGFloat(ShelfModel.shared.items.isEmpty ? 260 : 430 + rows * 104))
         },
         inline: { AnyView(ShelfInline()) },
         inlineWidth: 180,
@@ -72,6 +72,101 @@ final class ShelfModel {
     }
 
     private func save() { DockWidgetStore.save(items, widget: "shelf", file: "items.json") }
+
+    // MARK: File actions
+
+    /// What the shelf is doing, or what it last did. Shown under the action buttons.
+    private(set) var status: String?
+    private(set) var statusIsProblem = false
+    private(set) var isWorking = false
+
+    /// Swaps the files an action used for the ones it made, keeping their place on the shelf.
+    private func replace(_ used: [URL], with made: [URL]) {
+        let usedPaths = Set(used.map { $0.standardizedFileURL.path })
+        let place = items.firstIndex { usedPaths.contains($0.path) } ?? 0
+        items.removeAll { usedPaths.contains($0.path) }
+        let fresh = made.map { ShelfItem(path: $0.standardizedFileURL.path) }.filter { item in !items.contains { $0.path == item.path } }
+        items.insert(contentsOf: fresh, at: min(place, items.count))
+        save()
+    }
+
+    /// Runs an action away from the main thread and reports how it went.
+    private func perform(_ working: String, _ work: @escaping @Sendable () throws -> (used: [URL], made: [URL], done: String)) {
+        guard !isWorking else { return }
+        isWorking = true
+        statusIsProblem = false
+        status = working
+        Task {
+            let outcome: Result<(used: [URL], made: [URL], done: String), Error> = await Task.detached(priority: .userInitiated) {
+                Result { try work() }
+            }.value
+            isWorking = false
+            switch outcome {
+            case .success(let result):
+                if !result.used.isEmpty || !result.made.isEmpty { replace(result.used, with: result.made) }
+                status = result.done
+            case .failure(let error):
+                statusIsProblem = true
+                status = error.localizedDescription
+            }
+        }
+    }
+
+    func compress() {
+        let urls = items.map(\.url)
+        perform("Compressing…") {
+            let archive = try FileActions.compress(urls)
+            return (urls, [archive], "Made \(archive.lastPathComponent), beside the original\(urls.count == 1 ? "" : "s").")
+        }
+    }
+
+    func extract() {
+        let urls = items.map(\.url).filter(FileActions.isArchive)
+        perform("Extracting…") {
+            let folders = try FileActions.extract(urls)
+            return (urls, folders, folders.count == 1 ? "Extracted to \(folders[0].lastPathComponent)." : "Extracted \(folders.count) archives.")
+        }
+    }
+
+    func convertImages(to format: FileActions.ImageFormat) {
+        let urls = items.map(\.url).filter(FileActions.isImage)
+        perform("Converting…") {
+            let made = try FileActions.remakeImages(urls, format: format, longestSide: nil)
+            return (urls, made, "Made \(made.count) \(format.rawValue) file\(made.count == 1 ? "" : "s"). The originals are untouched.")
+        }
+    }
+
+    func shrinkImages() {
+        let urls = items.map(\.url).filter(FileActions.isImage)
+        perform("Shrinking…") {
+            let made = try FileActions.remakeImages(urls, format: nil, longestSide: 1600)
+            return (urls, made, "Made \(made.count) smaller cop\(made.count == 1 ? "y" : "ies"). The originals are untouched.")
+        }
+    }
+
+    func mergePDFs() {
+        let urls = items.map(\.url).filter(FileActions.isPDF)
+        perform("Merging…") {
+            let merged = try FileActions.mergePDFs(urls)
+            return (urls, [merged], "Made \(merged.lastPathComponent) from \(urls.count) PDFs.")
+        }
+    }
+
+    func rename(to base: String) {
+        let urls = items.map(\.url)
+        perform("Renaming…") {
+            let pairs = try FileActions.rename(urls, to: base)
+            return (pairs.map(\.old), pairs.map(\.new), "Renamed \(pairs.count) file\(pairs.count == 1 ? "" : "s").")
+        }
+    }
+
+    func sendToPhone() {
+        let urls = items.map(\.url)
+        perform("Sending…") {
+            let count = try FileActions.sendToPhone(urls)
+            return ([], [], "Copied \(count) file\(count == 1 ? "" : "s") to iCloud Drive › Fluence Files.")
+        }
+    }
 }
 
 private struct ShelfInline: View {
@@ -87,12 +182,14 @@ private struct ShelfTile: View {
 
     var body: some View {
         DockTileLabel(symbol: "tray.and.arrow.down",
-                      value: model.items.isEmpty ? "Shelf" : "\(model.items.count)",
-                      caption: model.items.isEmpty ? "drop" : "files", iconSize: 16)
+                      caption: model.items.isEmpty ? "Shelf" : "\(model.items.count) file\(model.items.count == 1 ? "" : "s")")
     }
 }
 
 private struct ShelfPopup: View {
+    /// True for the window a shake opens: everything is laid out at its natural height with nothing scrolling,
+    /// so the window can be exactly as tall as the shelf.
+    var showsAll = false
     @State private var model = ShelfModel.shared
     @State private var targeted = false
     @AppStorage(ShelfShake.enabledKey) private var shake = true
@@ -126,17 +223,15 @@ private struct ShelfPopup: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                stack
-                Text("IN THE STACK").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(model.items) { item in cell(item) }
-                    }
+                // The pile and the file list scroll together, so a window shorter than its content (a small screen,
+                // a long list) never cuts anything off or lays the list under the toggles.
+                if showsAll {
+                    shelfBody
+                } else {
+                    ScrollView { shelfBody }
+                        .scrollIndicators(.hidden)
                 }
-                .scrollIndicators(.hidden)
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Empty the shelf after dragging the stack out", isOn: $clearAfter)
                     .accessibilityIdentifier("shelf-clear-after")
@@ -144,6 +239,7 @@ private struct ShelfPopup: View {
                     .accessibilityIdentifier("shelf-shake")
             }
             .toggleStyle(.switch).controlSize(.small).font(.caption)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -158,6 +254,16 @@ private struct ShelfPopup: View {
             return true
         }
         .onAppear { model.prune() }
+    }
+
+    private var shelfBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stack
+            Text("IN THE STACK").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(model.items) { item in cell(item) }
+            }
+        }
     }
 
     /// Everything on the shelf as one pile. Dragging the pile moves every file together.
@@ -207,6 +313,7 @@ private struct ShelfPopup: View {
             }
             .controlSize(.small)
             .labelStyle(.titleOnly)
+            actions(urls)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
@@ -214,6 +321,69 @@ private struct ShelfPopup: View {
         .background { ShareAnchor(items: $shareItems) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shelf-stack")
+    }
+
+    /// Things to do to the pile itself: the ones that fit what is on the shelf are offered.
+    @ViewBuilder
+    private func actions(_ urls: [URL]) -> some View {
+        let images = urls.filter(FileActions.isImage).count
+        let pdfs = urls.filter(FileActions.isPDF).count
+        let archives = urls.filter(FileActions.isArchive).count
+        HStack(spacing: 8) {
+            Button("Compress") { model.compress() }
+                .accessibilityIdentifier("shelf-compress")
+            if archives > 0 {
+                Button("Extract") { model.extract() }
+                    .accessibilityIdentifier("shelf-extract")
+            }
+            Menu("More Actions") {
+                if images > 0 {
+                    Menu("Convert \(images == 1 ? "Image" : "\(images) Images") To") {
+                        ForEach(FileActions.ImageFormat.allCases) { format in
+                            Button(format.rawValue) { model.convertImages(to: format) }
+                        }
+                    }
+                    Button("Shrink \(images == 1 ? "Image" : "\(images) Images") for Sharing") { model.shrinkImages() }
+                }
+                if pdfs > 1 { Button("Merge \(pdfs) PDFs") { model.mergePDFs() } }
+                Button(urls.count == 1 ? "Rename…" : "Rename All…") { askForName(count: urls.count) }
+                Divider()
+                Button("Send to Phone") { model.sendToPhone() }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("shelf-more-actions")
+        }
+        .controlSize(.small)
+        .disabled(model.isWorking)
+        if let status = model.status {
+            HStack(spacing: 6) {
+                if model.isWorking { ProgressView().controlSize(.mini) }
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(model.statusIsProblem ? Color.orange : Color.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 12)
+            .accessibilityIdentifier("shelf-status")
+        }
+    }
+
+    /// Asks for the new name with a standard sheet-style alert.
+    private func askForName(count: Int) {
+        let alert = NSAlert()
+        alert.messageText = count == 1 ? "Rename this file" : "Rename \(count) files"
+        alert.informativeText = count == 1 ? "The file keeps its extension and stays where it is."
+            : "They become “Name 1”, “Name 2” and so on, keep their extensions and stay where they are."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.rename(to: field.stringValue)
     }
 
     /// A button for one macOS sharing service. Hidden when this Mac doesn't offer it (no Mail account, no AirDrop).
@@ -350,20 +520,29 @@ final class ShelfShake {
     /// A shelf beside the pointer, for when the Dock bar is off.
     private func showFloating() {
         floating?.orderOut(nil)
-        let size = CGSize(width: 440, height: 300)
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let visible = screen?.dockClearFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        // As tall as the shelf's content is, so every file shows at once; only a shelf taller than the screen scrolls.
+        let width: CGFloat = 440
+        let maxHeight = visible.height - 16
+        let measure = NSHostingView(rootView: ShelfFloatingContent(showsAll: true)
+            .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStore.makeContainer(inMemory: true))))
+        measure.frame = NSRect(x: 0, y: 0, width: width, height: 10)
+        measure.layoutSubtreeIfNeeded()
+        let natural = measure.fittingSize.height
+        let fits = natural > 0 && natural <= maxHeight
+        let size = CGSize(width: min(width, visible.width - 16), height: fits ? natural : maxHeight)
         let panel = DockPopoverPanel(size: size)
         panel.staysOpen = true
         panel.hasShadow = true
         panel.onClose = { [weak self] in self?.floating = nil }
-        let content = ShelfFloatingContent()
+        let content = ShelfFloatingContent(showsAll: fits)
             .environment(\.dismissDockPopover, { [weak self] in self?.floating?.orderOut(nil); self?.floating = nil })
             .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStore.makeContainer(inMemory: true)))
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         panel.contentView = host
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
         var x = mouse.x + 40
         if x + size.width > visible.maxX - 8 { x = mouse.x - 40 - size.width }
         let y = min(max(mouse.y - size.height / 2, visible.minY + 8), visible.maxY - size.height - 8)
@@ -374,8 +553,9 @@ final class ShelfShake {
 }
 
 private struct ShelfFloatingContent: View {
+    var showsAll = false
     var body: some View {
-        ShelfPopup()
+        ShelfPopup(showsAll: showsAll)
             .background { FrostedSurface(cornerRadius: 22) }
     }
 }

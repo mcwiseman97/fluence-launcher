@@ -44,6 +44,7 @@ final class FocusLedger {
     @ObservationIgnored private var currentName = ""
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var lastSave = Date.distantPast
+    @ObservationIgnored private var lastTick = Date()
 
     private static let formatter: DateFormatter = {
         let f = DateFormatter()
@@ -65,9 +66,13 @@ final class FocusLedger {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { FocusLedger.shared.activated(app) }
         }
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+        lastTick = Date()
+        let ticker = Timer(timeInterval: 5, repeats: true) { _ in
             FeatureMeter.shared.time(.focusLedger) { MainActor.assumeIsolated { FocusLedger.shared.tick() } }
         }
+        ticker.tolerance = 1
+        RunLoop.main.add(ticker, forMode: .common)
+        self.ticker = ticker
     }
 
     private func track(_ app: NSRunningApplication?) {
@@ -95,15 +100,19 @@ final class FocusLedger {
     }
 
     private func tick() {
+        // Time is counted from the clock rather than one second per tick, so a slower tick loses nothing.
+        let now = Date()
+        let elapsed = min(max(now.timeIntervalSince(lastTick), 0), 15)
+        lastTick = now
         guard let app = currentApp else { return }
         guard idle < Self.idleLimit else { streak = 0; return }
         let key = Self.key(for: Date())
         var day = days[key] ?? LedgerDay()
         var record = day.apps[app] ?? LedgerApp(name: currentName, seconds: 0)
-        record.seconds += 1
+        record.seconds += elapsed
         record.name = currentName
         day.apps[app] = record
-        streak += 1
+        streak += elapsed
         if streak > day.longestStreak {
             day.longestStreak = streak
             day.longestStreakApp = currentName
@@ -155,7 +164,7 @@ private struct LedgerInline: View {
 private struct LedgerTile: View {
     @State private var ledger = FocusLedger.shared
     var body: some View {
-        DockTileLabel(symbol: "hourglass", value: LedgerFormat.duration(ledger.today.total), caption: "today", iconSize: 15)
+        DockTileLabel(symbol: "hourglass", caption: LedgerFormat.duration(ledger.today.total))
             .onAppear { ledger.start() }
     }
 }

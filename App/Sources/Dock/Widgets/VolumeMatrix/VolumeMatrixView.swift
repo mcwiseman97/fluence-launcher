@@ -9,10 +9,8 @@ struct VolumeMatrixView: View {
         Group {
             switch surface {
             case .compact:
-                VStack(spacing: 4) {
-                    Image(systemName: "externaldrive.fill").font(.title2)
-                    Text("\(model.mountedCount) vols").font(.system(size: 10, weight: .semibold))
-                }.foregroundStyle(tileColor).frame(maxWidth: .infinity, maxHeight: .infinity)
+                DockTileLabel(symbol: "externaldrive.fill", caption: "\(model.mountedCount) vol\(model.mountedCount == 1 ? "" : "s")")
+                    .foregroundStyle(tileColor)
             case .inline:
                 HStack(spacing: 9) {
                     Image(systemName: "externaldrive.fill").font(.system(size: 20, weight: .medium))

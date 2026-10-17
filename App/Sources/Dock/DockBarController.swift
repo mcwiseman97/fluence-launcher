@@ -17,6 +17,7 @@ final class DockBarController {
     static let disabledKey = "dockWidgetDisabled"
     static let foldersKey = "dockFolders"
     static let orderKey = "dockWidgetOrder"
+    static let folderOptionsKey = "dockFolderOptions"
 
     enum Status: Equatable {
         case off
@@ -35,13 +36,14 @@ final class DockBarController {
     @ObservationIgnored private var placements: [String: (panelFrame: NSRect, centerOffset: CGFloat)] = [:]
 
     /// How long a tile takes to open out and close back.
-    static let expandDuration: Double = 0.32
+    static let expandDuration: Double = 0.3
 
     private let gap: CGFloat = 8
     private let tileSpacing: CGFloat = 6
     private let padding: CGFloat = 8
 
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    /// The bar steps aside while the Fluence Dock is on: that dock shows the widgets itself.
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) && !FluenceDockController.shared.isEnabled }
 
     // MARK: Widgets
 
@@ -75,7 +77,7 @@ final class DockBarController {
         [PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
          BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
-         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi, BuiltInDockWidgets.calendar]
+         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi, BuiltInDockWidgets.calendar, BuiltInDockWidgets.battery]
             + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
@@ -132,6 +134,26 @@ final class DockBarController {
         layout()
     }
 
+    /// What each folder tile is set to: sort order, how its tile looks, and how its contents open.
+    @ObservationIgnored private var folderOptions: [String: FolderOptions] = DockBarController.loadFolderOptions()
+
+    func options(for url: URL) -> FolderOptions { folderOptions[url.path] ?? FolderOptions() }
+
+    func setOptions(_ options: FolderOptions, for url: URL) {
+        folderOptions[url.path] = options
+        if let data = try? JSONEncoder().encode(folderOptions) {
+            UserDefaults.standard.set(data, forKey: Self.folderOptionsKey)
+        }
+        layout()
+        if FluenceDockController.shared.isEnabled { FluenceDockController.shared.layout() }
+    }
+
+    private static func loadFolderOptions() -> [String: FolderOptions] {
+        guard let data = UserDefaults.standard.data(forKey: folderOptionsKey),
+              let saved = try? JSONDecoder().decode([String: FolderOptions].self, from: data) else { return [:] }
+        return saved
+    }
+
     // MARK: Lifecycle
 
     /// Makes the bar match the setting. Safe to call at any time.
@@ -154,7 +176,10 @@ final class DockBarController {
     // MARK: Layout
 
     func layout() {
-        guard isEnabled else { return }
+        guard isEnabled else {
+            FluenceDockController.shared.layout()
+            return
+        }
         let monitor = DockMonitor.shared
         if monitor.needsAccessibility { return hideAll(.needsAccessibility) }
         guard let dock = monitor.frame else { return hideAll(.dockUnavailable) }
@@ -225,7 +250,7 @@ final class DockBarController {
                     if created || model.widgets.map(\.id) != widgets.map(\.id) || model.tileSize != tileSize {
                         update()
                     } else {
-                        withAnimation(.smooth(duration: Self.expandDuration)) { update() }
+                        withAnimation(FluenceMotion.resize) { update() }
                     }
                 }
             }
@@ -272,11 +297,15 @@ final class DockBarController {
 
         let panel = DockPopoverPanel(size: rect.size)
         panel.staysOpen = widget.staysOpen
+        panel.hasShadow = !widget.bare || widget.popupShadow
+        if widget.bare { panel.animationBehavior = .none }
         panel.onClose = { [weak self] in self?.popoverClosed(widget.id) }
         let content = widget.detail()
             .environment(\.dismissDockPopover, { [weak self] in self?.closePopover() })
+            .environment(\.dockEdge, .bottom)
+            .environment(\.dockAnchorOffset, tileCenter - rect.minX)
             .modelContainer(AppDelegate.shared?.dataContainer ?? (try! FluenceStoreFallback.container()))
-        let host = NSHostingView(rootView: DockPopoverShell(content: AnyView(content)))
+        let host = NSHostingView(rootView: DockPopoverShell(content: AnyView(content), bare: widget.bare))
         // The popup is exactly the size chosen above; the content fits it, never the other way round.
         host.sizingOptions = []
         host.safeAreaRegions = []
@@ -305,6 +334,7 @@ final class DockBarController {
 
     /// Opens or closes a widget's popup on its own request.
     func setPopup(_ open: Bool, for widgetID: String) {
+        if FluenceDockController.shared.isEnabled { return FluenceDockController.shared.setPopup(open, for: widgetID) }
         if !open {
             if openWidgetID == widgetID { closePopover() }
             return
@@ -314,9 +344,12 @@ final class DockBarController {
         toggle(widget)
     }
 
-    func isPopupOpen(_ widgetID: String) -> Bool { openWidgetID == widgetID }
+    func isPopupOpen(_ widgetID: String) -> Bool {
+        FluenceDockController.shared.isEnabled ? FluenceDockController.shared.isPopupOpen(widgetID) : openWidgetID == widgetID
+    }
 
     func closePopover(relayout: Bool = true) {
+        if FluenceDockController.shared.isEnabled { FluenceDockController.shared.closePopover() }
         let wasOpen = openWidgetID != nil
         popover?.onClose = nil
         popover?.orderOut(nil)
@@ -434,7 +467,7 @@ struct DockBarView: View {
                     Button { select(widget, index) } label: {
                         ZStack(alignment: .leading) {
                             widget.tile()
-                                .frame(width: model.tileSize, height: model.tileSize)
+                                .dockTileFrame(model.tileSize)
                                 .opacity(isWide ? 0 : 1)
                             if isWide {
                                 (widget.inline?() ?? AnyView(DockInlineLabel(symbol: widget.symbol, title: widget.title, detail: "Open")))
@@ -460,7 +493,7 @@ struct DockBarView: View {
                             }
                         }
                     }
-                    .help(widget.title)
+                    .help(model.wide.contains { $0.hasPrefix("folder:") } ? "" : widget.title)
                     .accessibilityLabel(widget.title)
                     .accessibilityIdentifier("dock-tile-" + widget.id)
                 }
@@ -474,7 +507,7 @@ struct DockBarView: View {
 }
 
 /// Tiles have no plate of their own, like icons in the Dock; a soft highlight appears under the pointer and while pressed.
-private struct DockTileButtonStyle: ButtonStyle {
+struct DockTileButtonStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -484,13 +517,13 @@ private struct DockTileButtonStyle: ButtonStyle {
                     .fill(.white.opacity(configuration.isPressed ? 0.22 : (hovering ? 0.12 : 0)))
             }
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: hovering)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .animation(FluenceMotion.hover, value: hovering)
+            .animation(FluenceMotion.press, value: configuration.isPressed)
             .onHover { hovering = $0 }
     }
 }
 
-private struct DockBadgeView: View {
+struct DockBadgeView: View {
     let state: DockBadgeState
     var body: some View {
         if let text = state.text, !text.isEmpty {
@@ -505,18 +538,23 @@ private struct DockBadgeView: View {
     }
 }
 
-private struct DockPopoverShell: View {
+struct DockPopoverShell: View {
     let content: AnyView
+    var bare = false
     var body: some View {
-        content
-            .scrollIndicators(.hidden)
-            .background { FrostedSurface(cornerRadius: 22) }
-            .padding(2)
+        if bare {
+            content.scrollIndicators(.hidden)
+        } else {
+            content
+                .scrollIndicators(.hidden)
+                .background { FrostedSurface(cornerRadius: 22) }
+                .padding(2)
+        }
     }
 }
 
 /// Makes a tile accept dropped files when its widget asks to, and opens the widget's popup if a drag lingers on it.
-private struct DockTileDropModifier: ViewModifier {
+struct DockTileDropModifier: ViewModifier {
     let widget: DockWidget
     @State private var targeted = false
     @State private var opener: Task<Void, Never>?

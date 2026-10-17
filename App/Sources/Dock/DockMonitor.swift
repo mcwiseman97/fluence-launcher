@@ -22,6 +22,13 @@ final class DockMonitor {
     @ObservationIgnored private var interval: TimeInterval = 0.3
     @ObservationIgnored private var pollCount = 0
 
+    /// The 60 Hz pace is only for a Dock that really slides in and out. When the Fluence Dock is on it hides the macOS
+    /// Dock by turning auto-hide on, which must not leave this poll running flat out all day.
+    private static var followsAutoHide: Bool {
+        guard UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false else { return false }
+        return !FluenceDockController.shared.isEnabled
+    }
+
     func start() {
         guard timer == nil else { return }
         poll()
@@ -32,11 +39,12 @@ final class DockMonitor {
     /// changes when apps come and go.
     private func scheduleTimer() {
         timer?.invalidate()
-        let autohides = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
+        let autohides = Self.followsAutoHide
         interval = autohides ? 1.0 / 60.0 : 0.3
         timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             FeatureMeter.shared.time(.dockBar) { MainActor.assumeIsolated { self?.poll() } }
         }
+        timer?.tolerance = interval * 0.2
         RunLoop.main.add(timer!, forMode: .common)
     }
 
@@ -49,7 +57,7 @@ final class DockMonitor {
         pollCount += 1
         // Re-check the auto-hide setting about once a second so toggling it in System Settings takes effect.
         if pollCount % Int(max(1, 1 / interval)) == 0 {
-            let autohides = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
+            let autohides = Self.followsAutoHide
             if autohides != (interval < 0.1) { scheduleTimer() }
         }
         let defaults = UserDefaults(suiteName: "com.apple.dock")

@@ -58,7 +58,7 @@ final class NetworkDoctor {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.runChecks()
-                let seconds = (self?.fast ?? 0) > 0 ? 3.0 : 12.0
+                let seconds = (self?.fast ?? 0) > 0 ? 3.0 : 30.0
                 try? await Task.sleep(for: .seconds(seconds))
             }
         }
@@ -232,14 +232,9 @@ private struct DoctorTile: View {
     var body: some View {
         let diagnosis = doctor.diagnosis
         let latency = NetworkDoctor.recentAverage(doctor.internet)
-        VStack(spacing: 1) {
-            Image(systemName: "stethoscope").font(.system(size: 15, weight: .medium)).foregroundStyle(diagnosis.health.color)
-            Text(diagnosis.health == .checking ? "…" : (latency.map(Self.shortLatency) ?? "Offline"))
-                .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text("ping").font(.system(size: 9)).foregroundStyle(.secondary)
-        }
-        .padding(4)
+        DockTileLabel(symbol: "stethoscope",
+                      caption: diagnosis.health == .checking ? "Checking" : (latency.map(Self.shortLatency) ?? "Offline"),
+                      tint: diagnosis.health.color)
         .onAppear { doctor.acquire() }
         .onDisappear { doctor.release() }
     }

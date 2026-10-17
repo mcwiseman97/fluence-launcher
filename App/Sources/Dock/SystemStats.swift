@@ -43,6 +43,7 @@ final class SystemStats {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }
         }
+        timer?.tolerance = 0.2
     }
 
     func release() {
@@ -137,6 +138,8 @@ final class SystemStats {
 
     // MARK: Disks
 
+    @ObservationIgnored private var diskNames: [String: String] = [:]
+
     private func sampleDisks() {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS else { return }
@@ -151,12 +154,18 @@ final class SystemStats {
             let read = (statistics["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
             let written = (statistics["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0
             // The product name sits on a parent in the registry (for example "APPLE SSD AP2048Z").
-            let product = IORegistryEntrySearchCFProperty(service, kIOServicePlane, "Product Name" as CFString,
-                                                         kCFAllocatorDefault, IOOptionBits(kIORegistryIterateParents | kIORegistryIterateRecursively))
-                as? String
             var entryID: UInt64 = 0
             IORegistryEntryGetRegistryEntryID(service, &entryID)
             let id = String(entryID)
+            // Product names never change while a drive is attached, so the recursive registry search runs once per drive.
+            let product: String?
+            if let cached = diskNames[id] {
+                product = cached
+            } else {
+                product = IORegistryEntrySearchCFProperty(service, kIOServicePlane, "Product Name" as CFString,
+                                                          kCFAllocatorDefault, IOOptionBits(kIORegistryIterateParents | kIORegistryIterateRecursively)) as? String
+                if let product { diskNames[id] = product }
+            }
             seen.insert(id)
             var drive = Drive(id: id, name: (product ?? "Disk \(found.count + 1)").trimmingCharacters(in: .whitespaces), totalRead: read, totalWritten: written)
             if let last = lastDisks[id] {
@@ -170,6 +179,7 @@ final class SystemStats {
             found.append(drive)
         }
         lastDisks = lastDisks.filter { seen.contains($0.key) }
+        diskNames = diskNames.filter { seen.contains($0.key) }
         drives = found.sorted { $0.name < $1.name }
     }
 }

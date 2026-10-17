@@ -178,7 +178,7 @@ struct NoteCheckbox: Equatable, Sendable {
     var implicit = false
 
     private static let pattern = try! NSRegularExpression(
-        pattern: #"^[ \t]*((- )?\[([ xX]?)\])(?=[ \t]|$)(.*)$"#,
+        pattern: #"^[ \t]*((- ?)?\[([ xX]?)\])(?=[ \t]|$)(.*)$"#,
         options: [.anchorsMatchLines]
     )
 
@@ -258,6 +258,10 @@ final class InlineTextView: NSTextView {
     var onOpenURL: (URL) -> Void = { _ in }
     var focusToken: UUID?
     private var spans: [ScratchTextSpan] = []
+    private var markdown: [MarkdownToken] = []
+    private var markdownDecorations: [MarkdownDecoration] = []
+    private var markdownReveal: [Int] = []
+    private var applyingStyle = false
     private var styleTask: Task<Void, Never>?
     func detach() {
         armed = false; removeMonitor(); styleTask?.cancel(); hideSlashMenu()
@@ -383,7 +387,14 @@ final class InlineTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         needsDisplay = true
-        if !stillSelecting { updateSlashMenu() }
+        if !stillSelecting {
+            updateSlashMenu()
+            // Marks return on the line being edited and fade when the caret leaves.
+            if !applyingStyle, !markdown.isEmpty,
+               LiveMarkdown.revealedSignature(markdown, selection: selectedRanges.map(\.rangeValue)) != markdownReveal {
+                applyStyle()
+            }
+        }
     }
 
     override func didChangeText() {
@@ -482,6 +493,7 @@ final class InlineTextView: NSTextView {
         }
         super.draw(dirtyRect)
         drawCheckboxes()
+        LiveMarkdown.draw(markdownDecorations, in: self, color: baseColor, font: baseFont)
         drawMathResults(in: dirtyRect)
         drawFallbackCaret()
     }
@@ -619,7 +631,10 @@ final class InlineTextView: NSTextView {
         checkboxes = analysis.checkboxes
         spans = analysis.spans
         mathAnalysis = analysis
+        let large = (analysis.source as NSString).length > Self.immediateStyleLimit
+        markdown = large ? [] : LiveMarkdown.tokens(in: analysis.source)
         applyStyle()
+        if large { restyle() }
         return true
     }
 
@@ -633,27 +648,31 @@ final class InlineTextView: NSTextView {
         if (snapshot as NSString).length <= Self.immediateStyleLimit {
             checkboxes = NoteCheckbox.find(in: snapshot)
             spans = ScratchTextSpan.parse(snapshot)
+            markdown = LiveMarkdown.tokens(in: snapshot)
             applyStyle()
             return
         }
         styleTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(70)) } catch { return }
-            let work = Task.detached(priority: .userInitiated) { (NoteCheckbox.find(in: snapshot), ScratchTextSpan.parse(snapshot)) }
+            let work = Task.detached(priority: .userInitiated) { (NoteCheckbox.find(in: snapshot), ScratchTextSpan.parse(snapshot), LiveMarkdown.tokens(in: snapshot)) }
             let boxes = await withTaskCancellationHandler(operation: { await work.value }, onCancel: { work.cancel() })
             guard let self, !Task.isCancelled, self.string == snapshot else { return }
             self.checkboxes = boxes.0
             self.spans = boxes.1
+            self.markdown = boxes.2
             self.applyStyle()
         }
     }
 
     func clearDerivedStyle() {
         styleTask?.cancel()
-        checkboxes = []; spans = []
+        checkboxes = []; spans = []; markdown = []; markdownDecorations = []; markdownReveal = []
     }
 
     private func applyStyle() {
         guard let storage = textStorage else { return }
+        applyingStyle = true
+        defer { applyingStyle = false }
         let font = baseFont
         let whole = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
@@ -664,25 +683,7 @@ final class InlineTextView: NSTextView {
             for span in spans {
                 guard NSMaxRange(span.range) <= storage.length else { continue }
                 switch span.kind {
-                case "heading":
-                    // # through ###### step down in size; the markers recede.
-                    let level = (storage.string as NSString).substring(with: span.range).prefix { $0 == "#" }.count
-                    let scale: [CGFloat] = [1.6, 1.38, 1.2, 1.08, 1.0, 0.92]
-                    let weight: NSFont.Weight = level <= 2 ? .bold : .semibold
-                    let size = (font.pointSize * scale[min(max(level, 1), 6) - 1]).rounded()
-                    storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: weight), range: span.range)
-                    storage.addAttribute(.foregroundColor, value: baseColor.withAlphaComponent(0.35),
-                                         range: NSRange(location: span.range.location, length: level))
-                    if level <= 3, span.range.location > 0 {
-                        let paragraph = NSMutableParagraphStyle()
-                        paragraph.paragraphSpacingBefore = (size * 0.35).rounded()
-                        storage.addAttribute(.paragraphStyle, value: paragraph, range: span.range)
-                    }
-                    if level == 6 { storage.addAttribute(.foregroundColor, value: baseColor.withAlphaComponent(0.7), range: NSRange(location: span.range.location + level, length: span.range.length - level)) }
-                case "bold": storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: font.pointSize), range: span.range)
-                case "italic": storage.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask), range: span.range)
                 case "underline": storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: span.range)
-                case "strike": storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: span.range)
                 case "comment": storage.addAttribute(.foregroundColor, value: baseColor.withAlphaComponent(0.5), range: span.range)
                 case "link": if let url = span.url { storage.addAttribute(.link, value: url, range: span.range) }
                 case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular), range: span.range)
@@ -696,6 +697,9 @@ final class InlineTextView: NSTextView {
                 }
             }
         }
+        let selection = selectedRanges.map(\.rangeValue)
+        markdownDecorations = isCode ? [] : LiveMarkdown.style(storage, tokens: markdown, font: font, color: baseColor, selection: selection)
+        markdownReveal = LiveMarkdown.revealedSignature(markdown, selection: selection)
         // A math section can contain prose, comments and incomplete expressions.
         // Only evaluated lines need room for an inline result.
         for result in mathAnalysis.mathResults where !result.isHint {
@@ -1087,7 +1091,7 @@ extension InlineTextView {
         } else { super.insertNewline(sender) }
     }
 
-    private static let listItem = try! NSRegularExpression(pattern: #"^(\s*)(- \[[ xX]\]|\[[ xX]\]|\[\]|[-*]|\d+\.)\s+"#)
+    private static let listItem = try! NSRegularExpression(pattern: #"^(\s*)(- \[[ xX]\]|\[[ xX]\]|\[\]|[-*+>]|\d+\.)\s+"#)
 
     /// Start offsets of the lines the selection touches, last first so earlier
     /// edits do not shift later ones.
@@ -1308,7 +1312,7 @@ struct ScratchTextSpan: Equatable, Sendable {
                 result += section.lines.filter { $0.range.length > 0 }.map { Self(range: $0.range, kind: "answer") }
             }
         }
-        let patterns = [("heading", #"^#{1,6} .*$"#), ("bold", #"\*\*[^\n*]+\*\*"#), ("italic", #"(?<!\*)\*[^\n*]+\*(?!\*)"#), ("underline", #"__[^\n_]+__"#), ("strike", #"~~[^\n~]+~~"#), ("comment", #"^\s*//.*$"#)]
+        let patterns = [("underline", #"__[^\n_]+__"#), ("comment", #"^\s*//.*$"#)]
         for (kind, pattern) in patterns {
             guard !Task.isCancelled else { return [] }
             if let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) {

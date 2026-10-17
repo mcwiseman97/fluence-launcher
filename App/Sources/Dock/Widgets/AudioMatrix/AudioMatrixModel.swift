@@ -56,9 +56,13 @@ struct ApplicationSetting: Codable, Equatable {
         guard visible || mixingEnabled else { return }
         poll = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                // Level meters need half-second updates only while the popup shows them; otherwise the apps list
+                // is re-read every few seconds so mixing still follows new audio apps.
+                let mixing = await MainActor.run { [weak self] in self?.mixingEnabled ?? false }
+                await WidgetPolling.sleep(widget: "audio-matrix", fast: 0.5, slow: mixing ? 2 : 6)
                 guard !Task.isCancelled, let self else { return }
-                self.refresh(discover: Date().timeIntervalSince(self.lastDiscovery) >= 2)
+                let open = WidgetPolling.isOpen("audio-matrix")
+                self.refresh(discover: !open || Date().timeIntervalSince(self.lastDiscovery) >= 2)
             }
         }
     }
