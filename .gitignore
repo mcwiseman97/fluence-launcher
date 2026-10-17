@@ -8,3 +8,4 @@ xcuserdata/
 # Real private keys never belong here. Only the throwaway development key is allowed.
 *.private
 !Scripts/dev-keys/fluence-DEVELOPMENT-ONLY.private
+build/
