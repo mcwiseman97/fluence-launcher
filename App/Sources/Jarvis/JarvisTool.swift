@@ -15,7 +15,13 @@ extension LauncherTool {
 struct JarvisOptions: View {
     @AppStorage(JarvisAgent.speakKey) private var speaks = true
     @AppStorage(JarvisAgent.autoSendKey) private var autoSend = false
+    @AppStorage(JarvisLocalModel.enabledKey) private var localFastPath = true
     @AppStorage(JarvisAgent.characterKey) private var character = false
+    @AppStorage(JarvisExtras.privateKey) private var privateMode = false
+    @AppStorage(JarvisDictation.engineKey) private var engine = "builtin"
+    @AppStorage(JarvisAgent.providerKey) private var jarvisProvider = ""
+    @AppStorage(JarvisAgent.modelKey) private var jarvisModel = ""
+    @AppStorage(JarvisDictation.micKey) private var micUID = ""
     @AppStorage("jarvisMode") private var mode = "window"
     @AppStorage(JarvisMini.visibleKey) private var miniVisible = true
     @AppStorage(JarvisAgent.dictationKey) private var dictation = ""
@@ -31,7 +37,6 @@ struct JarvisOptions: View {
     var body: some View {
         Group {
             Section {
-                LabeledContent("Open Jarvis") { ShortcutRecorder(id: ShortcutStore.toolKey("jarvis")) }
                 Picker("Style", selection: $mode) {
                     Text("Window").tag("window")
                     Text("Mini pet (Pennywise on the desktop)").tag("mini")
@@ -47,8 +52,19 @@ struct JarvisOptions: View {
                         .accessibilityIdentifier("jarvis-show-character")
                 }
                 Toggle("Speak the answers", isOn: $speaks)
-            } header: { Text("Jarvis") } footer: {
+                if JarvisLocalModel.isAvailable {
+                    Toggle("Handle simple commands on this Mac (timers, volume, dark mode, music) without a network call", isOn: $localFastPath)
+                        .accessibilityIdentifier("jarvis-local-fast-path")
+                }
+                Toggle("Private mode (Jarvis won't read the screen, selection, clipboard, browser or web pages)", isOn: $privateMode)
+            } header: { Text("Assistant") } footer: {
                 Text("Jarvis uses the AI provider chosen in Ask AI settings. In Mini pet style Pennywise sits on the desktop with a small bar: type, dictate with Superwhisper, or open the window. The shortcut brings him up and puts the cursor in his box. He dances when your lofi is playing.")
+            }
+
+            Section {
+                JarvisActivityList()
+            } header: { Text("Recent actions") } footer: {
+                Text("What Jarvis did in this session. Timers, the volume, dark mode and music can be undone from here.")
             }
 
             Section {
@@ -114,6 +130,27 @@ struct JarvisOptions: View {
             }
 
             Section {
+                Picker("Model for Jarvis", selection: $jarvisProvider) {
+                    Text("Same as Ask AI").tag("")
+                    ForEach(AISettings.shared.providers.filter { AISettings.shared.isUsable($0) }, id: \.id) { Text($0.name + " (" + $0.model + ")").tag($0.id) }
+                }
+                if !jarvisProvider.isEmpty {
+                    TextField("Model name (blank uses the provider's)", text: $jarvisModel)
+                }
+                Picker("Dictation", selection: $engine) {
+                    Text("Built in (this Mac's microphone, on device)").tag("builtin")
+                    Text("Superwhisper").tag("superwhisper")
+                }
+                Picker("Microphone", selection: $micUID) {
+                    Text("Automatic (external mic, then iPhone, then this Mac)").tag("")
+                    ForEach(JarvisDictation.availableMicrophones(), id: \.uid) { Text($0.name).tag($0.uid) }
+                }
+                Button("Forget remembered approvals (\(JarvisApprovals.all.count))") { JarvisApprovals.forgetAll() }
+            } header: { Text("Voice input and approvals") } footer: {
+                Text("Built-in dictation uses Apple's on-device recognizer, so audio never leaves this Mac. With no microphone on the Mac it uses a nearby, unlocked iPhone if macOS offers it as one. Assign a keyboard shortcut to “Jarvis Voice” in Settings > Shortcuts to speak a request hands-free: it sends when you stop talking. When you approve a command, the same exact command isn't asked again; trashing, typing for you and sending are always asked.")
+            }
+
+            Section {
                 Picker("Dictation shortcut", selection: $dictation) {
                     Text("Automatic (a shortcut with “Superwhisper” in its name)").tag("")
                     ForEach(shortcuts.names, id: \.self) { Text($0).tag($0) }
@@ -125,11 +162,145 @@ struct JarvisOptions: View {
             }
 
             Section {
+                ForEach(JarvisTools.allTools, id: \.name) { tool in
+                    JarvisPolicyRow(tool: tool)
+                }
+            } header: { Text("Tool permissions") } footer: {
+                Text("Standard uses the built-in rule. Always ask shows a yes/no card first. Never blocks the tool. Allow skips the card (shell commands and trashing keep their own safety checks). Everything Jarvis does is logged to jarvis-activity.log in Application Support.")
+            }
+
+            JarvisMemoryOptions()
+
+            Section {
                 Label("Opening links, apps and files, timers, reminders, reading the calendar and clipboard, window layouts, volume and music run straight away.", systemImage: "checkmark.circle")
                 Label("Shell commands that only read run straight away. Anything that writes, quits an app, types for you or trashes a file asks first.", systemImage: "hand.raised")
                 Label("Commands that need administrator rights, erase disks, wipe folders, touch keys and passwords or shut down never run.", systemImage: "nosign")
             } header: { Text("What it can do on its own") }
         }
         .onAppear { shortcuts.refresh(force: true) }
+    }
+}
+
+private struct JarvisPolicyRow: View {
+    let tool: JarvisTools.Tool
+    @State private var policy: JarvisPolicy
+
+    init(tool: JarvisTools.Tool) {
+        self.tool = tool
+        _policy = State(initialValue: JarvisPolicy.setting(for: tool.name))
+    }
+
+    var body: some View {
+        Picker(selection: $policy) {
+            ForEach(JarvisPolicy.allCases) { Text($0.label).tag($0) }
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tool.name.replacingOccurrences(of: "_", with: " ").capitalized)
+                Text(tool.description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .onChange(of: policy) { _, new in JarvisPolicy.set(new, for: tool.name) }
+    }
+}
+
+extension LauncherTool {
+    @MainActor static let jarvisVoice = LauncherTool(
+        id: "jarvis-voice", title: "Jarvis Voice", summary: "Speak a request to Jarvis with the microphone; it sends when you stop talking",
+        symbol: "mic.circle", tint: .gray,
+        keywords: ["jarvis", "voice", "microphone", "mic", "dictate", "speak", "talk"],
+        screen: { _ in AnyView(EmptyView()) },
+        directAction: { JarvisAgent.shared.toggleDictation(handsFree: true) },
+        options: { AnyView(JarvisOptions()) }
+    )
+}
+
+extension LauncherTool {
+    @MainActor static let jarvisVoiceSelection = LauncherTool(
+        id: "jarvis-voice-selection", title: "Jarvis Voice with Selection",
+        summary: "Speak a request about the text you have selected in any app: “shorten this”, “translate this”",
+        symbol: "text.cursor", tint: .gray,
+        keywords: ["jarvis", "voice", "selection", "selected", "this", "rewrite", "translate"],
+        screen: { _ in AnyView(EmptyView()) },
+        directAction: {
+            Task { @MainActor in
+                if !JarvisExtras.isPrivate, let selected = await SelectionReader.read(copyFallback: false), !selected.text.isEmpty {
+                    JarvisAgent.shared.attachedSelection = (selected.text, selected.appName)
+                } else {
+                    JarvisAgent.shared.attachedSelection = nil
+                }
+                JarvisAgent.shared.toggleDictation(handsFree: true)
+            }
+        },
+        options: { AnyView(JarvisOptions()) }
+    )
+}
+
+/// What Jarvis remembers and what it has done lately, with a way to edit both.
+struct JarvisMemoryOptions: View {
+    @State private var facts = JarvisMemory.facts
+    @State private var activity: [String] = []
+
+    var body: some View {
+        Section {
+            if facts.isEmpty {
+                Text("Nothing yet. Say “remember that …” to Jarvis.").foregroundStyle(.secondary)
+            }
+            ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
+                HStack {
+                    Text(fact).lineLimit(2)
+                    Spacer()
+                    Button { facts.remove(at: index); JarvisMemory.facts = facts } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                        .help("Forget this")
+                }
+            }
+        } header: { Text("What Jarvis remembers") }
+
+        Section {
+            if activity.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
+            ForEach(Array(activity.enumerated()), id: \.offset) { _, line in
+                Text(line).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Button("Clear the activity log") {
+                try? FileManager.default.removeItem(at: JarvisMemory.activityFile)
+                activity = []
+            }
+        } header: { Text("Recent activity") } footer: {
+            Text("Kept on this Mac only. What you typed or copied is never written here, only that it happened.")
+        }
+        .onAppear {
+            facts = JarvisMemory.facts
+            let lines = ((try? String(contentsOf: JarvisMemory.activityFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            activity = Array(lines.suffix(15).reversed())
+        }
+    }
+}
+
+
+struct JarvisActivityList: View {
+    @State private var activity = JarvisActivity.shared
+
+    var body: some View {
+        if activity.entries.isEmpty {
+            Text("Nothing yet.").foregroundStyle(.secondary)
+        } else {
+            ForEach(activity.entries.prefix(10)) { entry in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.title).lineLimit(1)
+                        Text(entry.outcome).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Text(entry.date, style: .time).font(.caption).foregroundStyle(.secondary)
+                    if entry.undo != nil {
+                        Button(entry.undone ? "Undone" : "Undo") { activity.undo(entry.id) }
+                            .buttonStyle(.borderless)
+                            .disabled(entry.undone)
+                            .accessibilityIdentifier("jarvis-undo")
+                    }
+                }
+            }
+            Button("Clear list") { activity.clear() }.buttonStyle(.borderless)
+        }
     }
 }

@@ -33,6 +33,8 @@ enum JarvisTools {
         Tool(name: "run_shell", description: "Run a shell command in zsh. Reads run at once; anything that changes things asks the person first; dangerous commands never run.", arguments: "command"),
         Tool(name: "window_layout", description: "Move the front window: Left Half, Right Half, Top Half, Bottom Half, Maximize, Center, Left Third, Center Third, Right Third, Top Left, Top Right, Bottom Left, Bottom Right.", arguments: "layout"),
         Tool(name: "set_volume", description: "Set the output volume.", arguments: "percent (0-100)"),
+        Tool(name: "set_brightness", description: "Set the screen brightness of the built-in display (not the sound volume).", arguments: "percent (0-100)"),
+        Tool(name: "get_brightness", description: "Read the current screen brightness.", arguments: "none"),
         Tool(name: "set_dark_mode", description: "Turn dark mode on or off.", arguments: "on (true or false)"),
         Tool(name: "lofi", description: "Control the lofi player.", arguments: "action: play, pause, next or previous"),
         Tool(name: "screenshot", description: "Take a screenshot.", arguments: "mode: area, window or fullscreen"),
@@ -42,12 +44,173 @@ enum JarvisTools {
         Tool(name: "type_text", description: "Type text into whatever app is in front. Asks first.", arguments: "text"),
     ]
 
+    /// The output volume before the last change Jarvis made, for "undo that".
+    static var previousVolume: Int?
+
+    static var allTools: [Tool] { catalog + JarvisFluenceTools.catalog + JarvisExtras.catalog + JarvisMore.catalog }
+
+    // MARK: Apps by name
+
+    /// Names of apps that are open now, then installed apps.
+    static func appNames(installed: Bool = true) -> [String] {
+        var names = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.localizedName)
+        if installed {
+            for folder in ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"] {
+                let items = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+                names += items.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }
+            }
+        }
+        var seen = Set<String>()
+        return names.filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    static let browserBundleIDs: Set<String> = [
+        "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser", "company.thebrowser.dia", "org.mozilla.firefox",
+        "com.brave.Browser", "com.microsoft.edgemac", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+    ]
+
+    /// The browser that "the browser" means: the one in front, otherwise the only one that is open.
+    static func currentBrowserName() -> String? {
+        if let front = NSWorkspace.shared.frontmostApplication, let id = front.bundleIdentifier, browserBundleIDs.contains(id) {
+            return front.localizedName
+        }
+        let open = NSWorkspace.shared.runningApplications.filter { browserBundleIDs.contains($0.bundleIdentifier ?? "") }
+        return open.count == 1 ? open[0].localizedName : nil
+    }
+
+    /// Turns what was said or guessed ("dia browser", "deer") into a real app name: open apps are preferred, then
+    /// installed ones. Returns nil when nothing is close enough, so a wrong guess never quits the wrong app.
+    static func resolveAppName(_ spoken: String) -> String? {
+        var wanted = spoken.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        // "the browser" with no name: the browser in front, else the only browser that is open.
+        let generic = ["browser", "the browser", "web browser", "my browser", "the web browser", "the browser app", "browser app"]
+        if generic.contains(wanted) { return currentBrowserName() }
+        for noise in [" browser", " app", " application", "the "] { wanted = wanted.replacingOccurrences(of: noise, with: "") }
+        wanted = wanted.trimmingCharacters(in: .whitespaces)
+        guard !wanted.isEmpty else { return nil }
+        let running = appNames(installed: false)
+        let all = appNames()
+        func distance(_ a: String, _ b: String) -> Int {
+            let a = Array(a), b = Array(b)
+            var row = Array(0...b.count)
+            for i in 1...max(a.count, 1) where !a.isEmpty {
+                var previous = row[0]
+                row[0] = i
+                for j in 1...max(b.count, 1) where !b.isEmpty {
+                    let current = row[j]
+                    row[j] = min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] == b[j - 1] ? 0 : 1))
+                    previous = current
+                }
+            }
+            return row[b.count]
+        }
+        for pool in [running, all] {
+            if let exact = pool.first(where: { $0.lowercased() == wanted }) { return exact }
+            if let prefix = pool.first(where: { $0.lowercased().hasPrefix(wanted) || wanted.hasPrefix($0.lowercased()) && $0.count >= 3 }) { return prefix }
+            let limit = wanted.count <= 4 ? 1 : 2
+            let close = pool.map { ($0, distance($0.lowercased(), wanted)) }.filter { $0.1 <= limit }.sorted { $0.1 < $1.1 }
+            if let best = close.first { return best.0 }
+        }
+        return nil
+    }
+
+    // MARK: Being forgiving about what the model sends
+
+    /// The argument names a tool expects, read from its description line.
+    static func expectedArguments(_ tool: String) -> [String] {
+        guard let entry = allTools.first(where: { $0.name == tool }), entry.arguments != "none" else { return [] }
+        var names: [String] = [], current = "", depth = 0
+        for ch in entry.arguments {
+            if ch == "(" { depth += 1 } else if ch == ")" { depth -= 1 }
+            if ch == "," && depth == 0 { names.append(current); current = "" } else { current.append(ch) }
+        }
+        names.append(current)
+        return names.map { segment in
+            var name = segment
+            if let paren = name.firstIndex(of: "(") { name = String(name[..<paren]) }
+            if let colon = name.firstIndex(of: ":") { name = String(name[..<colon]) }
+            return name.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+    }
+
+    /// Maps a slightly wrong tool name ("open_application", "launch_app") to the closest real one, and a wrongly
+    /// named argument ("app", "file", "url") to the one the tool expects, when there is only one way to read it.
+    static func normalize(_ tool: String, _ args: [String: String]) -> (String, [String: String]) {
+        var tool = tool.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_")
+        if !allTools.contains(where: { $0.name == tool }) {
+            let aliases: [String: String] = [
+                "launch_app": "open_app", "open_application": "open_app", "start_app": "open_app", "launch": "open_app",
+                "google": "search_web", "web_search": "search_web", "search": "search_web", "browse": "open_url",
+                "find_file": "search_files", "find_files": "find_files", "locate_file": "search_files",
+                "remind": "add_reminder", "reminder": "add_reminder", "create_reminder": "add_reminder",
+                "timer": "set_timer", "start_timer": "set_timer", "countdown": "set_timer",
+                "volume": "set_volume", "mute": "set_volume", "brightness": "set_brightness", "screen_brightness": "set_brightness", "set_screen_brightness": "set_brightness", "dim_screen": "set_brightness", "dim": "set_brightness", "dark_mode": "set_dark_mode",
+                "calendar": "calendar_today", "events": "calendar_today", "schedule": "calendar_today",
+                "copy": "copy_to_clipboard", "clipboard": "read_clipboard", "paste": "read_clipboard",
+                "shell": "run_shell", "terminal": "run_shell", "command": "run_shell", "bash": "run_shell",
+                "move_window": "window_layout", "snap_window": "window_layout", "resize_window": "window_layout",
+                "take_screenshot": "screenshot", "capture_screen": "screenshot", "close_app": "quit_app", "kill_app": "quit_app",
+                "play_music": "music", "music_control": "music", "delete_file": "move_to_trash", "trash": "move_to_trash",
+            ]
+            if let mapped = aliases[tool] { tool = mapped }
+            else {
+                let words = Set(tool.split(separator: "_").map(String.init))
+                var best: (name: String, score: Double)?
+                for candidate in allTools.map(\.name) {
+                    let other = Set(candidate.split(separator: "_").map(String.init))
+                    let score = Double(words.intersection(other).count) / Double(max(1, words.union(other).count))
+                    if best == nil || score > best!.score { best = (candidate, score) }
+                }
+                if let best, best.score >= 0.5 { tool = best.name }
+            }
+        }
+        var args = args
+        // App names from speech are often slightly off; settle them on a real app before anything is asked or done.
+        if ["quit_app", "open_app"].contains(tool), let spoken = args["name"], let real = resolveAppName(spoken) {
+            args["name"] = real
+        }
+        let expected = expectedArguments(tool)
+        let missing = expected.filter { args[$0] == nil }
+        let extra = args.keys.filter { !expected.contains($0) }
+        if missing.count == 1, extra.count == 1, let key = extra.first, let value = args[key] {
+            args.removeValue(forKey: key)
+            args[missing[0]] = value
+        } else if expected.count == 1, extra.count >= 1, args[expected[0]] == nil, let key = extra.first, let value = args[key] {
+            args.removeValue(forKey: key)
+            args[expected[0]] = value
+        }
+        return (tool, args)
+    }
+
+    /// The tools that are always listed to the model; the rest are offered when the request mentions them.
+    private static let coreTools: Set<String> = [
+        "now", "open_url", "search_web", "open_app", "open_file", "search_files", "set_timer", "add_reminder", "list_reminders",
+        "calendar_today", "copy_to_clipboard", "read_clipboard", "run_shell", "window_layout", "set_volume", "set_brightness", "get_brightness", "set_dark_mode",
+        "music", "lofi", "screenshot", "selected_text", "front_context", "read_url", "remember", "find_tools", "quit_app",
+    ]
+
+    /// A short list for the model: the core tools plus any whose name or description shares a word with the request or
+    /// was used earlier. A shorter prompt means a faster answer, and `find_tools` reaches the rest.
+    static func toolList(for request: String, used: Set<String>) -> String {
+        let words = request.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 }
+        let stems = Set(words.map { String($0.prefix(5)) })
+        var chosen: [Tool] = []
+        for tool in allTools {
+            if coreTools.contains(tool.name) || used.contains(tool.name) { chosen.append(tool); continue }
+            let haystack = (tool.name.replacingOccurrences(of: "_", with: " ") + " " + tool.description).lowercased()
+            let hay = haystack.split { !$0.isLetter }.map { String($0.prefix(5)) }
+            if !stems.isDisjoint(with: hay) { chosen.append(tool) }
+        }
+        return chosen.prefix(45).map { "- \($0.name)(\($0.arguments)): \($0.description)" }.joined(separator: "\n")
+    }
+
     static var toolList: String {
-        catalog.map { "- \($0.name)(\($0.arguments)): \($0.description)" }.joined(separator: "\n")
+        allTools.map { "- \($0.name)(\($0.arguments)): \($0.description)" }.joined(separator: "\n")
     }
 
     /// Plain-language description of a call, for the confirmation card and the transcript.
     static func describe(_ tool: String, _ args: [String: String]) -> String {
+        if let text = JarvisFluenceTools.describe(tool, args) ?? JarvisExtras.describe(tool, args) ?? JarvisMore.describe(tool, args) { return text }
         switch tool {
         case "run_shell": return "Run: " + (args["command"] ?? "")
         case "run_script": return "Run the script “\(args["name"] ?? "")”" + ((args["args"]?.isEmpty ?? true) ? "" : " with \(args["args"]!)")
@@ -64,6 +227,25 @@ enum JarvisTools {
 
     /// The risk of one call: blocked, asks first, or goes ahead.
     static func risk(_ tool: String, _ args: [String: String]) -> JarvisRisk {
+        let base = baseRisk(tool, args)
+        if case .blocked = base { return base }
+        switch JarvisPolicy.setting(for: tool) {
+        case .never: return .blocked("You turned this tool off in Jarvis settings.")
+        case .ask:
+            if case .confirm = base { return base }
+            return .confirm("You set this tool to always ask.")
+        case .allow:
+            // Shell commands keep their own safety checks; for everything else a yes isn't needed any more.
+            if tool == "run_shell" || tool == "move_to_trash" { return base }
+            return .safe
+        case .standard: return base
+        }
+    }
+
+    private static func baseRisk(_ tool: String, _ args: [String: String]) -> JarvisRisk {
+        if JarvisFluenceTools.names.contains(tool) { return JarvisFluenceTools.risk(tool, args) }
+        if JarvisExtras.names.contains(tool) { return JarvisExtras.risk(tool, args) }
+        if JarvisMore.names.contains(tool) { return JarvisMore.risk(tool, args) }
         switch tool {
         case "run_shell": return JarvisSafety.shell(args["command"] ?? "")
         case "move_to_trash":
@@ -87,7 +269,24 @@ enum JarvisTools {
     // MARK: Running
 
     /// Runs the tool and returns what to tell the model. Never throws: failures come back as text.
+    /// Runs a tool and records it in the activity list, with an undo for the actions that can be taken back.
     static func run(_ tool: String, _ args: [String: String]) async -> String {
+        let undo = await JarvisActivity.prepareUndo(tool, args)
+        let result = await runUnrecorded(tool, args)
+        var finalUndo = undo
+        if tool == "set_timer", let timer = TimerService.shared.timers.last {
+            let id = timer.id
+            finalUndo = { TimerService.shared.cancel(id) }
+        }
+        JarvisActivity.shared.record(tool: tool, args: args, outcome: result, undo: finalUndo)
+        return result
+    }
+
+    private static func runUnrecorded(_ tool: String, _ args: [String: String]) async -> String {
+        if JarvisExtras.isPrivate, JarvisExtras.privateBlocked.contains(tool) { return "Private mode is on, so I won't read that." }
+        if JarvisFluenceTools.names.contains(tool) { return await JarvisFluenceTools.run(tool, args) }
+        if JarvisExtras.names.contains(tool) { return await JarvisExtras.run(tool, args) }
+        if JarvisMore.names.contains(tool) { return await JarvisMore.run(tool, args) }
         switch tool {
         case "now":
             let f = DateFormatter()
@@ -213,8 +412,21 @@ enum JarvisTools {
 
         case "set_volume":
             guard let percent = Double(args["percent"] ?? ""), (0...100).contains(percent) else { return "I need a volume from 0 to 100." }
+            let current = await runProcess("/usr/bin/osascript", ["-e", "output volume of (get volume settings)"])
+            if let value = Int(current.output) { previousVolume = value }
             _ = await runProcess("/usr/bin/osascript", ["-e", "set volume output volume \(Int(percent))"])
             return "Volume set to \(Int(percent))%."
+
+        case "set_brightness":
+            guard let percent = Double(args["percent"] ?? ""), (0...100).contains(percent) else { return "I need a brightness from 0 to 100." }
+            guard SystemLevels.brightness != nil else { return "I can't change the brightness of this display from software. Only the Mac's built-in display supports it." }
+            SystemLevels.brightness = percent / 100
+            let now = Int(((SystemLevels.brightness ?? percent / 100) * 100).rounded())
+            return "Screen brightness set to \(now)%."
+
+        case "get_brightness":
+            guard let level = SystemLevels.brightness else { return "I can't read the brightness of this display." }
+            return "Screen brightness is \(Int((level * 100).rounded()))%."
 
         case "set_dark_mode":
             let on = (args["on"] ?? "").lowercased() == "true"
@@ -255,8 +467,10 @@ enum JarvisTools {
             let path = ((args["path"] ?? "") as NSString).expandingTildeInPath
             guard FileManager.default.fileExists(atPath: path) else { return "There is no file at \(args["path"] ?? "")." }
             do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
-                return "Moved it to the Trash."
+                var trashed: NSURL?
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: &trashed)
+                JarvisExtras.noteTrashed(original: URL(fileURLWithPath: path), trash: trashed as URL?)
+                return "Moved it to the Trash. I can put it back if you ask."
             } catch { return "Couldn't move it: \(error.localizedDescription)" }
 
         case "type_text":
@@ -290,11 +504,12 @@ enum JarvisTools {
 
     struct ProcessResult: Sendable { var output: String; var error: String; var status: Int32 }
 
-    static func runProcess(_ path: String, _ arguments: [String], timeout: TimeInterval = 20) async -> ProcessResult {
+    static func runProcess(_ path: String, _ arguments: [String], timeout: TimeInterval = 20, directory: URL? = nil) async -> ProcessResult {
         await Task.detached(priority: .userInitiated) { () -> ProcessResult in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: path)
             process.arguments = arguments
+            if let directory { process.currentDirectoryURL = directory }
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
             process.environment = env

@@ -69,7 +69,7 @@ final class JarvisMini {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let host = NSHostingView(rootView: MiniView())
@@ -78,7 +78,7 @@ final class JarvisMini {
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        var origin = NSPoint(x: screen.visibleFrame.maxX - size.width - 12, y: screen.visibleFrame.minY + 12)
+        var origin = NSPoint(x: screen.dockClearFrame.maxX - size.width - 12, y: screen.dockClearFrame.minY + 12)
         if let saved = UserDefaults.standard.array(forKey: Self.originKey) as? [Double], saved.count == 2 {
             let candidate = NSPoint(x: saved[0], y: saved[1])
             if NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x: candidate.x + 40, y: candidate.y + 40)) }) { origin = candidate }
@@ -103,6 +103,37 @@ private final class MiniPanel: NSPanel {
     var onMoved: ((NSRect) -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+
+    // Dragging is handled here, so it works wherever the pointer goes down (the character, the bar, the margins)
+    // except in a text field, where a drag selects text.
+    private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+    private var isDragging = false
+    private var startedInTextField = false
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStart = (NSEvent.mouseLocation, frame.origin)
+            isDragging = false
+            let hit = contentView?.hitTest(event.locationInWindow)
+            startedInTextField = sequence(first: hit, next: { $0?.superview }).contains { $0 is NSTextField || $0 is NSTextView }
+        case .leftMouseDragged:
+            if let start = dragStart, !startedInTextField {
+                let mouse = NSEvent.mouseLocation
+                if isDragging || hypot(mouse.x - start.mouse.x, mouse.y - start.mouse.y) > 3 {
+                    isDragging = true
+                    setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x, y: start.origin.y + mouse.y - start.mouse.y))
+                    return
+                }
+            }
+        case .leftMouseUp:
+            dragStart = nil
+            startedInTextField = false
+        default: break
+        }
+        super.sendEvent(event)
+    }
 
     override func cancelOperation(_ sender: Any?) {
         MainActor.assumeIsolated {
@@ -190,8 +221,8 @@ private struct MiniView: View {
     // MARK: Pet and bar
 
     private var pet: some View {
-        JarvisFace(state: agent.state, dancing: lofi.isPlaying && agent.state == .idle)
-            .frame(width: 120, height: 250)
+        JarvisFace(state: agent.state, dancing: lofi.isPlaying && agent.state == .idle, attention: agent.confirmation != nil)
+            .frame(width: 250, height: 250)
             .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -208,7 +239,10 @@ private struct MiniView: View {
                 Divider()
                 Button("Clear the conversation") { agent.clear(); state.bubble = nil }
             }
-            .help("Click to type. Drag to move.")
+            .onDrop(of: [.fileURL, .url, .plainText], isTargeted: nil) { providers in
+                handleDrop(providers)
+            }
+            .help("Click to type. Drag to move. Drop a file, link or text on him to ask about it.")
             .accessibilityLabel("Jarvis")
             .accessibilityIdentifier("mini-pet")
     }
@@ -251,6 +285,33 @@ private struct MiniView: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
+    }
+
+    /// A file, link or text dropped on Pennywise goes into his box with a question to finish.
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first else { return false }
+        func put(_ text: String) {
+            DispatchQueue.main.async {
+                state.composing = true
+                agent.draft = text
+            }
+        }
+        if provider.canLoadObject(ofClass: URL.self) {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                if url.isFileURL { put("About this file: \(url.path). Please ") }
+                else { put("About this page: \(url.absoluteString). Please ") }
+            }
+            return true
+        }
+        if provider.canLoadObject(ofClass: String.self) {
+            _ = provider.loadObject(ofClass: String.self) { text, _ in
+                guard let text else { return }
+                put("About this text: “\(String(text.prefix(1500)))”. Please ")
+            }
+            return true
+        }
+        return false
     }
 
     private func send() {

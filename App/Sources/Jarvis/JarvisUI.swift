@@ -31,7 +31,7 @@ final class JarvisController {
         panel.setContentSize(NSSize(width: 500, height: 560))
         panel.level = .floating
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? .zero
+        let visible = screen?.dockClearFrame ?? .zero
         if let character = JarvisCharacter.shared.frame {
             // Beside the character when it is out, so it feels like it is talking.
             var x = character.minX - 500 - 12
@@ -137,6 +137,10 @@ struct JarvisView: View {
             Text(line.text).font(.system(size: 13)).textSelection(.enabled).padding(.horizontal, 12).padding(.vertical, 8)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contextMenu {
+                    Button("Copy answer") { copyToPasteboard(line.text) }
+                    Button("Read aloud") { Task { _ = await JarvisAgent.shared.readAloud(line.text) } }
+                }
         case .action:
             Label(line.text, systemImage: "bolt.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 .padding(.leading, 6)
@@ -175,15 +179,15 @@ struct JarvisView: View {
                 .onSubmit { agent.submit() }
                 .disabled(agent.confirmation != nil)
                 .accessibilityIdentifier("jarvis-input")
-            if agent.dictationShortcut != nil {
+            if JarvisDictation.usesBuiltIn || agent.dictationShortcut != nil {
                 Button { agent.toggleDictation(); focused = true } label: {
                     Image(systemName: agent.state == .listening ? "mic.fill" : "mic")
                         .foregroundStyle(agent.state == .listening ? Color.red : Color.primary)
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.plain)
-                .help("Dictate with Superwhisper")
-                .accessibilityLabel("Dictate with Superwhisper")
+                .help("Dictate")
+                .accessibilityLabel("Dictate")
                 .accessibilityIdentifier("jarvis-mic")
             }
             Button { agent.submit() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 26)) }
@@ -197,7 +201,7 @@ struct JarvisView: View {
         // After dictating, send by itself once the words stop arriving.
         .onChange(of: agent.draft) { _, _ in
             autoSendTask?.cancel()
-            guard UserDefaults.standard.bool(forKey: JarvisAgent.autoSendKey), agent.state == .listening || agent.dictationShortcut != nil,
+            guard UserDefaults.standard.bool(forKey: JarvisAgent.autoSendKey), !JarvisDictation.usesBuiltIn,
                   agent.state == .listening else { return }
             autoSendTask = Task {
                 try? await Task.sleep(for: .milliseconds(1600))
@@ -210,12 +214,50 @@ struct JarvisView: View {
 
 // MARK: - The character
 
-/// The frames of Pennywise: standing (idle), eight head turns, and a dance loop. Loaded once, kept for the session.
+/// The frames of Pennywise: standing (idle), eight head turns, and a dance loop. Each clip is read the first time it
+/// is needed and let go after a minute without use. The four rig layers (the default standing pose) stay resident.
 @MainActor
 enum PennywiseFrames {
-    static let idle: [NSImage] = load("idle", count: 4)
-    static let look: [NSImage] = load("look", count: 8)
-    static let dance: [NSImage] = load("dance", count: 24)
+    static var idle: [NSImage] { clip("idle", count: 4) }
+    /// The standing pose cut into body, head and two arms, so the head and arms can move a little behind the body.
+    static let rig: [String: NSImage] = {
+        var layers: [String: NSImage] = [:]
+        for name in ["rigBody", "rigArmL", "rigArmR", "rigHead"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Pennywise"), let image = NSImage(contentsOf: url) {
+                layers[name] = image
+            }
+        }
+        return layers.count == 4 ? layers : [:]
+    }()
+    /// A slow breathing loop for when the rig is missing: the standing frames with flow-interpolated in-betweens.
+    static var breath: [NSImage] { clip("breath", count: 36) }
+    static var look: [NSImage] { clip("look", count: 8) }
+    static var dance: [NSImage] { clip("dance", count: 18) }
+
+    private static var clips: [String: [NSImage]] = [:]
+    private static var lastUsed: [String: Date] = [:]
+    private static var purgeScheduled = false
+
+    private static func clip(_ prefix: String, count: Int) -> [NSImage] {
+        lastUsed[prefix] = Date()
+        if let loaded = clips[prefix] { return loaded }
+        let frames = load(prefix, count: count)
+        clips[prefix] = frames
+        schedulePurge()
+        return frames
+    }
+
+    private static func schedulePurge() {
+        guard !purgeScheduled else { return }
+        purgeScheduled = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(60))
+            purgeScheduled = false
+            let cutoff = Date().addingTimeInterval(-60)
+            for (name, used) in lastUsed where used < cutoff { clips[name] = nil; lastUsed[name] = nil }
+            if !clips.isEmpty { schedulePurge() } else { MemoryRelief.schedule() }
+        }
+    }
 
     private static func load(_ prefix: String, count: Int) -> [NSImage] {
         (0..<count).compactMap { index in
@@ -254,49 +296,132 @@ private struct WindowProbe: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) { DispatchQueue.main.async { onWindow(view.window) } }
 }
 
-/// Pennywise as frames: standing while idle, dancing while Jarvis works, and turning his head toward the pointer
-/// when it is near.
+/// A value that eases toward a target with a little overshoot, so poses settle instead of snapping.
+private struct Spring {
+    var value = 0.0, velocity = 0.0
+    mutating func step(toward target: Double, stiffness: Double = 90, damping: Double = 11, dt: Double) {
+        let force = (target - value) * stiffness - velocity * damping
+        velocity += force * dt
+        value += velocity * dt
+    }
+}
+
+/// Pennywise as frames, moved by springs: he breathes and sways when idle, turns his head toward a nearby pointer
+/// with a settle, bounces to the beat while dancing, and nods while Jarvis works or speaks.
 struct JarvisFace: View {
     let state: JarvisState
     let dancing: Bool
+    /// True while Jarvis is waiting for your yes: he leans in and wiggles to be noticed.
+    var attention = false
     @State private var window: NSWindow?
     @State private var lookAngle: Double?
+    @State private var lastLook = -1
+    @State private var lastTick = Date.timeIntervalSinceReferenceDate
+    @State private var squash = Spring()     // vertical squash and stretch, 0 is neutral
+    @State private var tilt = Spring()       // degrees of lean toward the pointer
+    @State private var hop = Spring()        // lift in points, used for a bounce when a state begins
+    @State private var lastState: JarvisState = .idle
 
     /// How close the pointer has to be, in points, before he notices it.
     private static let attentionRadius: Double = 420
 
-    private var working: Bool { state == .thinking || state == .acting || dancing }
+    private var working: Bool { (state == .thinking || state == .acting || dancing) && !attention }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: working ? 0.1 : 0.12)) { timeline in
+        // Full rate only while he dances or turns to follow the pointer; a slow sway needs far fewer redraws.
+        TimelineView(.animation(minimumInterval: (working || lookAngle != nil || attention) ? 1.0 / 30 : 1.0 / 15)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let image = frame(at: t)
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(image.size, contentMode: .fit)
+            let rigged = !working && lookAngle == nil && !PennywiseFrames.rig.isEmpty
+            // The standing rig draws from its own layers, so no clip is read for it.
+            let image = rigged ? NSImage() : frame(at: t)
+            let beat = 0.0                          // the dance clip carries its own motion
+            let breathe = working ? 0 : sin(t * 1.25) * 0.006
+            let wiggle = attention ? sin(t * 9) * 3.5 : 0
+            let nod = attention ? max(0, sin(t * 4.5)) * 0.03 : 0
+            let sway = working ? 0 : sin(t * 0.7) * 0.8 + wiggle
+            character(image: image, t: t, rigged: rigged)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                // The dance frames are a chunkier drawing, so they are drawn larger to match him standing.
-                .scaleEffect(working ? 1.7 : 1, anchor: .bottom)
-                .onChange(of: timeline.date) { _, _ in updateLook() }
+                // The dance frames are drawn to fit the whole space, never larger, so nothing is cut off at its edge.
+                .scaleEffect(x: 1 - (squash.value + breathe) * 0.5 - beat * 0.012,
+                             y: 1 + squash.value + breathe + beat * 0.015 + nod, anchor: .bottom)
+                .rotationEffect(.degrees(tilt.value + sway), anchor: .bottom)
+                .offset(y: working ? 0 : -hop.value)
+                .onChange(of: timeline.date) { _, now in advance(to: now.timeIntervalSinceReferenceDate) }
         }
         .background(WindowProbe { window = $0 })
         .accessibilityHidden(true)
     }
 
+    /// Standing: four layers, with the head and arms following the body a beat late (and the head nodding while he
+    /// speaks), so he looks alive rather than like one flat picture. Otherwise the chosen whole frame.
+    @ViewBuilder private func character(image: NSImage, t: Double, rigged: Bool) -> some View {
+        if rigged, let body = PennywiseFrames.rig["rigBody"], let head = PennywiseFrames.rig["rigHead"],
+           let armL = PennywiseFrames.rig["rigArmL"], let armR = PennywiseFrames.rig["rigArmR"] {
+            let talking = state == .speaking
+            let headAngle = 3.0 * sin(t * 0.9 - 0.8) + (talking ? 2.2 * sin(t * 6.5) : 0) + (attention ? 4 * sin(t * 9) : 0)
+            let headLift = 0.8 * sin(t * 1.25 - 0.4) - (talking ? max(0, sin(t * 6.5)) * 1.2 : 0)
+            let arm = 2.4 * sin(t * 0.9 - 1.5) + 1.0 * sin(t * 1.25 - 0.9) + (attention ? 3 * sin(t * 9 + 1) : 0)
+            let fit = CGSize(width: 210, height: 420)
+            ZStack {
+                layer(body, fit)
+                layer(armL, fit).rotationEffect(.degrees(arm), anchor: UnitPoint(x: 52 / 210, y: 100 / 420))
+                layer(armR, fit).rotationEffect(.degrees(-arm), anchor: UnitPoint(x: 158 / 210, y: 100 / 420))
+                layer(head, fit).rotationEffect(.degrees(headAngle), anchor: UnitPoint(x: 105 / 210, y: 95 / 420)).offset(y: headLift)
+            }
+            .aspectRatio(fit, contentMode: .fit)
+        } else {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(image.size, contentMode: .fit)
+        }
+    }
+
+    private func layer(_ image: NSImage, _ size: CGSize) -> some View {
+        Image(nsImage: image).resizable().interpolation(.high).aspectRatio(size, contentMode: .fit)
+    }
+
     private func frame(at t: Double) -> NSImage {
         if working, !PennywiseFrames.dance.isEmpty {
-            // Dance loop at about ten frames a second.
-            return PennywiseFrames.dance[Int(t * 10) % PennywiseFrames.dance.count]
+            // The clip plays at its own speed: twenty frames a second.
+            return PennywiseFrames.dance[Int(t * 20) % PennywiseFrames.dance.count]
         }
         if let angle = lookAngle, PennywiseFrames.look.indices.contains(PennywiseFrames.lookIndex(angle: angle)) {
             return PennywiseFrames.look[PennywiseFrames.lookIndex(angle: angle)]
         }
+        if !PennywiseFrames.breath.isEmpty {
+            let frames = PennywiseFrames.breath
+            return frames[Int(t * 9) % frames.count]
+        }
         let idle = PennywiseFrames.idle
         guard !idle.isEmpty else { return NSImage() }
-        // Breathing: forward and back through the standing frames.
         let order = [0, 1, 2, 3, 2, 1]
         return idle[order[Int(t * 1.6) % order.count] % idle.count]
+    }
+
+    /// Moves the springs and notices events worth reacting to: a new look direction, a change of state.
+    private func advance(to now: Double) {
+        let dt = min(0.05, max(0.001, now - lastTick))
+        lastTick = now
+        updateLook()
+
+        let look = lookAngle.map { PennywiseFrames.lookIndex(angle: $0) } ?? -1
+        if look != lastLook {
+            lastLook = look
+            squash.velocity -= 0.9          // a small crouch as he snaps to a new direction
+        }
+        if state != lastState {
+            // Perk up when something starts, ease when it ends.
+            if state == .thinking || state == .speaking { hop.velocity += 120; squash.velocity -= 1.4 }
+            // A small hop when a request finishes.
+            if state == .idle, lastState == .speaking || lastState == .acting { hop.velocity += 90 }
+            lastState = state
+        }
+        var lean = 0.0
+        if let angle = lookAngle { lean = max(-4, min(4, cos(angle * .pi / 180) * 4)) }
+        tilt.step(toward: lean, dt: dt)
+        squash.step(toward: state == .speaking ? 0.012 * sin(now * 9) : 0, stiffness: 130, damping: 9, dt: dt)
+        hop.step(toward: 0, stiffness: 180, damping: 14, dt: dt)
     }
 
     private func updateLook() {
@@ -344,14 +469,14 @@ final class JarvisCharacter {
     }
 
     private func show() {
-        let size = NSSize(width: 170, height: 260)
+        let size = NSSize(width: 260, height: 270)
         let panel = CharacterPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let host = NSHostingView(rootView: CharacterView())
@@ -360,7 +485,7 @@ final class JarvisCharacter {
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        var origin = NSPoint(x: screen.visibleFrame.maxX - size.width - 24, y: screen.visibleFrame.minY + 80)
+        var origin = NSPoint(x: screen.dockClearFrame.maxX - size.width - 24, y: screen.dockClearFrame.minY + 80)
         if let saved = UserDefaults.standard.array(forKey: Self.originKey) as? [Double], saved.count == 2 {
             let candidate = NSPoint(x: saved[0], y: saved[1])
             if NSScreen.screens.contains(where: { $0.frame.contains(candidate) }) { origin = candidate }
@@ -385,6 +510,36 @@ private final class CharacterPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
 
+    // Dragging is handled here, so it works wherever the pointer goes down (the character, the bar, the margins)
+    // except in a text field, where a drag selects text.
+    private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+    private var isDragging = false
+    private var startedInTextField = false
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStart = (NSEvent.mouseLocation, frame.origin)
+            isDragging = false
+            let hit = contentView?.hitTest(event.locationInWindow)
+            startedInTextField = sequence(first: hit, next: { $0?.superview }).contains { $0 is NSTextField || $0 is NSTextView }
+        case .leftMouseDragged:
+            if let start = dragStart, !startedInTextField {
+                let mouse = NSEvent.mouseLocation
+                if isDragging || hypot(mouse.x - start.mouse.x, mouse.y - start.mouse.y) > 3 {
+                    isDragging = true
+                    setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x, y: start.origin.y + mouse.y - start.mouse.y))
+                    return
+                }
+            }
+        case .leftMouseUp:
+            dragStart = nil
+            startedInTextField = false
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
     override func mouseDown(with event: NSEvent) {
         downPoint = NSEvent.mouseLocation
         super.mouseDown(with: event)
@@ -407,7 +562,7 @@ private struct CharacterView: View {
     @State private var lofi = LofiPlayer.shared
 
     var body: some View {
-        JarvisFace(state: agent.state, dancing: lofi.isPlaying && agent.state == .idle)
+        JarvisFace(state: agent.state, dancing: lofi.isPlaying && agent.state == .idle, attention: agent.confirmation != nil)
             .padding(6)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
             .contentShape(Rectangle())
