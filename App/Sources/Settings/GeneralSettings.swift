@@ -36,6 +36,7 @@ enum HotKeyPreset: String, CaseIterable, Identifiable {
 
 struct GeneralSettings: View {
     @AppStorage(WebOpener.storageKey) private var linkBrowser = ""
+    @AppStorage(FluenceActions.urlEnabledKey) private var urlLinks = true
     @AppStorage(WebSearchSettings.engineKey) private var searchEngine = SearchEngine.google.id
     @AppStorage(WebSearchSettings.customKey) private var customSearch = WebSearchSettings.defaultCustomTemplate
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -97,8 +98,16 @@ struct GeneralSettings: View {
             } footer: {
                 Text("Applies to web addresses typed into the launcher. It doesn't change your Mac's default browser.")
             }
+
+            Section {
+                Toggle("Allow fluence:// links", isOn: $urlLinks).accessibilityIdentifier("setting-url-scheme")
+            } header: {
+                Text("Automation")
+            } footer: {
+                Text("Links like fluence://tool/clipboard, fluence://join-meeting and fluence://timer/25 open tools, join your next meeting or start a timer. Anything that runs a script or turns the Fluence Dock off always asks you first. The same actions are in the Shortcuts app.")
+            }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
     }
 
     private var loginBinding: Binding<Bool> {

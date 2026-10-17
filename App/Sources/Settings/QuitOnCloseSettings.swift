@@ -46,8 +46,36 @@ struct QuitOnCloseSettings: View {
             } footer: {
                 Text("Apps on this list stay open even with no windows. Fluence Launcher, the Finder and iPhone Mirroring are always kept.")
             }
+
+            if !model.quitLog.isEmpty {
+                Section {
+                    ForEach(model.quitLog.prefix(10)) { entry in
+                        HStack(spacing: 10) {
+                            Image(nsImage: model.icon(for: entry.bundleID)).resizable().frame(width: 24, height: 24)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.name)
+                                Text(entry.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !model.exceptions.contains(entry.bundleID) {
+                                Button("Never quit") { model.addException(entry.bundleID) }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityIdentifier("quitonclose-never-" + entry.bundleID)
+                            } else {
+                                Text("Kept open").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Button("Clear list", role: .destructive) { model.clearLog() }
+                        .buttonStyle(.borderless)
+                } header: {
+                    Text("Recently quit")
+                } footer: {
+                    Text("Apps this feature quit after their last window closed, newest first.")
+                }
+            }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { QuitOnLastWindow.shared.sync() }
     }
 
@@ -85,7 +113,7 @@ struct QuitOnCloseSettings: View {
 
 extension SettingsPane {
     @MainActor static let quitOnClose = SettingsPane(
-        id: "quit-on-close", title: "Quit on Last Window", symbol: "xmark.rectangle.fill", tint: .red,
+        id: "quit-on-close", title: "Quit on Last Window", symbol: "xmark.rectangle", tint: .red,
         group: "Mac & Windows", subtitle: "Quit an app automatically when you close its last window.",
         content: { AnyView(QuitOnCloseSettings()) }
     )

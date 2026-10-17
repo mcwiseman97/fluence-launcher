@@ -54,10 +54,14 @@ struct ExtensionsSettings: View {
             }
 
             Section {
-                Button("Install from Folder or Zip…", action: chooseSource)
-                    .accessibilityIdentifier("extension-install-local")
-                Button("New Extension…") { newName = ""; showNewExtension = true }
-                    .accessibilityIdentifier("extension-new")
+                LabeledContent("Install an extension") {
+                    Button("Choose Folder or Zip…", action: chooseSource)
+                        .accessibilityIdentifier("extension-install-local")
+                }
+                LabeledContent("Start your own") {
+                    Button("New Extension…") { newName = ""; showNewExtension = true }
+                        .accessibilityIdentifier("extension-new")
+                }
             } header: {
                 Text("Add")
             } footer: {
@@ -67,22 +71,28 @@ struct ExtensionsSettings: View {
             Section {
                 Toggle("Reload automatically when files change", isOn: $hotReload)
                     .accessibilityIdentifier("extension-hot-reload")
-                Button("Reload Extensions") { reload() }
-                    .accessibilityIdentifier("extension-reload")
-                Button("Open Extensions Folder") {
-                    ExtensionPaths.ensureUserFolder()
-                    NSWorkspace.shared.open(ExtensionPaths.user)
+                LabeledContent("Extensions folder") {
+                    HStack {
+                        Button("Reload") { reload() }
+                            .accessibilityIdentifier("extension-reload")
+                        Button("Open in Finder") {
+                            ExtensionPaths.ensureUserFolder()
+                            NSWorkspace.shared.open(ExtensionPaths.user)
+                        }
+                        .accessibilityIdentifier("extension-open-folder")
+                    }
                 }
-                .accessibilityIdentifier("extension-open-folder")
-                Button("Open Extension Guide") { openGuide() }
-                    .accessibilityIdentifier("extension-open-guide")
+                LabeledContent("Extension guide") {
+                    Button("Open Guide") { openGuide() }
+                        .accessibilityIdentifier("extension-open-guide")
+                }
             } header: {
                 Text("For Developers")
             } footer: {
                 Text("Edit an extension's files and save: the launcher picks up the change in a moment.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { records = ExtensionInstaller.loadRecords(in: ExtensionPaths.user) }
         .alert("Install “\(pendingInstall?.manifest.name ?? "")”?", isPresented: Binding(get: { pendingInstall != nil }, set: { if !$0 { pendingInstall = nil } }),
                presenting: pendingInstall) { pending in
@@ -274,13 +284,13 @@ private struct ExtensionRow: View {
 
 extension SettingsPane {
     @MainActor static let extensions = SettingsPane(
-        id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension.fill", tint: .blue,
+        id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension", tint: .blue,
         group: "Extensions", subtitle: "The extensions you have installed and where they live.",
         content: { AnyView(ExtensionsSettings()) }
     )
 
     @MainActor static let extensionStore = SettingsPane(
-        id: "store", title: "Extension Store", symbol: "bag.fill", tint: .teal,
+        id: "store", title: "Extension Store", symbol: "bag", tint: .teal,
         group: "Extensions", subtitle: "Browse signed extensions and install them.",
         content: { AnyView(ExtensionStoreSettings()) }
     )

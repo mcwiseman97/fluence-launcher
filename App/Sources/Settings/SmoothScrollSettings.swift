@@ -61,7 +61,7 @@ struct SmoothScrollSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { trusted = AXIsProcessTrusted() }
     }
 

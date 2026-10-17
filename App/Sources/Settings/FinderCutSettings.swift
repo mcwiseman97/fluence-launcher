@@ -47,7 +47,7 @@ struct FinderCutSettings: View {
                 Text("In text fields (like when renaming), ⌘X and ⌘V keep working as usual. A move can be undone from the panel for a few seconds. Without anything cut, ⌘V is Finder's normal paste.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onChange(of: enabled) { _, _ in FinderCutPaste.shared.sync() }
         .onChange(of: showPanel) { _, _ in FinderCutPaste.shared.refreshPanel() }
     }

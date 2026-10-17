@@ -34,6 +34,11 @@ final class TrackpadTouches: @unchecked Sendable {
     }()
 
     private(set) var deviceCount = 0
+    /// How many features are using the feed. It runs while there is at least one.
+    private var users = 0
+    /// Called for every frame, on the trackpad's own thread: how many fingers, and where the first one is
+    /// (0…1 across from the left, 0…1 up from the bottom).
+    var onFrame: (@Sendable (_ fingers: Int, _ x: Float, _ y: Float) -> Void)?
 
     fileprivate func update(_ value: Int) {
         lock.lock(); count = value; lock.unlock()
@@ -41,6 +46,7 @@ final class TrackpadTouches: @unchecked Sendable {
 
     @discardableResult
     func start() -> Bool {
+        lock.lock(); users += 1; lock.unlock()
         guard devices.isEmpty else { return true }
         let path = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
         guard let library = dlopen(path, RTLD_LAZY),
@@ -52,8 +58,17 @@ final class TrackpadTouches: @unchecked Sendable {
         let registerCallback = unsafeBitCast(register, to: Register.self)
         let startDevice = unsafeBitCast(begin, to: StartStop.self)
         guard let array = createList()?.takeRetainedValue() else { return false }
-        let callback: Callback = { _, _, touches, _, _ in
+        let callback: Callback = { _, contacts, touches, _, _ in
             TrackpadTouches.shared.update(Int(touches))
+            if let handler = TrackpadTouches.shared.onFrame {
+                // Each contact is a fixed record; its position, as a fraction of the surface, sits 32 bytes in.
+                var x: Float = 0, y: Float = 0
+                if touches > 0, let contacts {
+                    x = contacts.load(fromByteOffset: 32, as: Float.self)
+                    y = contacts.load(fromByteOffset: 36, as: Float.self)
+                }
+                handler(Int(touches), x, y)
+            }
             return 0
         }
         for index in 0..<CFArrayGetCount(array) {
@@ -68,6 +83,8 @@ final class TrackpadTouches: @unchecked Sendable {
     }
 
     func stop() {
+        lock.lock(); users = max(0, users - 1); let remaining = users; lock.unlock()
+        guard remaining == 0 else { return }
         guard let handle, !devices.isEmpty else { return }
         if let unregister = dlsym(handle, "MTUnregisterContactFrameCallback"), let end = dlsym(handle, "MTDeviceStop") {
             typealias Unregister = @convention(c) (UnsafeMutableRawPointer, Callback) -> Void

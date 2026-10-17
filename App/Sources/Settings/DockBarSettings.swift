@@ -18,6 +18,10 @@ struct DockBarSettings: View {
                 Toggle("Show the Dock bar", isOn: $enabled)
                     .accessibilityIdentifier("dockbar-enabled")
                     .onChange(of: enabled) { controller.apply() }
+                if FluenceDockController.shared.isEnabled {
+                    Label("Paused while the Fluence Dock is on; its widgets show there instead.", systemImage: "pause.circle")
+                        .foregroundStyle(.secondary)
+                }
                 if enabled {
                     LabeledContent("Status") { statusLabel }
                     if controller.status == .needsAccessibility {
@@ -25,32 +29,34 @@ struct DockBarSettings: View {
                             .accessibilityIdentifier("dockbar-open-settings")
                     }
                 }
-            } header: {
-                Text("Dock Bar")
             } footer: {
                 Text("Adds widgets beside the macOS Dock at the same height. The bar follows the Dock: it moves when apps are added or removed, and hides while the Dock is hidden. It needs the Accessibility permission to see where the Dock is, and works with the Dock at the bottom of the screen.")
             }
 
             Section {
                 ForEach(host.packages) { package in packageRow(package) }
-                Button("Install Widget Package…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseFiles = false
-                    panel.canChooseDirectories = true
-                    panel.prompt = "Install"
-                    panel.message = "Choose a widget package folder (it contains extension.json)."
-                    guard panel.runModal() == .OK, let url = panel.url else { return }
-                    do {
-                        installMessage = "Copied “\(try host.install(from: url))”. Approve it below to load it."
-                    } catch {
-                        installMessage = "That folder isn't a Dock widget package: \(error.localizedDescription)"
+                LabeledContent("Add a package") {
+                    HStack {
+                        Button("Open Folder") {
+                            try? FileManager.default.createDirectory(at: ExternalDockWidgetHost.directory, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(ExternalDockWidgetHost.directory)
+                        }
+                        Button("Install…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = false
+                            panel.canChooseDirectories = true
+                            panel.prompt = "Install"
+                            panel.message = "Choose a widget package folder (it contains extension.json)."
+                            guard panel.runModal() == .OK, let url = panel.url else { return }
+                            do {
+                                installMessage = "Copied “\(try host.install(from: url))”. Approve it below to load it."
+                            } catch {
+                                installMessage = "That folder isn't a Dock widget package: \(error.localizedDescription)"
+                            }
+                            revision += 1
+                        }
+                        .accessibilityIdentifier("dockbar-install-package")
                     }
-                    revision += 1
-                }
-                .accessibilityIdentifier("dockbar-install-package")
-                Button("Open Widget Packages Folder") {
-                    try? FileManager.default.createDirectory(at: ExternalDockWidgetHost.directory, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(ExternalDockWidgetHost.directory)
                 }
                 if let installMessage { Text(installMessage).font(.callout).foregroundStyle(.secondary) }
             } header: {
@@ -91,6 +97,13 @@ struct DockBarSettings: View {
                                 .accessibilityLabel("Show \(widget.title)")
                                 .accessibilityIdentifier("dockbar-widget-" + widget.id)
                             if widget.id.hasPrefix("folder:") {
+                                Picker("Open as", selection: folderViewBinding(URL(fileURLWithPath: String(widget.id.dropFirst(7))))) {
+                                    ForEach(FolderView.allCases) { Text($0.title).tag($0) }
+                                }
+                                .labelsHidden()
+                                .frame(width: 110)
+                                .accessibilityLabel("Open \(widget.title) as")
+                                .accessibilityIdentifier("dockbar-folder-view-" + widget.title)
                                 Button {
                                     controller.removeFolder(URL(fileURLWithPath: String(widget.id.dropFirst(7))))
                                     revision += 1
@@ -122,7 +135,7 @@ struct DockBarSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
     }
 
     @ViewBuilder
@@ -167,6 +180,16 @@ struct DockBarSettings: View {
                 set: { controller.setWidget(widget.id, enabled: $0); revision += 1 })
     }
 
+    private func folderViewBinding(_ url: URL) -> Binding<FolderView> {
+        Binding(get: { controller.options(for: url).view },
+                set: { view in
+                    var options = controller.options(for: url)
+                    options.view = view
+                    controller.setOptions(options, for: url)
+                    revision += 1
+                })
+    }
+
     private func sideBinding(_ widget: DockWidget) -> Binding<DockWidget.Side> {
         Binding(get: { controller.side(for: widget) },
                 set: { controller.setSide($0, for: widget); revision += 1 })
@@ -199,7 +222,7 @@ struct DockBarSettings: View {
 extension SettingsPane {
     @MainActor static let dockBar = SettingsPane(
         id: "dock-bar", title: "Dock Bar", symbol: "dock.rectangle", tint: .mint,
-        group: "Dock Bar", subtitle: "A bar of live widgets that sits beside the macOS Dock.",
+        group: "Dock", subtitle: "A bar of live widgets that sits beside the macOS Dock.",
         content: { AnyView(DockBarSettings()) }
     )
 }

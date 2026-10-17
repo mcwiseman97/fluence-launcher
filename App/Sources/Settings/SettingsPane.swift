@@ -30,8 +30,8 @@ struct SettingsPane: Identifiable, Hashable {
 enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`).
     static var panes: [SettingsPane] {
-        let all = [.general, .appearance, .shortcuts, .radial, .appsAndSearch, .dockBar, .extensions, .extensionStore]
-            + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.finderCut, .quitOnClose, .smoothScroll]
+        let all = [.general, .appearance, .shortcuts, .gestures, .radial, .appsAndSearch, .fluenceDock, .dockBar, .notch, .extensions, .extensionStore]
+            + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.finderCut, .quitOnClose, .smoothScroll, .trackpadEdges]
             + [.scripts, .backup, .performance, .about]
         // Sidebar order: by group, then as listed, so related pages sit together.
         return all.enumerated().sorted {
@@ -43,7 +43,7 @@ enum SettingsRegistry {
 
     /// The sidebar sections, top to bottom: what each group of pages is for.
     static let groupOrder = [
-        "Launcher", "Dock Bar", "Extensions",
+        "Launcher", "Dock", "Notch", "Extensions",
         "Write & Clipboard", "Find & Calculate", "Mac & Windows", "AI", "About",
     ]
 }

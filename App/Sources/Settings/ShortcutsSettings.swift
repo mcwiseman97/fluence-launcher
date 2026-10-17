@@ -154,7 +154,7 @@ struct ShortcutsSettings: View {
                 Text("Give a tool a short alias to find it by typing, and a global shortcut to jump straight into it from anywhere, such as ⌃⌥D for Define Word.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
     }
 }
 

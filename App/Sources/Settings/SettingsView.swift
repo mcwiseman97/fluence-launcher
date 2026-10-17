@@ -31,6 +31,18 @@ struct SettingsView: View {
         return result
     }
 
+    /// A page opens with nothing focused. Left alone, the first text field on it (an alias, a name) takes the
+    /// cursor and shows a focus ring, as if it were waiting to be typed in.
+    private func releaseFocus() {
+        for delay in [0.0, 0.15] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.contains(Self.windowID) == true }) ?? NSApp.keyWindow,
+                      window.firstResponder is NSTextView else { return }
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
     private func applyRequest() {
         guard let id = navigator.request, SettingsRegistry.panes.contains(where: { $0.id == id }) else { return }
         selection = id
@@ -40,17 +52,34 @@ struct SettingsView: View {
     private func row(for pane: SettingsPane) -> some View {
         Label {
             Text(pane.title)
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
         } icon: {
             Image(systemName: pane.symbol)
-                .font(.system(size: 14, weight: .regular))
+                .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.secondary)
-                .frame(width: 22, height: 22)
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
         .tag(pane.id)
         .accessibilityLabel(pane.title)
         .accessibilityIdentifier("settings-nav-" + pane.id)
+    }
+
+    private var sidebarHeader: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Fluence").font(.system(size: 14, weight: .bold, design: .rounded))
+                Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 6)
+        .listRowSeparator(.hidden)
+        .accessibilityElement(children: .combine)
     }
 
     private let navigator = SettingsNavigator.shared
@@ -58,6 +87,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
+                sidebarHeader
                 // Offsets, not titles, identify sections: two of them have no title.
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     Section(section.title ?? "") {
@@ -68,58 +98,130 @@ struct SettingsView: View {
                 }
             }
             .listStyle(.sidebar)
+            .overlay {
+                if sections.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                }
+            }
             .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
-            .navigationSplitViewColumnWidth(min: 200, ideal: 225, max: 260)
+            .navigationSplitViewColumnWidth(min: 215, ideal: 240, max: 280)
             .accessibilityLabel("Settings sections")
         } detail: {
             if let pane {
-                VStack(spacing: 0) {
-                    if pane.showsHeader { PaneHeader(pane: pane) }
-                    pane.content()
-                }
-                // A readable column, centered, so the header lines up with the form below it.
-                .frame(maxWidth: pane.showsHeader ? 760 : .infinity)
-                .frame(maxWidth: .infinity)
-                .navigationTitle(pane.title)
-                .id(pane.id)
+                // Each page is a `.settingsPage` form: it reaches the window's edges, under the toolbar, and keeps
+                // its header and sections in one centered column.
+                pane.content()
+                    .environment(\.settingsPane, pane)
+                    .navigationTitle(pane.title)
+                    .id(pane.id)
             }
         }
         .frame(minWidth: 820, minHeight: 560)
-        .onAppear { applyRequest() }
+        .onAppear { applyRequest(); releaseFocus() }
         .onChange(of: navigator.request) { _, _ in applyRequest() }
+        .onChange(of: selection) { _, _ in releaseFocus() }
     }
 }
 
-/// The title block every page opens with: its icon tile, name and what it is for.
+// MARK: - Page layout
+
+extension EnvironmentValues {
+    /// The page being shown, so its form can draw the page's header.
+    @Entry var settingsPane: SettingsPane?
+}
+
+extension FormStyle where Self == SettingsPageFormStyle {
+    /// The layout every Settings page uses: the page header, then grouped sections, in a readable centered column.
+    static var settingsPage: SettingsPageFormStyle { SettingsPageFormStyle() }
+}
+
+struct SettingsPageFormStyle: FormStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SettingsPageForm(content: configuration.content)
+    }
+}
+
+private struct SettingsPageForm<Content: View>: View {
+    @Environment(\.settingsPane) private var pane
+    let content: Content
+
+    /// The widest the sections grow; past it the extra width becomes margin on both sides.
+    private static var columnWidth: CGFloat { 720 }
+
+    var body: some View {
+        GeometryReader { proxy in
+            Form {
+                if let pane, pane.showsHeader {
+                    // A bare row, not a section header: an empty section restyles the header of the one after it.
+                    Section {
+                        PaneHeader(pane: pane)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
+                content
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background { PaneBackdrop(tint: pane?.tint ?? .accentColor) }
+            // The form spans the whole detail column, so it scrolls under the toolbar's glass and its scroll bar sits
+            // at the window edge; only its content is held to the column.
+            .contentMargins(.horizontal, max(0, (proxy.size.width - Self.columnWidth) / 2), for: .scrollContent)
+        }
+    }
+}
+
+/// The title block every page opens with: its icon tile, name and what it is for. It scrolls with the page.
 private struct PaneHeader: View {
     let pane: SettingsPane
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Image(systemName: pane.symbol)
-                .font(.system(size: 19, weight: .regular))
+                .font(.system(size: 26, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.primary)
-                .frame(width: 42, height: 42)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                .shadow(color: pane.tint.opacity(0.45), radius: 14, y: 6)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(pane.title)
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle = pane.subtitle {
-                    Text(subtitle)
-                        .font(.callout)
+                    // Tool summaries are written as fragments; every page header reads as a sentence.
+                    Text(subtitle.last.map(\.isPunctuation) == true ? subtitle : subtitle + ".")
+                        .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 22)
-        .padding(.bottom, 4)
+        .textCase(nil)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings-header-" + pane.id)
+    }
+}
+
+/// The page backdrop: the window color with the page's tint glowing from two corners, as in Flow Dock.
+private struct PaneBackdrop: View {
+    let tint: Color
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(nsColor: .windowBackgroundColor)
+            RadialGradient(colors: [tint.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [tint.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 600)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 }

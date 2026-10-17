@@ -79,7 +79,7 @@ struct AppearanceSettings: View {
                 Text("The shortcut reminders along the bottom of the launcher.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
     }
 }
 
@@ -173,14 +173,16 @@ struct LauncherPreview: View {
             Circle().fill(.yellow).frame(width: compact ? 36 : 90).offset(x: compact ? -50 : -110, y: compact ? -16 : -40)
             Circle().fill(.cyan).frame(width: compact ? 28 : 70).offset(x: compact ? 52 : 130, y: compact ? 20 : 50)
             Rectangle().fill(.white.opacity(0.5)).frame(width: 12, height: 400).rotationEffect(.degrees(25)).offset(x: 40)
-            Text("Aa  Bb  Cc  Dd").font(.system(size: compact ? 16 : 40, weight: .heavy)).foregroundStyle(.white).offset(y: compact ? 30 : 76)
+            // Wholly behind the sample launcher: clear glass shows it and frosted glass blurs it away. Lower down it
+            // straddled the launcher's edge and was cut off by the preview's own.
+            Text("Aa  Bb  Cc  Dd").font(.system(size: compact ? 16 : 40, weight: .heavy)).foregroundStyle(.white.opacity(compact ? 0.55 : 1)).offset(y: compact ? 14 : 34)
         }
     }
 }
 
 extension SettingsPane {
     @MainActor static let appearance = SettingsPane(
-        id: "appearance", title: "Appearance", symbol: "paintbrush.fill", tint: .purple,
+        id: "appearance", title: "Appearance", symbol: "paintbrush", tint: .purple,
         group: "Launcher", subtitle: "How the launcher window looks: theme, glass and layout.",
         content: { AnyView(AppearanceSettings()) }
     )

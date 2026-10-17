@@ -169,7 +169,7 @@ struct ExtensionStoreSettings: View {
                 Text("Available")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .task { if store.index == nil { await store.refresh() } }
         .alert("Install “\(pending?.name ?? "")”?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { entry in
             Button(extensions.extensions.contains { $0.id == entry.id } ? "Update" : "Install") { Task { await store.install(entry, extensions: extensions) } }

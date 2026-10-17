@@ -42,23 +42,29 @@ struct AppsSearchSettings: View {
                 if scopeStore.scope.included.isEmpty {
                     Text("Nothing is searched for files. Add a location below.").foregroundStyle(.secondary)
                 }
-                Menu {
-                    ForEach(SearchScope.suggestedLocations.filter { FileManager.default.fileExists(atPath: $0.path) }, id: \.path) { place in
-                        Button(place.name) { scopeStore.include([place.path]) }
-                    }
-                    let volumes = SearchScope.externalVolumes()
-                    if !volumes.isEmpty {
+                HStack {
+                    Spacer()
+                    Menu {
+                        ForEach(SearchScope.suggestedLocations.filter { FileManager.default.fileExists(atPath: $0.path) }, id: \.path) { place in
+                            Button(place.name) { scopeStore.include([place.path]) }
+                        }
+                        let volumes = SearchScope.externalVolumes()
+                        if !volumes.isEmpty {
+                            Divider()
+                            ForEach(volumes, id: \.path) { volume in Button(volume.name + " (volume)") { scopeStore.include([volume.path]) } }
+                        }
                         Divider()
-                        ForEach(volumes, id: \.path) { volume in Button(volume.name + " (volume)") { scopeStore.include([volume.path]) } }
+                        Button("Choose Folder…") {
+                            ScopeStore.chooseFolders(message: "Choose folders the launcher may search") { scopeStore.include($0) }
+                        }
+                    } label: {
+                        Text("Add Location")
                     }
-                    Divider()
-                    Button("Choose Folder…") {
-                        ScopeStore.chooseFolders(message: "Choose folders the launcher may search") { scopeStore.include($0) }
-                    }
-                } label: {
-                    Label("Add Location", systemImage: "plus")
+                    .menuStyle(.button)
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .accessibilityIdentifier("scope-add-included")
                 }
-                .accessibilityIdentifier("scope-add-included")
             } header: {
                 Text("Included locations")
             } footer: {
@@ -72,12 +78,13 @@ struct AppsSearchSettings: View {
                 if scopeStore.scope.excluded.isEmpty {
                     Text("No folders are excluded.").foregroundStyle(.secondary)
                 }
-                Button {
-                    ScopeStore.chooseFolders(message: "Choose folders the launcher must never search") { scopeStore.exclude($0) }
-                } label: {
-                    Label("Exclude Folder…", systemImage: "minus")
+                HStack {
+                    Spacer()
+                    Button("Exclude Folder…") {
+                        ScopeStore.chooseFolders(message: "Choose folders the launcher must never search") { scopeStore.exclude($0) }
+                    }
+                    .accessibilityIdentifier("scope-add-excluded")
                 }
-                .accessibilityIdentifier("scope-add-excluded")
             } header: {
                 Text("Excluded folders")
             } footer: {
@@ -93,11 +100,14 @@ struct AppsSearchSettings: View {
                         Label((directory.path as NSString).abbreviatingWithTildeInPath, systemImage: "app.badge.checkmark")
                     }
                 }
-                Button("Rebuild App Index") {
-                    Task { await appIndex.reload() }
+                HStack {
+                    Spacer()
+                    Button("Reset Locations to Defaults") { scopeStore.reset() }
+                        .accessibilityIdentifier("scope-reset")
+                    Button("Rebuild App Index") {
+                        Task { await appIndex.reload() }
+                    }
                 }
-                Button("Reset Locations to Defaults") { scopeStore.reset() }
-                    .accessibilityIdentifier("scope-reset")
             } header: {
                 Text("Applications")
             } footer: {
@@ -137,7 +147,7 @@ struct AppsSearchSettings: View {
                 Text("History decides the order of results and what the launcher learns you pick for what you type.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .confirmationDialog(
             confirmation == .clearFavorites ? "Clear all favorites?" : "Reset launch history?",
             isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
