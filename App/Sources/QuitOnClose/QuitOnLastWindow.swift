@@ -37,6 +37,28 @@ final class QuitOnLastWindow {
 
     private(set) var exceptions: [String]
 
+    /// What this feature quit, newest first, so a surprise quit can be explained and the app added to the exceptions.
+    struct QuitRecord: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var bundleID: String
+        var name: String
+        var date: Date
+    }
+    static let logKey = "quitOnLastWindowLog"
+    private(set) var quitLog: [QuitRecord] = []
+
+    func clearLog() {
+        quitLog = []
+        UserDefaults.standard.removeObject(forKey: Self.logKey)
+    }
+
+    private func record(_ app: NSRunningApplication) {
+        guard let id = app.bundleIdentifier else { return }
+        quitLog.insert(QuitRecord(bundleID: id, name: app.localizedName ?? id, date: Date()), at: 0)
+        if quitLog.count > 30 { quitLog.removeLast(quitLog.count - 30) }
+        if let data = try? JSONEncoder().encode(quitLog) { UserDefaults.standard.set(data, forKey: Self.logKey) }
+    }
+
     /// `--quitonclose-log <file>`: record "would quit" lines instead of quitting (testing only).
     private static let dryRunLog: String? = {
         let arguments = CommandLine.arguments
@@ -45,15 +67,22 @@ final class QuitOnLastWindow {
     }()
 
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var scanInFlight = false
+    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
+    /// Whether each pid is an ordinary (regular-policy) app. `activationPolicy` is a LaunchServices round trip, so it is asked once per process.
+    @ObservationIgnored private var regularPids: [pid_t: Bool] = [:]
+    private static let scanQueue = DispatchQueue(label: "quitOnLastWindow.scan", qos: .utility)
     @ObservationIgnored private var hadWindows: Set<pid_t> = []
     @ObservationIgnored private var emptyChecks: [pid_t: Int] = [:]
 
     private init() {
         exceptions = UserDefaults.standard.stringArray(forKey: Self.exceptionsKey) ?? []
+        quitLog = UserDefaults.standard.data(forKey: Self.logKey).flatMap { try? JSONDecoder().decode([QuitRecord].self, from: $0) } ?? []
     }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
-    var isRunning: Bool { timer != nil }
+    var isRunning: Bool { running }
 
     // MARK: Exceptions
 
@@ -84,26 +113,74 @@ final class QuitOnLastWindow {
     // MARK: Lifecycle
 
     func sync() {
-        if isEnabled, timer == nil {
+        if isEnabled, !running {
+            running = true
             hadWindows = []
             emptyChecks = [:]
+            regularPids = [:]
             startInputMonitor()
-            timer = Timer.scheduledTimer(withTimeInterval: Self.dryRunLog == nil ? Self.interval : 0.1, repeats: true) { _ in
-                FeatureMeter.shared.time(.quitOnLastWindow) { MainActor.assumeIsolated { QuitOnLastWindow.shared.check() } }
-            }
-        } else if !isEnabled, timer != nil {
+            startWorkspaceObservers()
+            schedule()
+        } else if !isEnabled, running {
+            running = false
             timer?.invalidate()
             timer = nil
             stopInputMonitor()
+            stopWorkspaceObservers()
             hadWindows = []
             emptyChecks = [:]
+            regularPids = [:]
         }
+    }
+
+    /// One-shot scheduling: no repeating wake while nothing is happening. Quick follow-ups only while a click, key
+    /// press or app switch just happened (or an app is counting down); a slow safety pass otherwise.
+    private func schedule(after delay: TimeInterval? = nil) {
+        guard running else { return }
+        let now = Date()
+        let busy = emptyChecks.values.contains { $0 > 0 } || now < fastUntil
+        let wait = delay ?? (Self.dryRunLog != nil ? 0.1 : (busy ? Self.interval : Self.idleInterval))
+        if let timer, timer.isValid, timer.fireDate <= now.addingTimeInterval(wait) { return }
+        timer?.invalidate()
+        let t = Timer(timeInterval: wait, repeats: false) { _ in
+            MainActor.assumeIsolated { QuitOnLastWindow.shared.timerFired() }
+        }
+        t.tolerance = wait * 0.2
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func timerFired() {
+        timer = nil
+        FeatureMeter.shared.time(.quitOnLastWindow) { check() }
+    }
+
+    private func startWorkspaceObservers() {
+        guard workspaceObservers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        let names: [Notification.Name] = [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
+                                          NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification]
+        workspaceObservers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    let q = QuitOnLastWindow.shared
+                    q.fastUntil = Date().addingTimeInterval(6)
+                    q.schedule(after: Self.interval)
+                }
+            }
+        }
+    }
+
+    private func stopWorkspaceObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach { center.removeObserver($0) }
+        workspaceObservers = []
     }
 
     // MARK: Watching
 
     /// Processes that currently own at least one ordinary window.
-    private static func pidsWithWindows() -> Set<pid_t> {
+    nonisolated private static func pidsWithWindows() -> Set<pid_t> {
         guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return [] }
         var pids: Set<pid_t> = []
         for window in list {
@@ -121,12 +198,16 @@ final class QuitOnLastWindow {
     private var fastUntil = Date.distantPast
     private var lastFull = Date.distantPast
     private var inputMonitor: Any?
-    private static let idleInterval: TimeInterval = 2.5
+    private static let idleInterval: TimeInterval = 5
 
     private func startInputMonitor() {
         guard inputMonitor == nil else { return }
         inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .keyDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fastUntil = Date().addingTimeInterval(6) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.fastUntil = Date().addingTimeInterval(6)
+                self.schedule(after: Self.interval)
+            }
         }
     }
 
@@ -136,15 +217,40 @@ final class QuitOnLastWindow {
     }
 
     private func check() {
+        defer { schedule() }
         let now = Date()
         let pending = emptyChecks.values.contains { $0 > 0 }
         if !pending, now > fastUntil, now.timeIntervalSince(lastFull) < Self.idleInterval { return }
+        guard !scanInFlight else { return }
+        scanInFlight = true
         lastFull = now
-        let withWindows = Self.pidsWithWindows()
-        let me = ProcessInfo.processInfo.processIdentifier
-        let apps = NSWorkspace.shared.runningApplications.filter {
-            $0.activationPolicy == .regular && $0.processIdentifier != me && !$0.isTerminated
+        Self.scanQueue.async {
+            let withWindows = Self.pidsWithWindows()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let q = QuitOnLastWindow.shared
+                    q.scanInFlight = false
+                    guard q.running else { return }
+                    q.evaluate(withWindows)
+                    q.schedule()
+                }
+            }
         }
+    }
+
+    private func isRegular(_ app: NSRunningApplication) -> Bool {
+        let pid = app.processIdentifier
+        if let cached = regularPids[pid] { return cached }
+        let regular = app.activationPolicy == .regular
+        regularPids[pid] = regular
+        return regular
+    }
+
+    private func evaluate(_ withWindows: Set<pid_t>) {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let running = NSWorkspace.shared.runningApplications
+        let allPids = Set(running.map(\.processIdentifier))
+        let apps = running.filter { $0.processIdentifier != me && !$0.isTerminated && isRegular($0) }
         var live: Set<pid_t> = []
         for app in apps {
             let pid = app.processIdentifier
@@ -173,12 +279,14 @@ final class QuitOnLastWindow {
                         try? handle.close()
                     }
                 } else {
+                    record(app)
                     app.terminate()
                 }
             }
         }
         hadWindows.formIntersection(live)
         emptyChecks = emptyChecks.filter { live.contains($0.key) }
+        regularPids = regularPids.filter { allPids.contains($0.key) }
     }
 
     private static func trace(_ line: String) {

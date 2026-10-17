@@ -88,7 +88,7 @@ struct CaffeineOptions: View {
                 .accessibilityIdentifier("caffeine-start-on-launch")
             Toggle("Move the pointer slightly", isOn: $caffeine.movePointer)
                 .accessibilityIdentifier("caffeine-move-pointer")
-            Toggle("Left-click the menu bar icon to toggle keeping awake", isOn: $leftClick)
+            Toggle("Right-click the menu bar icon to toggle keeping awake", isOn: $leftClick)
                 .accessibilityIdentifier("caffeine-left-click")
             Toggle(isOn: $caffeine.lidClosed) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -268,7 +268,7 @@ struct CaffeineMenuSection: View {
                             .accessibilityIdentifier("menubar-caffeine-automation")
                         }
                         optionRow("cursorarrow.motionlines", "Move pointer slightly", $caffeine.movePointer, id: "menubar-caffeine-pointer")
-                        optionRow("cursorarrow.click", "Click the menu bar icon to toggle", $leftClick, id: "menubar-caffeine-leftclick")
+                        optionRow("cursorarrow.click", "Right-click the menu bar icon to toggle", $leftClick, id: "menubar-caffeine-leftclick")
                         Divider().opacity(0.2)
                         Divider().opacity(0.2)
                         VStack(alignment: .leading, spacing: 2) {

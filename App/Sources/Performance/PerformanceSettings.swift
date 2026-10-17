@@ -5,8 +5,18 @@ import SwiftUI
 struct PerformanceSettings: View {
     @State private var costs = FeatureCosts.shared
     @State private var memory = FluenceMemory.shared
+    @State private var dockController = FluenceDockController.shared
+    @State private var quiet = QuietMode.shared
+    @AppStorage(InputRouter.enabledKey) private var routerOn = true
 
-    private func mb(_ bytes: UInt64) -> String { String(format: "%.0f MB", Double(bytes) / 1_048_576) }
+    private func mb(_ bytes: UInt64) -> String {
+        if bytes == 0 { return "0 MB" }
+        let mega = Double(bytes) / 1_048_576
+        if mega < 1 {
+            return String(format: "%.1f MB", mega)
+        }
+        return String(format: "%.0f MB", mega)
+    }
 
     var body: some View {
         Form {
@@ -18,11 +28,79 @@ struct PerformanceSettings: View {
                 LabeledContent("Clipboard helper") {
                     Text(memory.total > memory.app ? mb(memory.total - memory.app) : "—").monospacedDigit().foregroundStyle(.secondary)
                 }
+                if dockController.isEnabled {
+                    LabeledContent("Fluence Dock (RAM)") {
+                        Text(costs.dockMemory == 0 ? "…" : mb(costs.dockMemory)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
                 LabeledContent("Processor, whole app") {
                     Text(String(format: "%.1f%% of one core", costs.appCPU)).monospacedDigit()
                 }
+                if dockController.isEnabled {
+                    LabeledContent("Fluence Dock (CPU)") {
+                        Text(String(format: "%.2f%% of one core", costs.dockCPU)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
             } header: { Text("Right now") } footer: {
-                Text("Memory is shared by the whole app, so it can't be split by feature. Idle features cost almost nothing; the table shows how much processor time each one actually used in the last 30 seconds.")
+                Text("Memory is shared by the whole app; Fluence Dock's memory is calculated from its window surfaces, display layers, and icon caches. The table shows processor time used in the last 30 seconds.")
+            }
+
+            Section {
+                LabeledContent("Status") {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(dockController.isEnabled ? Color.green : Color.secondary)
+                            .frame(width: 8, height: 8)
+                        Text(dockController.isEnabled ? "On" : "Off")
+                            .foregroundStyle(dockController.isEnabled ? .primary : .secondary)
+                    }
+                }
+                LabeledContent("Memory (RAM)") {
+                    Text(dockController.isEnabled ? (costs.dockMemory == 0 ? "…" : mb(costs.dockMemory)) : "—")
+                        .monospacedDigit()
+                        .foregroundStyle(dockController.isEnabled ? .primary : .secondary)
+                }
+                LabeledContent("Processor (CPU)") {
+                    Text(dockController.isEnabled ? String(format: "%.2f%% of one core", costs.dockCPU) : "—")
+                        .monospacedDigit()
+                        .foregroundStyle(costs.dockCPU > 2 ? Color.orange : (dockController.isEnabled ? .primary : .secondary))
+                }
+                HStack {
+                    Spacer()
+                    Button("Fluence Dock Settings") {
+                        SettingsNavigator.shared.request = "fluence-dock"
+                    }
+                    .buttonStyle(.borderless)
+                }
+            } header: {
+                HStack(spacing: 6) {
+                    Image(systemName: "dock.arrow.up.rectangle")
+                    Text("Fluence Dock")
+                }
+            } footer: {
+                Text("Fluence Dock RAM covers window backing stores across displays, UI surfaces, and cached application icons. Processor shows actual time used in the last 30 seconds.")
+            }
+
+            Section {
+                Toggle("Quiet mode", isOn: Binding(get: { quiet.manual }, set: { quiet.manual = $0 }))
+                Toggle("Quiet automatically in Low Power Mode, and while the screen is locked or asleep",
+                       isOn: Binding(get: { quiet.automatic }, set: { quiet.automatic = $0 }))
+                if quiet.isQuiet {
+                    Label("Quiet now: \(quiet.reason ?? "")", systemImage: "moon.zzz").foregroundStyle(.secondary)
+                }
+                if let worst = costs.rows.first(where: { $0.isOn && $0.cpu > 0.05 }) {
+                    LabeledContent("Busiest feature") {
+                        HStack {
+                            Text("\(worst.feature.title), \(String(format: "%.2f", worst.cpu))%").foregroundStyle(.secondary)
+                            Button("Open its settings") { SettingsNavigator.shared.request = worst.feature.settingsPane }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                Toggle("Shared input router (Hyper key, Finder cut and paste, typing help)", isOn: $routerOn)
+                    .accessibilityIdentifier("input-router-toggle")
+            } header: { Text("Quiet mode") } footer: {
+                Text("Pauses the notch's message, banner and usage checks, the weather, and slows widget refreshes. Everything resumes when quiet mode ends. The input router watches keys on its own thread so typing never waits on the app; turn it off (then reopen Fluence) to give each feature its own tap again.")
             }
 
             Section {
@@ -31,10 +109,17 @@ struct PerformanceSettings: View {
                         Image(systemName: row.feature.symbol).frame(width: 22).foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.feature.title)
-                            Text(row.isOn ? (row.events > 0 ? "\(row.events) events in 30 s" : "On, idle") : "Off")
+                            Text(row.isOn ? (row.events > 0 ? "\(row.events) events in 30 s" : "On, idle") + (row.tapDisables > 0 ? " · input tap was switched off \(row.tapDisables)×" : "") : "Off")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if let mem = row.memory, row.isOn {
+                            Text(mb(mem))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .help("Estimated memory footprint")
+                        }
                         Text(row.isOn ? String(format: "%.2f%%", row.cpu) : "—")
                             .monospacedDigit().foregroundStyle(row.cpu > 2 ? Color.orange : .secondary)
                             .frame(width: 64, alignment: .trailing)
@@ -51,7 +136,7 @@ struct PerformanceSettings: View {
                             costs.featuresCPU, costs.appCPU))
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { costs.start(); memory.start() }
         .onDisappear { costs.stop(); memory.stop() }
     }

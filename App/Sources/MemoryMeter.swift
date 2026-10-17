@@ -54,19 +54,38 @@ final class FluenceMemory {
     /// This process, plus every process that runs from inside this app's bundle (its XPC helpers).
     nonisolated private static func read() -> (total: UInt64, app: UInt64) {
         let own = footprint(of: getpid())
-        let bundle = Bundle.main.bundlePath
         var total = own
+        for pid in helperPIDs() { total += footprint(of: pid) }
+        return (total, own)
+    }
+
+    /// The helper pids found by the last full walk of the process table. The walk (a path lookup per process on the
+    /// Mac) repeats only every half minute; in between, the known pids are read directly.
+    nonisolated(unsafe) private static var knownHelpers: [pid_t] = []
+    nonisolated(unsafe) private static var walkedAt = Date.distantPast
+    nonisolated(unsafe) private static let walkLock = NSLock()
+
+    nonisolated private static func helperPIDs() -> [pid_t] {
+        walkLock.lock(); defer { walkLock.unlock() }
+        if Date().timeIntervalSince(walkedAt) < 30 {
+            // Keep only pids that still run from this bundle's helpers (a vanished one reads as 0 anyway).
+            return knownHelpers.filter { kill($0, 0) == 0 }
+        }
+        walkedAt = Date()
+        let bundle = Bundle.main.bundlePath
         let capacity = Int(proc_listallpids(nil, 0))
-        guard capacity > 0 else { return (own, own) }
+        guard capacity > 0 else { knownHelpers = []; return [] }
         var pids = [pid_t](repeating: 0, count: capacity + 16)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
         var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        var found: [pid_t] = []
         for pid in pids.prefix(max(count, 0)) where pid > 0 && pid != getpid() {
             let length = proc_pidpath(pid, &path, UInt32(path.count))
             guard length > 0, String(cString: path).hasPrefix(bundle + "/") else { continue }
-            total += footprint(of: pid)
+            found.append(pid)
         }
-        return (total, own)
+        knownHelpers = found
+        return found
     }
 }
 

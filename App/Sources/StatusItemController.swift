@@ -2,17 +2,18 @@ import AppKit
 import FluenceTools
 import Observation
 
-/// The menu bar icon. A left click toggles Caffeine (unless switched off in Settings → Caffeine);
-/// a right click, or a left click with that option off, opens the menu panel.
+/// The menu bar icon. A left click opens the menu panel; a right click (or Control-click) toggles Caffeine, unless
+/// that is switched off in Settings → Caffeine, in which case it opens the panel too.
 @MainActor
 final class StatusItemController: NSObject {
+    /// The key keeps its old name so the saved choice still applies: it now means "the icon's secondary click toggles".
     static let leftClickTogglesKey = "menuBarLeftClickCaffeine"
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private weak var appDelegate: AppDelegate?
     private var panel: MenuBarPanelController?
 
-    static var leftClickToggles: Bool {
+    static var rightClickToggles: Bool {
         UserDefaults.standard.object(forKey: leftClickTogglesKey) as? Bool ?? true
     }
 
@@ -27,6 +28,10 @@ final class StatusItemController: NSObject {
         item.behavior = []
         refresh()
         track()
+        // Test runs: `--show-menubar-panel` opens the menu panel shortly after launch.
+        if CommandLine.arguments.contains("--show-menubar-panel") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.showMenu() }
+        }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -62,17 +67,17 @@ final class StatusItemController: NSObject {
         }
         item.button?.image = image
         item.button?.toolTip = caffeine.isActive
-            ? "Caffeine is on. Click to turn it off, right-click for the menu."
-            : "Fluence Launcher. Click to keep your Mac awake, right-click for the menu."
+            ? (Self.rightClickToggles ? "Caffeine is on. Click for the menu, right-click to turn it off." : "Caffeine is on. Click for the menu.")
+            : (Self.rightClickToggles ? "Fluence Launcher. Click for the menu, right-click to keep your Mac awake." : "Fluence Launcher. Click for the menu.")
     }
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         let isRightClick = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
-        if isRightClick || !Self.leftClickToggles {
-            showMenu()
-        } else {
+        if isRightClick, Self.rightClickToggles {
             toggleCaffeine()
+        } else {
+            showMenu()
         }
     }
 

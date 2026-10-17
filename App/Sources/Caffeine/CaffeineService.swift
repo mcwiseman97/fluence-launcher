@@ -182,6 +182,7 @@ final class CaffeineService {
         heartbeat = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
             MainActor.assumeIsolated { CaffeineService.shared.saveSession() }
         }
+        heartbeat?.tolerance = 6
     }
 
     func stop() {
@@ -274,6 +275,7 @@ final class CaffeineService {
                 automationTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
                     MainActor.assumeIsolated { CaffeineService.shared.evaluateAutomation() }
                 }
+                automationTimer?.tolerance = 0.6
             }
             evaluateAutomation()
         } else {
@@ -314,6 +316,7 @@ final class CaffeineService {
             nudgeTimer = Timer.scheduledTimer(withTimeInterval: 50, repeats: true) { _ in
                 MainActor.assumeIsolated { CaffeineService.shared.nudge() }
             }
+            nudgeTimer?.tolerance = 10
         } else if !wanted {
             nudgeTimer?.invalidate()
             nudgeTimer = nil
