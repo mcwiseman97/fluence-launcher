@@ -12,12 +12,32 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>de</string>
+		<string>ja</string>
+		<string>zh-Hans</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mcwiseman.FluenceLauncher.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fluence</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
@@ -25,18 +45,28 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V.</string>
+	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source. Fluence Notch sends a reply through Messages when you answer a text there.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.</string>
+	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output, and so Fluence Notch's visualizer can follow the music that is playing. Audio is never recorded or saved.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Fluence Notch can show the names of the people who text you instead of their numbers. Contacts are read on this Mac only.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Fluence Notch shows the weather where you are when you turn on “Use this Mac's location”. Only the coordinates are sent, to Open-Meteo.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Fluence Notch shows the weather where you are when you turn on “Use this Mac's location”. Only the coordinates are sent, to Open-Meteo.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Fluence Launcher listens when you press the microphone in Jarvis, so you can speak a request. Audio is recognized on this Mac and is never saved.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
 	<key>NSRemindersUsageDescription</key>
 	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Fluence Launcher turns what you say to Jarvis into text using Apple's on-device speech recognition.</string>
 </dict>
 </plist>

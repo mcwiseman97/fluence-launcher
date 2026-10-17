@@ -48,11 +48,11 @@ public struct AIClient: Sendable {
         case .anthropic:
             path = "v1/messages"
             body = ["model": model, "max_tokens": 4096, "stream": true,
-                    "messages": turns.map { ["role": $0.role.rawValue, "content": $0.content] }]
+                    "messages": turns.map { ["role": $0.role.rawValue, "content": Self.anthropicContent($0)] }]
             if !trimmedSystem.isEmpty { body["system"] = trimmedSystem }
         case .openAICompatible:
             path = "chat/completions"
-            var messages = turns.map { ["role": $0.role.rawValue, "content": $0.content] }
+            var messages: [[String: Any]] = turns.map { ["role": $0.role.rawValue, "content": Self.openAIContent($0)] }
             if !trimmedSystem.isEmpty { messages.insert(["role": "system", "content": trimmedSystem], at: 0) }
             body = ["model": model, "stream": true, "messages": messages]
         }
@@ -60,6 +60,23 @@ public struct AIClient: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 120
         return request
+    }
+
+    /// Plain text, or text plus pictures in each API's own block format. Pictures go first, as providers advise.
+    private static func anthropicContent(_ turn: ChatTurn) -> Any {
+        guard let images = turn.images, !images.isEmpty else { return turn.content }
+        let blocks: [[String: Any]] = images.map {
+            ["type": "image", "source": ["type": "base64", "media_type": $0.mediaType, "data": $0.data.base64EncodedString()]]
+        }
+        return blocks + [["type": "text", "text": turn.content]]
+    }
+
+    private static func openAIContent(_ turn: ChatTurn) -> Any {
+        guard let images = turn.images, !images.isEmpty else { return turn.content }
+        let blocks: [[String: Any]] = images.map {
+            ["type": "image_url", "image_url": ["url": "data:\($0.mediaType);base64,\($0.data.base64EncodedString())"]]
+        }
+        return blocks + [["type": "text", "text": turn.content]]
     }
 
     // MARK: Models

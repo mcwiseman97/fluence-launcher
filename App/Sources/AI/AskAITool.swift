@@ -72,13 +72,14 @@ struct AskAIOptions: View {
                 }
                 keyRow
                 HStack {
-                    Button(checking ? "Checking…" : "Discover Models") { Task { await discover() } }
-                        .disabled(checking)
-                        .accessibilityIdentifier("ai-discover")
                     if let status {
                         Text(status).foregroundStyle(statusIsError ? .red : .secondary).lineLimit(3)
                             .accessibilityIdentifier("ai-status")
                     }
+                    Spacer()
+                    Button(checking ? "Checking…" : "Discover Models") { Task { await discover() } }
+                        .disabled(checking)
+                        .accessibilityIdentifier("ai-discover")
                 }
             }
         } header: { Text("Providers") } footer: {

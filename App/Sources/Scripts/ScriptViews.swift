@@ -132,10 +132,11 @@ struct ScriptSettings: View {
                         .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
                 HStack {
-                    Button("Open Folder") { NSWorkspace.shared.open(ScriptLibrary.folder) }
+                    Spacer()
                     Button("Add Sample Scripts") { ScriptLibrary.shared.createSamples() }
                         .accessibilityIdentifier("scripts-samples")
                     Button("Refresh") { library.refresh(force: true) }
+                    Button("Open Folder") { NSWorkspace.shared.open(ScriptLibrary.folder) }
                 }
             } header: { Text("Scripts") } footer: {
                 Text("Put a shell, Python, AppleScript, JavaScript or Ruby file in the folder and start it with a header such as “# @fluence.title Say Hello”. It then shows up in the launcher. Add “# @fluence.argument1 Name” to ask for input, and “# @fluence.mode copy” to copy what it prints. Scripts only run when you choose them.")
@@ -159,7 +160,7 @@ struct ScriptSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { library.refresh(force: true) }
     }
 }

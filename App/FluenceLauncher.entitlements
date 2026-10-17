@@ -8,7 +8,17 @@
     <!-- Peripheral Matrix reads Bluetooth LE battery levels. -->
     <key>com.apple.security.device.bluetooth</key>
     <true/>
+    <!-- Empty Trash on the Fluence Dock and Finder cut/paste ask Finder through Apple Events; the hardened runtime
+         blocks them silently unless this is declared. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
+    <!-- Fluence Notch's weather can use this Mac's location when that is switched on. -->
+    <key>com.apple.security.personal-information.location</key>
+    <true/>
+    <!-- Fluence Notch's Messages page shows contact names instead of numbers. -->
+    <key>com.apple.security.personal-information.addressbook</key>
+    <true/>
 </dict>
 </plist>

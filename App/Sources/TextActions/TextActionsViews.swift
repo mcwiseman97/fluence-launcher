@@ -128,7 +128,8 @@ struct TextActionsPaletteView: View {
 
             HStack(spacing: 14) {
                 Text(model.canReplace ? "↩ Replace selection" : "↩ Copy")
-                Text("⌘↩ Copy")
+                // Without a selection to replace, Return already copies; the second hint would only repeat it.
+                if model.canReplace { Text("⌘↩ Copy") }
                 Spacer()
                 Text("esc Close")
             }

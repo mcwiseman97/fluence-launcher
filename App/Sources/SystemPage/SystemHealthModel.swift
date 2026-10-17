@@ -11,10 +11,21 @@ struct AppUsage: Identifiable {
         static func < (a: Concern, b: Concern) -> Bool { a.rawValue < b.rawValue }
     }
 
+    /// One kind of process inside the app ("Web Content", "Dia Helper (Renderer)"), with all of that kind added up.
+    struct Part: Identifiable {
+        let name: String
+        var count: Int
+        var cpu: Double
+        var footprint: UInt64
+        var id: String { name }
+    }
+
     let id: String
     let name: String
     let bundlePath: String?
     var pids: [pid_t]
+    /// What the totals are made of, for the breakdown shown when the row is opened.
+    var parts: [Part] = []
     var uid: uid_t
     var cpu: Double
     var footprint: UInt64
@@ -118,10 +129,12 @@ final class SystemHealthModel {
 
         var groups: [String: AppUsage] = [:]
         var lead: [String: (pid: pid_t, cpu: Double)] = [:]
+        var parts: [String: [String: AppUsage.Part]] = [:]
         let me = ProcessInfo.processInfo.processIdentifier
         let myUID = getuid()
+        let byPID = Dictionary(samples.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         for sample in samples {
-            let (key, name, bundle) = Self.group(sample)
+            let (key, name, bundle) = Self.group(sample, among: byPID)
             var usage = groups[key] ?? AppUsage(id: key, name: name, bundlePath: bundle, pids: [], uid: sample.uid,
                                                 cpu: 0, footprint: 0, canQuit: sample.uid == myUID && sample.readable,
                                                 leadPID: sample.pid)
@@ -132,6 +145,12 @@ final class SystemHealthModel {
             let currentLead = lead[key]?.cpu ?? -1
             if sample.cpu > currentLead || (currentLead < 0) { lead[key] = (sample.pid, sample.cpu); usage.leadPID = sample.pid }
             groups[key] = usage
+            let partName = Self.partName(sample)
+            var part = parts[key]?[partName] ?? AppUsage.Part(name: partName, count: 0, cpu: 0, footprint: 0)
+            part.count += 1
+            part.cpu += sample.cpu
+            part.footprint += sample.footprint
+            parts[key, default: [:]][partName] = part
         }
 
         let totalMemory = Double(ProcessInfo.processInfo.physicalMemory)
@@ -162,6 +181,7 @@ final class SystemHealthModel {
                 usage.concern = max(usage.concern, .watch)
                 usage.reason = usage.reason ?? "Using \(Self.bytes(usage.footprint)) of memory."
             }
+            usage.parts = parts[key].map { Array($0.values) } ?? []
             result.append(usage)
         }
         // Forget timers for apps that are gone.
@@ -350,19 +370,34 @@ final class SystemHealthModel {
 
     // MARK: Helpers
 
-    /// Which app a process belongs to: its outermost `.app` bundle, or the process itself.
-    private static func group(_ sample: ProcessSample) -> (key: String, name: String, bundle: String?) {
-        var bundle: String?
-        if let range = sample.path.range(of: ".app/") {
-            bundle = String(sample.path[..<range.lowerBound]) + ".app"
-        } else if sample.path.hasSuffix(".app") {
-            bundle = sample.path
+    /// Which app a process belongs to: its outermost `.app` bundle, or the process itself. A system helper that runs
+    /// from outside any app (Safari's Web Content processes live inside WebKit) goes with the app it is working for.
+    private static func group(_ sample: ProcessSample, among all: [pid_t: ProcessSample]) -> (key: String, name: String, bundle: String?) {
+        var bundle = bundlePath(of: sample.path)
+        if bundle == nil, sample.path.contains(".xpc/"), sample.responsible != sample.pid,
+           let owner = all[sample.responsible], owner.uid == sample.uid {
+            bundle = bundlePath(of: owner.path)
         }
         if let bundle {
             let name = ((bundle as NSString).lastPathComponent as NSString).deletingPathExtension
             return (bundle, name, bundle)
         }
         return ("\(sample.uid):\(sample.name)", sample.name, nil)
+    }
+
+    private static func bundlePath(of path: String) -> String? {
+        if let range = path.range(of: ".app/") { return String(path[..<range.lowerBound]) + ".app" }
+        return path.hasSuffix(".app") ? path : nil
+    }
+
+    /// A process's name as a line in the breakdown. WebKit's helpers get the names Activity Monitor uses.
+    private static func partName(_ sample: ProcessSample) -> String {
+        switch (sample.path as NSString).lastPathComponent {
+        case "com.apple.WebKit.WebContent": "Web Content"
+        case "com.apple.WebKit.Networking": "Networking"
+        case "com.apple.WebKit.GPU": "Graphics and Media"
+        default: sample.name
+        }
     }
 
     static func bytes(_ value: UInt64) -> String {

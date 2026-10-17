@@ -190,6 +190,7 @@ struct SystemTab: View {
             }
             Text("\(app.processCount) process\(app.processCount == 1 ? "" : "es") · \(app.cores(coreCount: model.cores)) · pid \(String(app.leadPID))")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
+            if app.processCount > 1 { breakdown(app) }
             if confirmingForce == app.id {
                 HStack(spacing: 8) {
                     Text("Force quit \(app.name)? Unsaved work will be lost.").font(.system(size: 11))
@@ -218,6 +219,35 @@ struct SystemTab: View {
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 10).padding(.leading, 36)
+    }
+
+    /// What the app's totals are made of: each kind of process it runs, biggest first.
+    private func breakdown(_ app: AppUsage) -> some View {
+        let sorted = app.parts.sorted { sort == .cpu ? $0.cpu > $1.cpu : $0.footprint > $1.footprint }
+        let shown = sorted.prefix(6)
+        let rest = sorted.dropFirst(6)
+        return VStack(spacing: 4) {
+            ForEach(shown) { part in
+                breakdownLine(part.count > 1 ? "\(part.name) × \(part.count)" : part.name, cpu: part.cpu, footprint: part.footprint)
+            }
+            if !rest.isEmpty {
+                breakdownLine("\(rest.reduce(0) { $0 + $1.count }) more", cpu: rest.reduce(0) { $0 + $1.cpu },
+                              footprint: rest.reduce(0) { $0 + $1.footprint })
+            }
+        }
+        .accessibilityIdentifier("system-breakdown")
+    }
+
+    private func breakdownLine(_ name: String, cpu: Double, footprint: UInt64) -> some View {
+        HStack(spacing: 6) {
+            Text(name).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(sort == .cpu ? "\(Int(cpu.rounded()))%" : SystemHealthModel.bytes(footprint)).monospacedDigit()
+            Text(sort == .cpu ? SystemHealthModel.bytes(footprint) : "\(Int(cpu.rounded()))%")
+                .foregroundStyle(.tertiary).monospacedDigit().frame(width: 58, alignment: .trailing)
+        }
+        .font(.system(size: 11)).foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 
     private func pill(_ title: String, destructive: Bool = false, id: String, action: @escaping () -> Void) -> some View {

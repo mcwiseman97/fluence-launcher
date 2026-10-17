@@ -15,5 +15,10 @@ struct FluenceLauncherApp: App {
         }
         .defaultSize(width: 820, height: 580)
         .windowResizability(.contentMinSize)
+        // Settings opens only when asked for, never at launch, on reopen or from window restoration.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        // fluence:// links are handled by the app delegate; they must not open the Settings window.
+        .handlesExternalEvents(matching: [])
     }
 }

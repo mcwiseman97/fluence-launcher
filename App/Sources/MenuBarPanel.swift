@@ -67,7 +67,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .features: "Features"
-        case .dock: "Dock Bar"
+        case .dock: "Dock"
         case .cleaner: "Cleaner"
         case .uninstall: "Uninstall"
         case .system: "System"
@@ -105,7 +105,10 @@ struct MenuBarPanelView: View {
                             SettingsNavigator.shared.request = pane
                             openSettings()
                         })
-                case .dock: DockTab()
+                case .dock: DockTab(close: close, openPane: { pane in
+                        SettingsNavigator.shared.request = pane
+                        openSettings()
+                    })
                 case .cleaner: CleanerTab()
                 case .uninstall: UninstallTab()
                 case .system: SystemTab()
@@ -115,9 +118,20 @@ struct MenuBarPanelView: View {
             footer
         }
         .padding(16)
+        // Scroll bars are noise in a panel this size; each tab's are hidden as it appears.
+        .onChange(of: tab) {
+            for delay in [0.02, 0.25] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    for window in NSApp.windows where window is DockPopoverPanel {
+                        if let view = window.contentView { DockBarController.hideScrollers(in: view) }
+                    }
+                }
+            }
+        }
         .frame(width: MenuBarPanelController.size.width, height: MenuBarPanelController.size.height)
         .background { FrostedSurface(cornerRadius: 26) }
         .preferredColorScheme(.dark)
+        .onAppear { BatteryModel.shared.start() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Fluence Launcher menu")
     }
@@ -131,7 +145,8 @@ struct MenuBarPanelView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Fluence Launcher").font(.title3.weight(.semibold))
-                Text("Your Mac, at a glance.").font(.callout).foregroundStyle(.secondary)
+                Text(statusLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .accessibilityIdentifier("menubar-status")
             }
             Spacer(minLength: 0)
             Button {
@@ -144,6 +159,15 @@ struct MenuBarPanelView: View {
             .help("See what each feature costs")
         }
         .padding(.horizontal, 4)
+    }
+
+    /// What is on right now, in a few words: which dock, whether the Mac is being kept awake, and the battery.
+    private var statusLine: String {
+        var parts = [FluenceDockController.shared.isEnabled ? "Fluence Dock" : "macOS Dock"]
+        if CaffeineService.shared.isActive { parts.append("Awake") }
+        let battery = BatteryModel.shared.reading
+        if battery.present { parts.append("\(battery.percent)%\(battery.charging ? " charging" : "")") }
+        return parts.joined(separator: " · ")
     }
 
     private var tabBar: some View {
@@ -207,6 +231,8 @@ private struct FeaturesTab: View {
     @State private var settings = ToolSettings.shared
     private let caffeine = CaffeineService.shared
     @FocusState private var searchFocused: Bool
+    @AppStorage(GestureStore.enabledKey) private var gestures = true
+    @AppStorage(CommandTabService.enabledKey) private var commandTab = true
 
     private var tools: [LauncherTool] {
         let needle = query.trimmingCharacters(in: .whitespaces)
@@ -241,11 +267,28 @@ private struct FeaturesTab: View {
                 quick("Snippets", symbol: "text.badge.plus", id: "snippets")
                 quick("Text Grab", symbol: "text.viewfinder", id: "text-grab")
             }
+            HStack(spacing: 8) {
+                quick("Capture", symbol: "viewfinder", id: "screenshot-area")
+                quick("To Phone", symbol: "iphone.and.arrow.forward", id: "screenshot-phone")
+                quick("Windows", symbol: "square.on.square", id: "window-switcher")
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if query.isEmpty {
                         CaffeineMenuSection()
+                        Text("SWITCHES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.leading, 6)
+                        VStack(spacing: 0) {
+                            row(symbol: "scribble.variable", tint: .orange, title: "Draw gestures while holding ⌘",
+                                id: "menubar-switch-gestures", isOn: $gestures)
+                            Divider().opacity(0.2).padding(.leading, 48)
+                            row(symbol: "square.on.square", tint: .gray, title: "Window switcher on ⌘Tab",
+                                id: "menubar-switch-commandtab", isOn: $commandTab)
+                        }
+                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .onChange(of: gestures) { GestureService.shared.apply() }
+                        .onChange(of: commandTab) { CommandTabService.shared.apply() }
                         KeyboardCleaningCard()
                     }
                     Text("FEATURES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
@@ -308,10 +351,16 @@ private struct FeaturesTab: View {
     }
 }
 
-// MARK: Dock bar
+// MARK: Dock
 
+/// The dock in use: the Fluence Dock with its profile and tiles, or the widget bar beside the macOS Dock.
 private struct DockTab: View {
-    @AppStorage(DockBarController.enabledKey) private var enabled = false
+    let close: () -> Void
+    let openPane: (String) -> Void
+    @AppStorage(FluenceDockController.enabledKey) private var fluence = false
+    @AppStorage(DockBarController.enabledKey) private var bar = false
+    @State private var store = DockProfileStore.shared
+    @State private var dock = FluenceDockController.shared
     @State private var refresh = 0
     private let controller = DockBarController.shared
 
@@ -319,43 +368,160 @@ private struct DockTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 card {
-                    HStack {
-                        Label("Show the Dock bar", systemImage: "dock.rectangle")
+                    HStack(spacing: 12) {
+                        Image(systemName: "dock.arrow.up.rectangle").frame(width: 22).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Use the Fluence Dock")
+                            Text(fluence ? "The macOS Dock is hidden" : "The macOS Dock is showing").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Toggle("Show the Dock bar", isOn: $enabled)
+                        Toggle("Use the Fluence Dock", isOn: $fluence)
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                            .accessibilityIdentifier("menubar-dockbar-enabled")
-                            .onChange(of: enabled) { _, _ in controller.apply() }
+                            .accessibilityIdentifier("menubar-fluence-dock")
+                            .onChange(of: fluence) { _, _ in dock.apply() }
                     }
                     .padding(12)
                 }
-                Text("WIDGETS").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 6)
-                card {
-                    let widgets = controller.allWidgets()
-                    VStack(spacing: 0) {
-                        ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
-                            if index > 0 { Divider().opacity(0.25).padding(.leading, 40) }
-                            HStack(spacing: 12) {
-                                Image(systemName: widget.symbol).frame(width: 22).foregroundStyle(.secondary)
-                                Text(widget.title).lineLimit(1)
-                                Spacer(minLength: 8)
-                                Toggle(widget.title, isOn: Binding(
-                                    get: { _ = refresh; return controller.isWidgetEnabled(widget.id) },
-                                    set: { controller.setWidget(widget.id, enabled: $0); refresh += 1 }
-                                ))
-                                .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                                .accessibilityIdentifier("menubar-widget-" + widget.id)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .opacity(enabled ? 1 : 0.5)
-                        }
-                    }
-                }
-                Text("More widget options, such as which side of the Dock each one sits on, are in Settings → Dock Bar.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
+                if fluence { fluenceSection } else { barSection }
             }
         }
         .scrollIndicators(.hidden)
+        .onAppear { dock.layoutForSettings() }
+    }
+
+    // MARK: Fluence Dock
+
+    @ViewBuilder
+    private var fluenceSection: some View {
+        let displays = dock.connected
+        heading(displays.count == 1 ? "PROFILE" : "PROFILE FOR EACH DISPLAY")
+        card {
+            VStack(spacing: 0) {
+                ForEach(Array(displays.enumerated()), id: \.element.id) { index, display in
+                    if index > 0 { Divider().opacity(0.25).padding(.leading, 40) }
+                    HStack(spacing: 12) {
+                        Image(systemName: "display").frame(width: 22).foregroundStyle(.secondary)
+                        Text(display.name).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Picker("Profile for \(display.name)", selection: Binding(
+                            get: { store.assignment(forDisplay: display.id) },
+                            set: { store.assign($0, toDisplay: display.id) }
+                        )) {
+                            Text("Default (\(store.profile(store.defaultProfileID)?.name ?? "Dock"))").tag("")
+                            ForEach(store.profiles) { Text($0.name).tag($0.id.uuidString) }
+                            Divider()
+                            Text("No Dock").tag(DockProfileStore.noDock)
+                        }
+                        .labelsHidden().controlSize(.small).fixedSize()
+                        .accessibilityIdentifier("menubar-profile-" + display.id)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            }
+        }
+        if let profile = displays.first.flatMap({ store.profile(forDisplay: $0.id) }) {
+            HStack(spacing: 8) {
+                action("Edit on the Dock", symbol: "square.and.pencil", id: "menubar-dock-edit") {
+                    close()
+                    dock.setEditing(profile.id)
+                }
+                action("Dock Settings", symbol: "gearshape", id: "menubar-dock-settings") { openPane("fluence-dock") }
+            }
+            heading("WIDGETS ON “\(profile.name.uppercased())”")
+            card {
+                let widgets = controller.allWidgets()
+                VStack(spacing: 0) {
+                    ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
+                        if index > 0 { Divider().opacity(0.25).padding(.leading, 40) }
+                        widgetRow(widget, isOn: Binding(
+                            get: { store.profile(profile.id)?.allItems.contains { $0.kind == .widget && $0.ref == widget.id } ?? false },
+                            set: { on in
+                                store.update(profile.id) { profile in
+                                    if on {
+                                        if !profile.allItems.contains(where: { $0.kind == .widget && $0.ref == widget.id }) { profile.items.append(.widget(widget.id)) }
+                                    } else {
+                                        for index in profile.pages.indices { profile.pages[index].removeAll { $0.kind == .widget && $0.ref == widget.id } }
+                                    }
+                                }
+                            }
+                        ), id: "menubar-tile-" + widget.id)
+                    }
+                }
+            }
+            note("A widget switched on here goes at the end of the dock. Use Edit on the Dock to move it or make it wide.")
+        } else {
+            note("This display is set to have no dock.")
+        }
+    }
+
+    // MARK: Widget bar beside the macOS Dock
+
+    @ViewBuilder
+    private var barSection: some View {
+        card {
+            HStack(spacing: 12) {
+                Image(systemName: "dock.rectangle").frame(width: 22).foregroundStyle(.secondary)
+                Text("Show widgets beside the macOS Dock")
+                Spacer()
+                Toggle("Show widgets beside the macOS Dock", isOn: $bar)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .accessibilityIdentifier("menubar-dockbar-enabled")
+                    .onChange(of: bar) { _, _ in controller.apply() }
+            }
+            .padding(12)
+        }
+        heading("WIDGETS")
+        card {
+            let widgets = controller.allWidgets()
+            VStack(spacing: 0) {
+                ForEach(Array(widgets.enumerated()), id: \.element.id) { index, widget in
+                    if index > 0 { Divider().opacity(0.25).padding(.leading, 40) }
+                    widgetRow(widget, isOn: Binding(
+                        get: { _ = refresh; return controller.isWidgetEnabled(widget.id) },
+                        set: { controller.setWidget(widget.id, enabled: $0); refresh += 1 }
+                    ), id: "menubar-widget-" + widget.id)
+                    .opacity(bar ? 1 : 0.5)
+                }
+            }
+        }
+        note("Which side of the Dock each widget sits on is in Settings › Dock Bar.")
+    }
+
+    // MARK: Pieces
+
+    private func widgetRow(_ widget: DockWidget, isOn: Binding<Bool>, id: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: widget.symbol).frame(width: 22).foregroundStyle(.secondary)
+            Text(widget.title).lineLimit(1)
+            Spacer(minLength: 8)
+            Toggle(widget.title, isOn: isOn)
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                .accessibilityIdentifier(id)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 6).lineLimit(1)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6)
+    }
+
+    private func action(_ title: String, symbol: String, id: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

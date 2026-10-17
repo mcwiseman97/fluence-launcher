@@ -141,6 +141,13 @@ public struct HyperKeyMachine: Sendable {
         return .addHyper
     }
 
+    /// Clears a held state that has lasted implausibly long (its key-up was lost). Returns whether it did.
+    public mutating func expireIfStale(now: TimeInterval, limit: TimeInterval = 20) -> Bool {
+        guard isHeld, now - pressedAt > limit else { return false }
+        reset()
+        return true
+    }
+
     /// Forgets any held state (for example when the tap is switched off).
     public mutating func reset() {
         isHeld = false

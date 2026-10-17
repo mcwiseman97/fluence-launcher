@@ -142,6 +142,8 @@ final class RemindersStore {
     private(set) var lists: [ReminderList] = []
     private(set) var loaded = false
     @ObservationIgnored private var refreshing = false
+    /// Set when a change arrives while a fetch is running, so that fetch is followed by another instead of the change being lost.
+    @ObservationIgnored private var refreshQueued = false
     @ObservationIgnored private var observer: NSObjectProtocol?
 
     /// Test runs: `--reminders-fake` fills the store with sample reminders and never touches EventKit.
@@ -224,22 +226,27 @@ final class RemindersStore {
             else { try? line.write(toFile: "/tmp/rem.log", atomically: true, encoding: .utf8) }
         }
         access = Self.currentAccess()
-        guard access == .granted, !refreshing else { return }
+        guard access == .granted else { return }
+        // A fetch already in flight may have started before this change was committed, so ask it to run once more.
+        if refreshing { refreshQueued = true; return }
         refreshing = true
         defer { refreshing = false }
-        let calendars = store.calendars(for: .reminder)
-        lists = calendars.map {
-            ReminderList(id: $0.calendarIdentifier, title: $0.title, color: Self.hex($0.cgColor), allowsModifications: $0.allowsContentModifications)
-        }
-        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
-        let items: [ReminderItem] = await withCheckedContinuation { continuation in
-            store.fetchReminders(matching: predicate) { reminders in
-                let mapped = (reminders ?? []).map(Self.snapshot)
-                continuation.resume(returning: mapped)
+        repeat {
+            refreshQueued = false
+            let calendars = store.calendars(for: .reminder)
+            lists = calendars.map {
+                ReminderList(id: $0.calendarIdentifier, title: $0.title, color: Self.hex($0.cgColor), allowsModifications: $0.allowsContentModifications)
             }
-        }
-        incomplete = items
-        loaded = true
+            let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
+            let items: [ReminderItem] = await withCheckedContinuation { continuation in
+                store.fetchReminders(matching: predicate) { reminders in
+                    let mapped = (reminders ?? []).map(Self.snapshot)
+                    continuation.resume(returning: mapped)
+                }
+            }
+            incomplete = items
+            loaded = true
+        } while refreshQueued
     }
 
     nonisolated private static func hex(_ color: CGColor?) -> String? {

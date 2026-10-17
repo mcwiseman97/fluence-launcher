@@ -19,12 +19,18 @@ enum SelectionReader {
     /// Reads the selection through Accessibility. With `copyFallback`, apps that don't expose it are asked to copy
     /// it instead (the clipboard is put back afterwards).
     static func read(copyFallback: Bool = false) async -> SelectedText? {
+        if let found = readNow() { return found }
+        return await fallback(copyFallback)
+    }
+
+    /// The part of `read` that needs no waiting: the selection as Accessibility reports it, or nil.
+    static func readNow() -> SelectedText? {
         guard AXIsProcessTrusted() else { return nil }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.15)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let value = focused else { return await fallback(copyFallback) }
+              let value = focused else { return nil }
         let element = value as! AXUIElement
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
@@ -36,7 +42,7 @@ enum SelectionReader {
         }
         if string(kAXSubroleAttribute as String) == "AXSecureTextField" { return nil }
 
-        guard let text = string(kAXSelectedTextAttribute as String), !text.isEmpty else { return await fallback(copyFallback) }
+        guard let text = string(kAXSelectedTextAttribute as String), !text.isEmpty else { return nil }
 
         var settable: DarwinBoolean = false
         AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable)

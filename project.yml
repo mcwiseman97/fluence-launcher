@@ -1,6 +1,7 @@
 name: Fluence Launcher
 options:
   bundleIdPrefix: com.mcwiseman
+  developmentLanguage: en
   deploymentTarget:
     macOS: "27.0"
   createIntermediateGroups: true
@@ -22,6 +23,25 @@ targets:
         SWIFT_VERSION: "6.0"
         DEFINES_MODULE: YES
         GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: UHNE73C76E
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+  # Fluence Notch's Now Playing bridge. macOS only answers Apple's own processes, so this library is loaded into the
+  # system Perl and talks to Fluence over a pipe (see App/NowPlayingAdapter). Embedded, never linked into the app.
+  FluenceNowPlaying:
+    type: library.dynamic
+    platform: macOS
+    sources:
+      - path: App/NowPlayingAdapter
+    settings:
+      base:
+        PRODUCT_NAME: FluenceNowPlaying
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher.NowPlaying
+        CLANG_ENABLE_OBJC_ARC: YES
+        OTHER_LDFLAGS: "-framework Foundation"
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
         SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Apple Development"
@@ -69,9 +89,23 @@ targets:
       - path: App/Resources/Pennywise
         type: folder
         buildPhase: resources
+      - path: App/Resources/NowPlaying
+        type: folder
+        buildPhase: resources
+      # Fluence Notch's screen page: KaTeX and marked (both MIT), run offline to render answers with formulas.
+      - path: App/Resources/ScreenMath
+        type: folder
+        buildPhase: resources
+      # Fluence Notch's strings, in English, Spanish, French, German, Japanese and Simplified Chinese.
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
       - path: App/Resources/TrustedKeys.json
         buildPhase: resources
       - path: App/Resources/TrustedKeys.dev.json
+        buildPhase: resources
+      # The app icon, an Icon Composer document; actool compiles it into every size and appearance.
+      - path: App/Resources/AppIcon.icon
+        type: file
         buildPhase: resources
       - path: docs
         type: folder
@@ -97,6 +131,10 @@ targets:
       - target: VehlaDockWidgetSDK
         embed: true
         codeSign: true
+      - target: FluenceNowPlaying
+        embed: true
+        codeSign: true
+        link: false
     info:
       path: App/Info.plist
       properties:
@@ -104,19 +142,32 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
-        NSAudioCaptureUsageDescription: Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output.
-        NSAppleEventsUsageDescription: Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mcwiseman.FluenceLauncher.link
+            CFBundleURLSchemes: [fluence]
+        NSAudioCaptureUsageDescription: Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output, and so Fluence Notch's visualizer can follow the music that is playing. Audio is never recorded or saved.
+        NSAppleEventsUsageDescription: Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source. Fluence Notch sends a reply through Messages when you answer a text there.
+        NSContactsUsageDescription: Fluence Notch can show the names of the people who text you instead of their numbers. Contacts are read on this Mac only.
         NSRemindersFullAccessUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
         NSRemindersUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
         NSCalendarsFullAccessUsageDescription: Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.
         NSCalendarsUsageDescription: Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.
+        NSMicrophoneUsageDescription: Fluence Launcher listens when you press the microphone in Jarvis, so you can speak a request. Audio is recognized on this Mac and is never saved.
+        NSSpeechRecognitionUsageDescription: Fluence Launcher turns what you say to Jarvis into text using Apple's on-device speech recognition.
         NSBluetoothAlwaysUsageDescription: Fluence Launcher reads Bluetooth battery levels for the Peripheral Matrix dock widget.
+        NSLocationUsageDescription: Fluence Notch shows the weather where you are when you turn on “Use this Mac's location”. Only the coordinates are sent, to Open-Meteo.
+        NSLocationWhenInUseUsageDescription: Fluence Notch shows the weather where you are when you turn on “Use this Mac's location”. Only the coordinates are sent, to Open-Meteo.
+        CFBundleLocalizations: [en, es, fr, de, ja, zh-Hans]
         LSApplicationCategoryType: public.app-category.productivity
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher
         CODE_SIGN_ENTITLEMENTS: App/FluenceLauncher.entitlements
         PRODUCT_NAME: Fluence Launcher
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Lets the String Catalog pick up Fluence Notch's localizable strings.
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         SWIFT_VERSION: "6.0"
         # A stable signing identity keeps macOS privacy permissions (Accessibility etc.) across rebuilds.
         CODE_SIGN_STYLE: Manual

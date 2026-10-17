@@ -173,7 +173,7 @@ struct ShortcutRunScreen: View {
 
 extension LauncherTool {
     @MainActor static let appleShortcuts = LauncherTool(
-        id: "apple-shortcuts", title: "Shortcuts", summary: "Run any of your Apple Shortcuts, with input and output",
+        id: "apple-shortcuts", title: "Apple Shortcuts", summary: "Run any of your Apple Shortcuts, with input and output",
         symbol: "square.stack.3d.up.fill", tint: .gray,
         keywords: ["shortcuts", "shortcut", "automation", "workflow", "run shortcut"],
         screen: { dismiss in AnyView(ShortcutsListScreen(dismiss: dismiss)) }

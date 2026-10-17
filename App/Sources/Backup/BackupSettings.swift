@@ -9,10 +9,14 @@ struct BackupSettings: View {
     var body: some View {
         Form {
             Section {
-                Button("Export settings…") { backup.export() }
-                    .accessibilityIdentifier("backup-export")
-                Button("Import settings…") { backup.importFile() }
-                    .accessibilityIdentifier("backup-import")
+                LabeledContent("Save a backup file") {
+                    Button("Export…") { backup.export() }
+                        .accessibilityIdentifier("backup-export")
+                }
+                LabeledContent("Restore from a backup file") {
+                    Button("Import…") { backup.importFile() }
+                        .accessibilityIdentifier("backup-import")
+                }
             } header: { Text("File") } footer: {
                 Text("One file with your preferences, aliases, shortcuts, snippets and widget data (Scenes, notes and so on). API keys stay in the Keychain and are not included, so they are entered again on a new Mac.")
             }
@@ -26,11 +30,15 @@ struct BackupSettings: View {
                         Text("\(info.machine), \(info.date.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary)
                     }
                     HStack {
-                        Button("Back up now") { backup.backUpToICloud(force: true); latest = backup.iCloudCopy }
+                        Spacer()
                         Button("Restore from iCloud…") { confirmRestore = true }
+                        Button("Back Up Now") { backup.backUpToICloud(force: true); latest = backup.iCloudCopy }
                     }
                 } else if backup.icloudEnabled {
-                    Button("Back up now") { backup.backUpToICloud(force: true); latest = backup.iCloudCopy }
+                    HStack {
+                        Spacer()
+                        Button("Back Up Now") { backup.backUpToICloud(force: true); latest = backup.iCloudCopy }
+                    }
                 }
                 if !SettingsBackup.iCloudAvailable {
                     Text("iCloud Drive isn't turned on for this Mac.").font(.callout).foregroundStyle(.secondary)
@@ -43,7 +51,7 @@ struct BackupSettings: View {
                 Section { Text(message).foregroundStyle(.secondary) }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
         .onAppear { latest = backup.iCloudCopy }
         .confirmationDialog("Replace this Mac's settings with the iCloud copy?", isPresented: $confirmRestore) {
             Button("Restore and restart", role: .destructive) { backup.restoreFromICloud() }

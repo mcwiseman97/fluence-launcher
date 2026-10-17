@@ -2,12 +2,19 @@ import AppKit
 import Darwin
 import Foundation
 
+/// The process the system holds responsible for another one: the app a system helper is working for. This is how
+/// Activity Monitor knows that a "Safari Web Content" process, which runs from inside WebKit, belongs to Safari.
+@_silgen_name("responsibility_get_pid_responsible_for_pid")
+private func responsiblePID(for pid: pid_t) -> pid_t
+
 /// One running process at one moment.
 struct ProcessSample: Sendable {
     let pid: pid_t
     let uid: uid_t
     let name: String
     let path: String
+    /// The process this one works for, or its own pid when it stands alone.
+    let responsible: pid_t
     /// Percent of one core (so 250 means two and a half cores busy), from the change in CPU time.
     let cpu: Double
     /// What Activity Monitor calls "Memory": the process's physical footprint, in bytes.
@@ -76,7 +83,8 @@ final class ProcessSampler: @unchecked Sendable {
             if name.isEmpty { name = (path as NSString).lastPathComponent }
             if name.isEmpty { name = "pid \(pid)" }
 
-            samples[pid] = ProcessSample(pid: pid, uid: uid, name: name, path: path, cpu: cpuPercent,
+            let owner = responsiblePID(for: pid)
+            samples[pid] = ProcessSample(pid: pid, uid: uid, name: name, path: path, responsible: owner > 0 ? owner : pid, cpu: cpuPercent,
                                          footprint: footprint, readable: true)
         }
         lastCPU = seenCPU
@@ -114,7 +122,7 @@ final class ProcessSampler: @unchecked Sendable {
                   let cpu = Double(parts[2]), let rss = UInt64(parts[3]) else { continue }
             let path = String(parts[4])
             result.append(ProcessSample(pid: pid, uid: uid, name: (path as NSString).lastPathComponent, path: path,
-                                        cpu: cpu, footprint: rss * 1024, readable: false))
+                                        responsible: pid, cpu: cpu, footprint: rss * 1024, readable: false))
         }
         return result
     }

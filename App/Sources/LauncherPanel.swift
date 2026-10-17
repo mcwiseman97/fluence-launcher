@@ -17,7 +17,13 @@ final class LauncherPanel: NSPanel {
     var onEscape: (() -> Void)?
     var onResignKey: (() -> Void)?
 
-    init(rootView: some View) {
+    /// Builds the SwiftUI root. The hosting view exists only while the launcher is on screen (and briefly after),
+    /// so a hidden launcher doesn't keep a whole view tree and its observation graph alive.
+    private let makeRoot: () -> AnyView
+    private var releaseTask: Task<Void, Never>?
+
+    init(rootView: @escaping () -> some View) {
+        makeRoot = { AnyView(rootView().ignoresSafeArea()) }
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.windowSize),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
@@ -42,7 +48,28 @@ final class LauncherPanel: NSPanel {
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
 
-        contentView = NSHostingView(rootView: rootView.ignoresSafeArea())
+    }
+
+    /// Makes sure the SwiftUI content exists; call before showing the panel.
+    /// Returns true when the content had to be built just now.
+    @discardableResult
+    func installContent() -> Bool {
+        releaseTask?.cancel()
+        releaseTask = nil
+        guard contentView as? NSHostingView<AnyView> == nil else { return false }
+        contentView = NSHostingView(rootView: makeRoot())
+        return true
+    }
+
+    /// Drops the SwiftUI content after a pause, if the panel is still hidden then. The pause keeps quick re-opens instant.
+    func scheduleContentRelease(after delay: Duration = .seconds(20)) {
+        releaseTask?.cancel()
+        releaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, !self.isVisible else { return }
+            self.contentView = NSView()
+            MemoryRelief.schedule()
+        }
     }
 
     // Borderless windows refuse key status by default.

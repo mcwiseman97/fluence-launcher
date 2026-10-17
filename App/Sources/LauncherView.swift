@@ -169,6 +169,8 @@ private enum LauncherResult: Identifiable, Hashable {
     case script(ScriptCommand, alias: String)
     /// One of your Apple Shortcuts, found by typing its name.
     case shortcut(String)
+    /// "> command" typed in the search field: runs the command in the default terminal.
+    case shell(String)
 
     /// The name the ranker matches against (an alias for built-in commands).
     var rankName: String {
@@ -188,6 +190,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .newReminder: "reminder:new"
         case .script(let command, _): "script:" + command.id
         case .shortcut(let name): "shortcut:" + name
+        case .shell: "shell:run"
         case .app(let app): app.launcherID
         case .command(let manifest, let command, _):
             command.id == ExtensionCommand.defaultID ? "command:" + manifest.id : "command:\(manifest.id):\(command.id)"
@@ -205,7 +208,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .define(let word): .define(word, fromDictionary: false)
         case .openURL(let url): .url(url)
         case .webSearch, .askAI: nil
-        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script, .shortcut: nil
+        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script, .shortcut, .shell: nil
         }
     }
 
@@ -218,6 +221,7 @@ private enum LauncherResult: Identifiable, Hashable {
         case .newReminder(let text): "Add reminder: \(text)"
         case .script(let command, _): command.title
         case .shortcut(let name): name
+        case .shell(let command): "Run in Terminal: \(command)"
         case .app(let app): app.name
         case .command(_, let command, _): command.name
         case .define(let word): "Define \u{201C}\(word)\u{201D}"
@@ -252,6 +256,7 @@ private struct LauncherRootView: View {
     /// no intermediate empty state. Ordering (favorites, usage, learned picks)
     /// is part of the same pass, so results never reshuffle after appearing.
     private var results: [LauncherResult] {
+        if let command = TerminalCommand.parse(navigation.query) { return [.shell(command)] }
         let isEmpty = navigation.query.trimmingCharacters(in: .whitespaces).isEmpty
         var candidates: [LauncherResult] = appIndex.apps.filter { !usage.isDisabled($0.launcherID) }.map(LauncherResult.app)
         for manifest in extensions.extensions where !usage.isDisabled("command:" + manifest.id) {
@@ -355,6 +360,8 @@ private struct LauncherRootView: View {
                     // Not lazy: the list is capped at a handful of rows, and lazy
                     // realization would rebuild rows as the result set shifts.
                     VStack(spacing: 4) {
+                        // Resting top: the first row sits just below the fade zone.
+                        Color.clear.frame(height: 14).id("list-top")
                         ForEach(results) { result in
                             Button { open(result) } label: {
                                 LauncherRow(
@@ -375,6 +382,8 @@ private struct LauncherRootView: View {
                         }
                     }
                     .padding(.horizontal, 6)
+                    // Rest clear of the bottom fade zone, so nothing is faded until it scrolls under it.
+                    .padding(.bottom, 22)
                 }
                 // Keep the highlighted row on screen with the least movement: no
                 // anchor means it scrolls only when the row is cut off, and no
@@ -384,13 +393,14 @@ private struct LauncherRootView: View {
                 }
                 // New query or a fresh open starts again at the top.
                 .onChange(of: navigation.query) {
-                    if let first = results.first?.id { proxy.scrollTo(first, anchor: .top) }
+                    proxy.scrollTo("list-top", anchor: .top)
                 }
                 .onChange(of: navigation.focusRequest) {
-                    if let first = results.first?.id { proxy.scrollTo(first, anchor: .top) }
+                    proxy.scrollTo("list-top", anchor: .top)
                 }
                 .scrollIndicators(.never)
             }
+            .mask(ListBottomFade())
             .frame(maxWidth: .infinity)
             .overlay {
                 if results.isEmpty {
@@ -409,10 +419,17 @@ private struct LauncherRootView: View {
                         .lineLimit(2)
                         .accessibilityIdentifier("notice")
                 } else {
+                    // The hints follow the selected row: Return copies an answer and searches or asks for a typed
+                    // phrase, and those rows can't be favorites.
+                    let chosen = results.first { $0.id == selection }
+                    let transient: Bool = { switch chosen { case .calculation, .webSearch, .askAI, .shell: true; default: false } }()
+                    let verb: String = { switch chosen { case .calculation: "Copy"; case .webSearch: "Search"; case .askAI: "Ask"; case .shell: "Run"; default: "Open" } }()
                     HStack(spacing: 16) {
-                        Label("Open", systemImage: "return")
-                        Label("Favorite", systemImage: "command")
-                            .labelStyle(ShortcutLabelStyle(key: "D"))
+                        Label(verb, systemImage: "return")
+                        if !transient {
+                            Label("Favorite", systemImage: "command")
+                                .labelStyle(ShortcutLabelStyle(key: "D"))
+                        }
                         Label("Actions", systemImage: "command")
                             .labelStyle(ShortcutLabelStyle(key: "K"))
                     }
@@ -499,6 +516,8 @@ private struct LauncherRootView: View {
         case .shortcut(let name):
             usage.recordLaunch(id: result.id, query: navigation.query)
             navigation.path.append(.shortcut(name))
+        case .shell(let command):
+            if let failure = TerminalCommand.run(command) { navigation.show(failure) } else { dismiss() }
         case .calculation(let answer):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(answer.copyText, forType: .string)
@@ -530,6 +549,7 @@ private struct LauncherRootView: View {
         case .newReminder: .symbol("plus.circle")
         case .script(let command, _): .symbol(command.icon)
         case .shortcut: .symbol("square.stack.3d.up.fill")
+        case .shell: .symbol("terminal.fill")
         }
     }
 
@@ -548,6 +568,7 @@ private struct LauncherRootView: View {
         case .newReminder: "Set the date, list and priority before saving"
         case .script(let command, _): command.summary.isEmpty ? "Script command" : command.summary
         case .shortcut: "Apple Shortcut"
+        case .shell: "Runs in \(TerminalCommand.terminalName) · ↩ to run"
         }
     }
 }
@@ -622,12 +643,15 @@ private struct ExtensionCommandView: View {
                             }
                         }
                         .padding(.horizontal, 6)
+                        .padding(.top, 18)
+                        .padding(.bottom, 22)
                     }
                     .onChange(of: selection) { _, id in
                         if let id { proxy.scrollTo(id) }
                     }
                     .scrollIndicators(.never)
                 }
+                .mask(ListBottomFade())
             }
 
             // Keeps the list clear of the gear button.
@@ -802,6 +826,21 @@ struct ShortcutLabelStyle: LabelStyle {
             configuration.icon
             Text(key)
             configuration.title
+        }
+    }
+}
+
+
+/// Fades the first and last few points of a scrolling list to clear, so rows dissolve under the search
+/// field and the footer instead of being cut off. A mask doesn't affect scrolling or hit-testing.
+private struct ListBottomFade: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 18)
+            Rectangle().fill(.black)
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 22)
         }
     }
 }

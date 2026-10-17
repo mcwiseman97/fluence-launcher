@@ -44,15 +44,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The launcher lives in the menu bar and a hidden panel; closing the Settings window must not quit it.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { FluenceActions.handle(url) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppearanceMode.migrateLegacy()
+        if CommandLine.arguments.contains("--chain-selftest") { CommandChain.selfTest() }
+        if CommandLine.arguments.contains("--radial-selftest") { RadialModel.shared.selfTest() }
         let panel = LauncherPanel(
-            rootView: LauncherView(dismiss: { [weak self] in self?.hideLauncher() })
-                .environment(navigation)
-                .environment(extensions)
-                .environment(appIndex)
-                .environment(usage)
-                .modelContainer(dataContainer)
+            rootView: { [unowned self] in
+                LauncherView(dismiss: { [weak self] in self?.hideLauncher() })
+                    .environment(navigation)
+                    .environment(extensions)
+                    .environment(appIndex)
+                    .environment(usage)
+                    .modelContainer(dataContainer)
+            }
         )
         panel.onEscape = { [weak self] in self?.handleEscape() }
         panel.onResignKey = { [weak self] in
@@ -61,17 +69,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.hideLauncher()
         }
         self.panel = panel
+        OpenSettingsBridge.install()
 
         ShortcutStore.shared.onChange = { [weak self] in self?.syncHotKeys() }
         ToolSettings.shared.onChange = { [weak self] id, enabled in
             if id == LauncherTool.clipboard.id {
                 if enabled { ClipboardMonitor.shared.start() } else { ClipboardMonitor.shared.stop() }
             }
+            if id == LauncherTool.hop.id { HopChord.shared.apply() }
             self?.syncHotKeys()
         }
         statusItem = StatusItemController(appDelegate: self)
         syncHotKeys()
         HyperKeyService.shared.apply()
+        CommandTabService.shared.apply()
+        GestureService.shared.apply()
+        HopChord.shared.apply()
+        BatteryModel.shared.startIfAlertsWanted()
+        EdgeSliderService.shared.apply()
+        if CommandLine.arguments.contains("--edge-selftest") { EdgeSelfTest.run() }
+        // Test runs: `--edge-sim` plays a short slide along the top edge, then puts the level back where it was.
+        if CommandLine.arguments.contains("--edge-sim") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                MainActor.assumeIsolated {
+                    let service = EdgeSliderService.shared
+                    let action = service.topAction
+                    let before = SystemLevels.level(for: action)
+                    service.handle(.began(.top))
+                    for step in 1...6 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.25) {
+                            MainActor.assumeIsolated { service.handle(.moved(-Double(step) * 0.02)) }
+                        }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                        MainActor.assumeIsolated {
+                            let during = SystemLevels.level(for: action)
+                            service.handle(.ended)
+                            if let before { SystemLevels.set(before, for: action) }
+                            NSLog("edge-sim: %@ before %.3f during %.3f restored %.3f", action.rawValue, before ?? -1, during ?? -1, SystemLevels.level(for: action) ?? -1)
+                        }
+                    }
+                }
+            }
+        }
+        if CommandLine.arguments.contains("--gesture-selftest") { GestureSelfTest.run() }
+        if CommandLine.arguments.contains("--gesture-eval") { GestureSelfTest.evaluate() }
         ExternalDockWidgetHost.shared.reload()
         ShelfShake.shared.start()
         RadialMenuController.shared.sync()
@@ -87,10 +129,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppearanceSchedule.shared.sync()
         DisplayControls.shared.reapplySoftware()
         JarvisCharacter.shared.sync()
+        _ = JarvisAgent.shared   // starts the scheduler for scheduled asks
+        TimerHUD.shared.start()
+        JarvisListeningHUD.shared.start()
+        JarvisBubbleHUD.shared.start()
         JarvisMini.shared.sync()
         SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
+        NotchController.shared.start()
         CleanerModel.shared.syncSchedule()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
             SettingsNavigator.shared.request = CommandLine.arguments[index + 1]
@@ -107,7 +154,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--smoothscroll-selftest") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
         }
-        // Test runs: `--screenshot-test fullscreen|annotate` takes a picture (or opens the editor on one) after launch.
+        // Test runs: `--capture-probe` takes each kind of picture and logs its size, without saving or copying anything.
+        if CommandLine.arguments.contains("--capture-probe") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                Task { @MainActor in
+                    func describe(_ name: String, _ image: NSImage?, points: CGSize) {
+                        guard let image else { NSLog("capture-probe: %@ failed", name); return }
+                        let rep = image.representations.first
+                        let png = ScreenshotSettings.encode(image, as: .png).flatMap { NSBitmapImageRep(data: $0) }
+                        NSLog("capture-probe: %@ asked %.0fx%.0f pt, got %dx%d px, png %dx%d px", name, points.width, points.height,
+                              rep?.pixelsWide ?? 0, rep?.pixelsHigh ?? 0, png?.pixelsWide ?? 0, png?.pixelsHigh ?? 0)
+                    }
+                    for screen in NSScreen.screens {
+                        NSLog("capture-probe: screen %@ %.0fx%.0f pt scale %.1f", screen.localizedName, screen.frame.width, screen.frame.height, screen.backingScaleFactor)
+                        let rect = CGRect(x: screen.frame.minX + 200, y: screen.frame.minY + 200, width: 400, height: 260)
+                        describe("area", await ScreenGrabber.capture(rect: rect, on: screen), points: rect.size)
+                        describe("full screen", await ScreenGrabber.captureFullScreen(screen), points: screen.frame.size)
+                    }
+                    // A selection that falls between pixels: is the picture still the screen's own pixels, one for one?
+                    if let screen = NSScreen.main {
+                      for (name, loose) in [("whole-point selection", CGRect(x: screen.frame.minX + 200, y: screen.frame.minY + 300, width: 617, height: 368)),
+                                            ("loose selection", CGRect(x: screen.frame.minX + 200.37, y: screen.frame.minY + 300.61, width: 616.9, height: 368.4))] {
+                        let exact = ScreenGrabber.pixelAligned(loose, on: screen)
+                        let scale = screen.backingScaleFactor
+                        if let area = await ScreenGrabber.capture(rect: loose, on: screen)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                           let full = await ScreenGrabber.captureFullScreen(screen)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                           let crop = full.cropping(to: CGRect(x: (exact.minX - screen.frame.minX) * scale, y: (screen.frame.maxY - exact.maxY) * scale,
+                                                               width: exact.width * scale, height: exact.height * scale)),
+                           let a = area.dataProvider?.data, let b = crop.dataProvider?.data, area.width == crop.width, area.height == crop.height {
+                            let pa = CFDataGetBytePtr(a)!, pb = CFDataGetBytePtr(b)!
+                            var total = 0, differing = 0
+                            for y in 0..<area.height {
+                                for x in 0..<area.width * 4 {
+                                    let d = abs(Int(pa[y * area.bytesPerRow + x]) - Int(pb[y * crop.bytesPerRow + x]))
+                                    total += d
+                                    if d > 8 { differing += 1 }
+                                }
+                            }
+                            NSLog("capture-probe: %@ %dx%d px, mean difference from the screen's own pixels %.3f, values off by more than 8: %.2f%%",
+                                  name, area.width, area.height, Double(total) / Double(area.width * area.height * 4), Double(differing) * 100 / Double(area.width * area.height * 4))
+                        } else {
+                            NSLog("capture-probe: %@ could not be compared", name)
+                        }
+                      }
+                    }
+                    if let window = WindowCatalog.windows().first {
+                        describe("window (\(window.owner))", await ScreenGrabber.capture(windowID: window.id), points: window.frame.size)
+                    }
+                }
+            }
+        }
+        // Test runs: `--screenshot-test fullscreen|annotate|area|window|phone|cards|text|scroll` takes a picture (or opens the editor on one) after launch.
         if let index = CommandLine.arguments.firstIndex(of: "--screenshot-test"), CommandLine.arguments.indices.contains(index + 1) {
             let mode = CommandLine.arguments[index + 1]
             NSLog("screenshot-test: permission=%@", ScreenGrabber.hasPermission ? "yes" : "no")
@@ -117,6 +214,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if mode == "annotate" { ScreenshotService.shared.annotateLast() }
                     if mode == "area" { ScreenshotService.shared.captureArea() }
                     if mode == "window" { ScreenshotService.shared.captureWindow() }
+                    if mode == "phone" { self.openTool("screenshot-phone") }
+                    if mode == "cards" {
+                        ScreenshotService.shared.deliver(CaptureSelfTest.sample(width: 900, height: 500, text: "First card"), from: nil, context: .init())
+                        ScreenshotService.shared.deliver(CaptureSelfTest.sample(width: 500, height: 700, text: "Second"), from: nil, context: .init())
+                    }
+                    if mode == "text" { ScreenshotService.shared.captureText() }
+                    if mode == "scroll" { ScreenshotService.shared.startScrollingCapture() }
                 }
             }
         }
@@ -168,16 +272,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DragSnap.shared.sync()
             }
         }
-        DockBarController.shared.apply()
+        FluenceDockController.shared.apply()
+        if CommandLine.arguments.contains("--dock-hider-selftest") { AppleDockHider.selfTest() }
+        if let index = CommandLine.arguments.firstIndex(of: "--clipboard-soak"), CommandLine.arguments.indices.contains(index + 1),
+           let count = Int(CommandLine.arguments[index + 1]) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { ClipboardMonitor.shared.soak(count: min(count, 200)) } }
+        }
+        // Test runs: `--shelf-add <file>` puts a file on the Shelf, so its actions can be tried on scratch files.
+        if let index = CommandLine.arguments.firstIndex(of: "--shelf-add"), CommandLine.arguments.indices.contains(index + 1) {
+            ShelfModel.shared.add(CommandLine.arguments[(index + 1)...].prefix { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) })
+        }
+        // Test runs: `--capture-selftest <folder>` checks the screenshot pipeline without touching the screen or input.
+        if let index = CommandLine.arguments.firstIndex(of: "--capture-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            CaptureSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--file-actions-selftest <folder>` runs every file action on sample files made in that folder.
+        if let index = CommandLine.arguments.firstIndex(of: "--file-actions-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            FileActionsSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); DockBarController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown() }
+                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
                 exit(0)
             }
             source.resume()
@@ -231,6 +352,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     wanted[key] = (shortcut, { [weak self] in self?.openTool(tool.id) })
                 }
             }
+            // Fluence Notch: open, snooze and move between modules.
+            for (id, action) in NotchController.shared.shortcutActions() {
+                if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
+            }
             // Window layouts act on the front window directly; the launcher doesn't open.
             if ToolSettings.shared.isEnabled(.windows) {
                 for action in WindowShortcut.all {
@@ -271,11 +396,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Opens a tool's screen directly, as its global shortcut does. Pressing it again while it is showing hides the panel.
-    func openTool(_ id: String) {
+    /// `immediately` skips the short pause that lets a key press finish first; a gesture has no key to wait for.
+    func openTool(_ id: String, immediately: Bool = false) {
         if let action = ToolRegistry.tool(id: id)?.directAction {
-            // A screenshot shortcut leaves the launcher alone, so the launcher itself can be captured.
+            // A screenshot shortcut leaves the launcher alone, so the launcher itself can be captured. Its overlay
+            // doesn't take the app's focus, so it can appear at once instead of after the key press settles.
             if !id.hasPrefix("screenshot") { hideLauncher() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { action() } }
+            if immediately || id.hasPrefix("screenshot") { action() } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { MainActor.assumeIsolated { action() } }
+            }
             return
         }
         guard let panel else { return }
@@ -314,8 +443,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opens the Settings window, from places outside SwiftUI such as the menu bar icon.
     func openSettings() {
         Self.bringToFront()
-        openSettingsHandler?()
+        if let openSettingsHandler { openSettingsHandler(); return }
+        // The action isn't there yet (very early after launch): make sure the bridge exists and try again.
+        OpenSettingsBridge.install()
+        for delay in [0.15, 0.5, 1.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, let handler = self.openSettingsHandler, !self.settingsOpenedByRetry else { return }
+                self.settingsOpenedByRetry = true
+                handler()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.settingsOpenedByRetry = false }
     }
+    private var settingsOpenedByRetry = false
 
     func toggleLauncher() {
         guard let panel else { return }
@@ -325,6 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showLauncher() {
         guard let panel else { return }
         navigation.reset()
+        let rebuilt = panel.installContent()
         panel.positionOnActiveScreen()
         // Pick up newly installed apps; a no-op refresh changes nothing.
         Task { await appIndex.reload() }
@@ -332,6 +473,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // while the search field receives key events.
         panel.makeKeyAndOrderFront(nil)
         navigation.requestFocus()
+        if rebuilt { refocusAfterRebuild() }
+    }
+
+    /// A launcher whose content was just rebuilt asks for the keyboard before its search field exists in a key window,
+    /// so the request is repeated for a moment until the field has taken it.
+    private func refocusAfterRebuild() {
+        for delay in [0.05, 0.15, 0.35] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let panel = self.panel, panel.isVisible else { return }
+                    if !panel.isKeyWindow { panel.makeKey() }
+                    self.navigation.requestFocus()
+                }
+            }
+        }
     }
 
     /// Hides the panel without forgetting where the user was (for tools that hand the screen to a system picker).
@@ -340,8 +496,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Brings the panel back exactly as it was, with the keyboard in it.
     func resumeLauncher() {
         guard let panel else { return }
+        let rebuilt = panel.installContent()
         panel.makeKeyAndOrderFront(nil)
         navigation.requestFocus()
+        if rebuilt { refocusAfterRebuild() }
     }
 
     /// Opens the launcher on a new chat that starts with `text`.
@@ -353,6 +511,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func hideLauncher() {
         panel?.orderOut(nil)
         navigation.panelDidHide()
+        panel?.scheduleContentRelease()
         MemoryRelief.schedule()
     }
 

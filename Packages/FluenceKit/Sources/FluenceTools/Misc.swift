@@ -216,7 +216,10 @@ public enum EmojiCatalog {
     /// Emoji built from the Unicode database the system already has, so there is no list to maintain.
     public static let emoji: [EmojiItem] = {
         var items: [EmojiItem] = []
-        for value in Array(0x1F300...0x1FAFF) + Array(0x2600...0x27BF) + [0x2B50, 0x2B55, 0x2705, 0x274C, 0x2764] {
+        // Faces and people first, as in the system's own picker, then nature, food, places, objects and signs.
+        let ordered = Array(0x1F600...0x1F64F) + Array(0x1F900...0x1F9FF) + Array(0x1F300...0x1F5FF)
+            + Array(0x1F650...0x1F8FF) + Array(0x1FA00...0x1FAFF)
+        for value in ordered + Array(0x2600...0x27BF) + [0x2B50, 0x2B55, 0x2705, 0x274C, 0x2764] {
             guard let scalar = Unicode.Scalar(UInt32(value)), scalar.properties.isEmojiPresentation || [0x2764, 0x2705, 0x274C].contains(value),
                   let name = scalar.properties.name else { continue }
             items.append(EmojiItem(character: String(scalar) + (scalar.properties.isEmojiPresentation ? "" : "\u{FE0F}"), name: name.lowercased()))

@@ -2,13 +2,27 @@ import Foundation
 
 public enum ChatRole: String, Codable, Sendable { case system, user, assistant }
 
+/// A picture sent along with a message (a screenshot, for models that can see).
+public struct ChatImage: Codable, Hashable, Sendable {
+    /// "image/jpeg" or "image/png".
+    public var mediaType: String
+    public var data: Data
+    public init(mediaType: String, data: Data) {
+        self.mediaType = mediaType
+        self.data = data
+    }
+}
+
 /// One message sent to a model.
 public struct ChatTurn: Codable, Hashable, Sendable {
     public var role: ChatRole
     public var content: String
-    public init(role: ChatRole, content: String) {
+    /// Pictures attached to this message. Only user messages carry them.
+    public var images: [ChatImage]?
+    public init(role: ChatRole, content: String, images: [ChatImage]? = nil) {
         self.role = role
         self.content = content
+        self.images = images
     }
 }
 

@@ -111,6 +111,7 @@ final class TextActionsController {
         hideTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        hideTimer?.tolerance = 0.25
         idle = 0
     }
 
