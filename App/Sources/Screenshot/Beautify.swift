@@ -30,54 +30,80 @@ enum BeautifyStyle: String, CaseIterable, Identifiable {
         }
     }
 
-    static var saved: BeautifyStyle {
-        BeautifyStyle(rawValue: UserDefaults.standard.string(forKey: "screenshotBeautifyStyle") ?? "") ?? .dusk
-    }
+    static var saved: BeautifyStyle { BeautifySettings.saved.style }
+}
+
+/// Where the picture sits on its background, in points.
+struct BeautifyLayout {
+    let canvas: CGSize
+    let picture: CGRect
+    let radius: CGFloat
+    let shadowBlur: CGFloat
+    let shadowOffset: CGFloat
 }
 
 @MainActor
 enum Beautifier {
-    /// The picture centred on the background. Padding is a fraction of the picture's shorter side.
-    static func render(_ image: NSImage, style: BeautifyStyle = .saved, padding: CGFloat = 0.12) -> NSImage {
-        let size = image.size
-        let pad = max(40, min(size.width, size.height) * padding)
-        let total = NSSize(width: size.width + pad * 2, height: size.height + pad * 2)
-        let pixelWidth = image.representations.map(\.pixelsWide).max() ?? Int(size.width)
-        let scale = max(1, CGFloat(pixelWidth) / max(size.width, 1))
-        let widthPx = Int((total.width * scale).rounded()), heightPx = Int((total.height * scale).rounded())
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: widthPx, pixelsHigh: heightPx, bitsPerSample: 8,
-                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                         bytesPerRow: 0, bitsPerPixel: 0) else { return image }
-        rep.size = total
-        guard let graphics = NSGraphicsContext(bitmapImageRep: rep) else { return image }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphics
-        graphics.imageInterpolation = .high
-        let canvas = NSRect(origin: .zero, size: total)
-        if let gradient = NSGradient(colors: style.colors) {
-            gradient.draw(in: canvas, angle: -45)
+    static func layout(for size: CGSize, settings: BeautifySettings) -> BeautifyLayout {
+        let shorter = min(size.width, size.height)
+        let pad = max(shorter * settings.padding, settings.padding > 0.001 ? 24 : 0).rounded()
+        var canvas = CGSize(width: size.width + pad * 2, height: size.height + pad * 2)
+        // A fixed shape grows the background (never crops the picture).
+        if let ratio = settings.aspect.ratio {
+            if canvas.width / canvas.height < ratio { canvas.width = canvas.height * ratio } else { canvas.height = canvas.width / ratio }
         }
-        let target = NSRect(x: pad, y: pad, width: size.width, height: size.height)
-        let radius = max(10, min(size.width, size.height) * 0.025)
-        let shape = NSBezierPath(roundedRect: target, xRadius: radius, yRadius: radius)
-        // Soft shadow under the picture.
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.38)
-        shadow.shadowBlurRadius = pad * 0.45
-        shadow.shadowOffset = NSSize(width: 0, height: -pad * 0.14)
-        shadow.set()
-        NSColor.black.setFill()
-        shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSGraphicsContext.saveGraphicsState()
-        shape.addClip()
-        image.draw(in: target)
-        NSGraphicsContext.restoreGraphicsState()
-        NSGraphicsContext.restoreGraphicsState()
-        let result = NSImage(size: total)
-        result.addRepresentation(rep)
-        return result
+        // Whole points, so the picture keeps exactly its pixel density.
+        canvas = CGSize(width: canvas.width.rounded(.up), height: canvas.height.rounded(.up))
+        let picture = CGRect(x: ((canvas.width - size.width) / 2).rounded(), y: ((canvas.height - size.height) / 2).rounded(),
+                             width: size.width, height: size.height)
+        return BeautifyLayout(canvas: canvas, picture: picture, radius: shorter * settings.corners,
+                              shadowBlur: max(pad, 24) * 0.45 * settings.shadow, shadowOffset: max(pad, 24) * 0.14 * settings.shadow)
+    }
+
+    /// The background, the shadow and the rounded picture, into a context in canvas points.
+    static func draw(_ image: CGImage?, layout: BeautifyLayout, settings: BeautifySettings, in context: CGContext) {
+        let canvas = CGRect(origin: .zero, size: layout.canvas)
+        let colors = settings.style.colors.map(\.cgColor) as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: nil) {
+            context.saveGState()
+            context.clip(to: canvas)
+            // Top-left to bottom-right, like light from a corner.
+            context.drawLinearGradient(gradient, start: CGPoint(x: canvas.minX, y: canvas.maxY), end: CGPoint(x: canvas.maxX, y: canvas.minY), options: [])
+            context.restoreGState()
+        }
+        let shape = CGPath(roundedRect: layout.picture, cornerWidth: layout.radius, cornerHeight: layout.radius, transform: nil)
+        if settings.shadow > 0.01 {
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: -layout.shadowOffset), blur: layout.shadowBlur,
+                              color: NSColor.black.withAlphaComponent(0.38 + 0.2 * settings.shadow).cgColor)
+            context.addPath(shape)
+            context.setFillColor(NSColor.black.cgColor)
+            context.fillPath()
+            context.restoreGState()
+        }
+        guard let image else { return }
+        context.saveGState()
+        context.addPath(shape)
+        context.clip()
+        context.interpolationQuality = .high
+        context.draw(image, in: layout.picture)
+        context.restoreGState()
+    }
+
+    /// The picture centred on its background, at its own pixel density and in its own colours.
+    static func render(_ image: NSImage, settings: BeautifySettings = .saved) -> NSImage {
+        let layout = layout(for: image.size, settings: settings)
+        let cg = image.bestCGImage
+        return AnnotationRenderer.bitmap(points: layout.canvas, scale: image.pixelScale, space: AnnotationRenderer.colorSpace(of: image)) { context in
+            draw(cg, layout: layout, settings: settings, in: context)
+        }
+    }
+
+    /// The card's one-tap Beautify uses the last style chosen.
+    static func render(_ image: NSImage, style: BeautifyStyle) -> NSImage {
+        var settings = BeautifySettings.saved
+        settings.style = style
+        return render(image, settings: settings)
     }
 }
 
