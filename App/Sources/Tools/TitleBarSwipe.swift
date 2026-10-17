@@ -59,11 +59,14 @@ final class TitleBarSwipe {
         let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
+            // Ordinary mouse-wheel scrolls (no gesture phase) and flick tails are dropped here, off the main actor's path.
+            if type == .scrollWheel, event.getIntegerValueField(.scrollWheelEventScrollPhase) == 0
+                || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return Unmanaged.passUnretained(event) }
             let swipe = Unmanaged<TitleBarSwipe>.fromOpaque(info).takeUnretainedValue()
             FeatureMeter.shared.time(.windowSwipe) { MainActor.assumeIsolated { swipe.handle(type: type, event: event) } }
             return Unmanaged.passUnretained(event)
         }
-        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
                                            eventsOfInterest: mask, callback: callback,
                                            userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
         tap = port
@@ -85,6 +88,7 @@ final class TitleBarSwipe {
     private func handle(type: CGEventType, event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            FeatureMeter.shared.noteTapDisabled(.windowSwipe)
             return
         }
         guard type == .scrollWheel, isEnabled, let ns = NSEvent(cgEvent: event) else { return }

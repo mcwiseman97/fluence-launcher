@@ -103,9 +103,31 @@ final class ClipboardMonitor {
         servicePID = nil
     }
 
-    fileprivate func receive(text: String?, imagePNG: Data?, sourceApp: String?) {
+    func receive(text: String?, imagePNG: Data?, sourceApp: String?) {
         guard !isPaused, let context else { return }
-        _ = try? ClipboardStore(context: context).record(text: text, imageData: imagePNG, sourceApp: sourceApp, limits: limits)
+        let isText = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // A picture is written through a context of its own that is then let go. Saved through the long-lived
+        // context, every picture copied would stay in memory in full until the app quit.
+        let target = isText ? context : ModelContext(context.container)
+        _ = try? ClipboardStore(context: target).record(text: text, imageData: imagePNG, sourceApp: sourceApp, limits: limits)
+    }
+
+    /// `--clipboard-soak <count>`: records that many generated pictures the way copies are recorded, for memory tests.
+    func soak(count: Int) {
+        for index in 0..<count {
+            let image = NSImage(size: NSSize(width: 1500, height: 950), flipped: false) { rect in
+                NSColor(hue: CGFloat(index % 30) / 30, saturation: 0.6, brightness: 0.8, alpha: 1).setFill(); rect.fill()
+                // Noise, so the PNG is a few megabytes like a real screenshot rather than a few bytes.
+                for _ in 0..<6000 {
+                    NSColor(white: .random(in: 0...1), alpha: 1).setFill()
+                    NSRect(x: .random(in: 0...1490), y: .random(in: 0...940), width: 10, height: 10).fill()
+                }
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+            receive(text: nil, imagePNG: png, sourceApp: nil)
+        }
+        NSLog("clipboard-soak: recorded %d pictures", count)
     }
 
     func clearHistory(keepPinned: Bool = true) {

@@ -82,6 +82,11 @@ struct SmartNoteEditor: NSViewRepresentable {
 
 final class SmartTextView: NSTextView {
     private var lines: [SmartNote.Line] = []
+    private var markdown: [MarkdownToken] = []
+    private var markdownDecorations: [MarkdownDecoration] = []
+    private var markdownReveal: [Int] = []
+    private var styling = false
+    private var checkboxes: [NoteCheckbox] = []
     /// Chosen under Settings → Quick Notes.
     static let fontSizeKey = "noteFontSize"
     private var fontSize: CGFloat {
@@ -116,15 +121,56 @@ final class SmartTextView: NSTextView {
             default: break
             }
         }
+        // Markdown only applies to plain lines; smart sections keep their own marks.
+        var skipped = Set<Int>()
+        for line in lines { if case .normal = line.role {} else { skipped.insert(line.range.location) } }
+        markdown = LiveMarkdown.parse(string, skippingLinesAt: skipped)
+        let selection = selectedRanges.map(\.rangeValue)
+        styling = true
+        markdownDecorations = LiveMarkdown.style(storage, tokens: markdown, font: bodyFont, color: .labelColor,
+                                                 selection: selection, lineSpacing: paragraph.lineSpacing)
+        markdownReveal = LiveMarkdown.revealedSignature(markdown, selection: selection)
+        styling = false
+        // `[]`, `[ ]`, `- [ ]` and `[x]` become checkboxes on plain lines.
+        let plain = Set(lines.compactMap { line -> Int? in if case .normal = line.role { return line.range.location }; return nil })
+        checkboxes = NoteCheckbox.find(in: string).filter { box in
+            !box.implicit && plain.contains(ns.lineRange(for: box.marker).location)
+        }
+        for box in checkboxes where NSMaxRange(box.marker) <= storage.length && NSMaxRange(box.body) <= storage.length {
+            storage.addAttribute(.foregroundColor, value: NSColor.clear, range: box.marker)
+            let width = ns.substring(with: box.marker).size(withAttributes: [.font: bodyFont]).width
+            storage.addAttribute(.kern, value: max(0, fontSize + 7 - width), range: NSRange(location: NSMaxRange(box.marker) - 1, length: 1))
+            if box.checked, box.body.length > 0 {
+                storage.addAttributes([.foregroundColor: NSColor.secondaryLabelColor,
+                                       .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: box.body)
+            }
+        }
         storage.endEditing()
+        window?.invalidateCursorRects(for: self)
         typingAttributes = base
         needsDisplay = true
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        // Marks return on the line being edited and fade when the caret leaves.
+        if !stillSelecting, !styling, !markdown.isEmpty,
+           LiveMarkdown.revealedSignature(markdown, selection: selectedRanges.map(\.rangeValue)) != markdownReveal {
+            restyle()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
     }
 
     // MARK: Drawing the answers
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        LiveMarkdown.draw(markdownDecorations, in: self, color: .labelColor, font: bodyFont)
+        drawCheckboxes()
         guard let layout = layoutManager, let container = textContainer else { return }
         if string.isEmpty {
             let hint = "Start typing. A line that says math, list, to do, sum or average makes the lines below it smart."
@@ -147,6 +193,39 @@ final class SmartTextView: NSTextView {
         }
     }
 
+    // MARK: Markdown checkboxes
+
+    private func boxRect(_ box: NoteCheckbox) -> NSRect {
+        guard let layout = layoutManager, let container = textContainer,
+              NSMaxRange(box.marker) <= (string as NSString).length else { return .zero }
+        let glyphs = layout.glyphRange(forCharacterRange: box.marker, actualCharacterRange: nil)
+        let marker = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        let side = min(max(fontSize + 1, 12), marker.height)
+        return NSRect(x: marker.minX, y: marker.midY - side / 2, width: side, height: side)
+    }
+
+    private func hitRect(_ box: NoteCheckbox) -> NSRect { boxRect(box).insetBy(dx: -3, dy: -2) }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for box in checkboxes { addCursorRect(hitRect(box), cursor: .pointingHand) }
+    }
+
+    private func drawCheckboxes() {
+        for box in checkboxes {
+            let rect = boxRect(box)
+            guard rect.width > 0 else { continue }
+            let tint = box.checked ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.7)
+            let config = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .regular)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
+            guard let image = NSImage(systemSymbolName: box.checked ? "checkmark.square.fill" : "square",
+                                      accessibilityDescription: box.checked ? "Checked" : "Unchecked")?
+                .withSymbolConfiguration(config) else { continue }
+            image.draw(in: NSRect(x: rect.minX, y: rect.midY - image.size.height / 2, width: image.size.width, height: image.size.height),
+                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+
     // MARK: Smart editing
 
     private func apply(_ edit: SmartNote.Edit) {
@@ -159,7 +238,32 @@ final class SmartTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         let selection = selectedRange()
-        if selection.length == 0, let edit = SmartNote.returnEdit(text: string, caret: selection.location) { apply(edit) } else { super.insertNewline(sender) }
+        if selection.length == 0, let edit = SmartNote.returnEdit(text: string, caret: selection.location) { apply(edit) }
+        else if !continueMarkdownList() { super.insertNewline(sender) }
+    }
+
+    private static let markdownItem = try! NSRegularExpression(pattern: #"^(\s*)(- ?\[[ xX]?\]|\[[ xX]?\]|[-*+>]|\d+\.)\s+"#)
+
+    /// Return in a Markdown bullet, numbered list or quote starts the next item;
+    /// Return on an empty item ends the list.
+    private func continueMarkdownList() -> Bool {
+        let source = string as NSString
+        let selection = selectedRange()
+        let lineRange = source.lineRange(for: NSRange(location: selection.location, length: 0))
+        let line = source.substring(with: lineRange).trimmingCharacters(in: .newlines)
+        guard let match = Self.markdownItem.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)),
+              markdown.contains(where: { $0.range.location == lineRange.location }) || checkboxes.contains(where: { source.lineRange(for: $0.marker).location == lineRange.location }),
+              selection.location - lineRange.location >= match.range.length else { return false }
+        if (line as NSString).length == match.range.length {
+            insertText("", replacementRange: NSRange(location: lineRange.location, length: match.range.length))
+            return true
+        }
+        let indent = (line as NSString).substring(with: match.range(at: 1))
+        var marker = (line as NSString).substring(with: match.range(at: 2))
+            .replacingOccurrences(of: "[x]", with: "[ ]").replacingOccurrences(of: "[X]", with: "[ ]")
+        if let number = Int(marker.dropLast()), marker.hasSuffix(".") { marker = "\(number + 1)." }
+        insertText("\n" + indent + marker + " ", replacementRange: selection)
+        return true
     }
 
     override func deleteBackward(_ sender: Any?) {
@@ -180,6 +284,15 @@ final class SmartTextView: NSTextView {
     /// Clicking a checkbox toggles it.
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let box = checkboxes.first(where: { hitRect($0).contains(point) }) {
+            window?.makeFirstResponder(self)
+            let edit = box.toggle
+            if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
+                textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+                didChangeText()
+            }
+            return
+        }
         if point.x < textContainerOrigin.x + 24, let layout = layoutManager {
             let index = layout.characterIndexForGlyph(at: layout.glyphIndex(for: NSPoint(x: 2, y: point.y - textContainerOrigin.y), in: textContainer!))
             if let line = lines.first(where: { $0.range.location <= index && index <= $0.range.location + $0.range.length }),

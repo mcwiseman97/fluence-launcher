@@ -88,7 +88,7 @@ enum WindowManager {
         let current = frame(of: window)
         previous[app.processIdentifier] = Remembered(position: current.position, size: current.size)
         let primaryHeight = NSScreen.screens[0].frame.height
-        func axArea(_ s: NSScreen) -> CGRect { CGRect(x: s.visibleFrame.minX, y: primaryHeight - s.visibleFrame.maxY, width: s.visibleFrame.width, height: s.visibleFrame.height) }
+        func axArea(_ s: NSScreen) -> CGRect { CGRect(x: s.dockClearFrame.minX, y: primaryHeight - s.dockClearFrame.maxY, width: s.dockClearFrame.width, height: s.dockClearFrame.height) }
         let center = CGPoint(x: current.position.x + current.size.width / 2, y: current.position.y + current.size.height / 2)
         let areas = NSScreen.screens.map(axArea)
         let from = areas.firstIndex { $0.contains(center) } ?? 0
@@ -138,7 +138,7 @@ enum WindowManager {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let windowCenter = CGPoint(x: position.x + size.width / 2, y: primaryHeight - (position.y + size.height / 2))
         let screen = NSScreen.screens.first { $0.frame.contains(windowCenter) } ?? NSScreen.main ?? NSScreen.screens[0]
-        let visible = screen.visibleFrame
+        let visible = screen.dockClearFrame
         let area = CGRect(x: visible.minX, y: primaryHeight - visible.maxY, width: visible.width, height: visible.height)
         return (layout.frame(in: area, current: size), position, size)
     }
@@ -204,11 +204,9 @@ struct WindowsScreen: View {
         ItemListScreen(prompt: "Snap the front window: left, right, top, thirds, maximize…", empty: "No layout matches",
                        leading: WindowManager.isTrusted ? "Applies to the app you were using" : "Needs Accessibility access", refresh: .seconds(1)) { query in
             var rows: [ToolItem] = []
-            // Always visible, and rechecked every second, so granting access shows up straight away.
-            if WindowManager.isTrusted {
-                rows.append(ToolItem(id: "access", title: "Accessibility: Granted", subtitle: "Window Management can move windows",
-                                     icon: .symbol("checkmark.shield.fill")) {})
-            } else {
+            // Shown only while access is missing, and rechecked every second, so it goes the moment access is
+            // granted. With access, the list starts at the first layout and Return runs it.
+            if !WindowManager.isTrusted {
                 rows.append(ToolItem(id: "access", title: "Accessibility: Not Granted", subtitle: "Press Return to open System Settings → Accessibility, then switch Fluence Launcher on",
                                      icon: .symbol("exclamationmark.shield.fill")) {
                     WindowManager.requestAccess()

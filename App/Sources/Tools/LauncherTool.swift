@@ -43,8 +43,8 @@ struct LauncherTool: Identifiable, Hashable {
         switch id {
         case "clipboard", "snippets", "notes", "emoji", "gifs", "text-grab", "text-actions", "reminders", "apple-shortcuts": "Write & Clipboard"
         case "search-files", "define-word", "converter", "color-picker", "dev-tools": "Find & Calculate"
-        case "ask-ai", "ask-ai-history", "jarvis": "AI"
-        case "window-switcher", "displays": "Mac & Windows"
+        case "ask-ai", "ask-ai-history", "jarvis", "jarvis-voice", "jarvis-voice-selection": "AI"
+        case "window-switcher", "displays", "window-layouts": "Mac & Windows"
         default: "Mac & Windows"
         }
     }
@@ -90,8 +90,9 @@ enum ToolRegistry {
         .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
-        .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis,
+        .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
+        .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }
@@ -111,13 +112,16 @@ struct ToolSettingsPage: View {
                 ))
                 .accessibilityIdentifier("tool-enable-" + tool.id)
             } footer: {
-                Text("Find it in the launcher by typing: " + tool.aliases.joined(separator: ", ") + ".")
+                // The title and a keyword are often the same word; each is listed once.
+                Text("Find it in the launcher by typing: " + tool.aliases.reduce(into: [String]()) { names, name in
+                    if !names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { names.append(name) }
+                }.joined(separator: ", ") + ".")
             }
             if tool.listedInSearch { ToolShortcutSection(tool: tool) }
             if let options = tool.options {
                 options()
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settingsPage)
     }
 }

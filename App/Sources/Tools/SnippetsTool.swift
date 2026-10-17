@@ -299,24 +299,67 @@ struct SnippetsOptions: View {
     @AppStorage(TypingAssist.snippetsKey) private var expandAsYouType = true
     @AppStorage(SnippetFormatSettings.dateKey) private var date = "yyyy-MM-dd"
     @AppStorage(SnippetFormatSettings.timeKey) private var time = "HH:mm"
+    @State private var accessibilityTrusted = AXIsProcessTrusted()
+    @State private var excluded = TypingAssist.excluded
+
+    private static func name(for id: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    private static func icon(for id: String) -> NSImage {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) { return NSWorkspace.shared.icon(forFile: url.path) }
+        return NSImage(systemSymbolName: "app", accessibilityDescription: nil) ?? NSImage()
+    }
 
     var body: some View {
         Section {
             Toggle("Expand snippets as you type", isOn: $expandAsYouType)
                 .onChange(of: expandAsYouType) { _, _ in TypingAssist.shared.sync() }
                 .accessibilityIdentifier("snippet-expand")
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                if expandAsYouType, !AXIsProcessTrusted() {
-                    HStack {
-                        Label("Needs Accessibility access", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Spacer()
-                        Button("Allow…") { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
-                        Button("Retry") { TypingAssist.shared.sync() }
-                    }
+            // Checked every couple of seconds, so the warning goes away once access is granted. A row only exists
+            // while it shows: a TimelineView here left an empty row behind when access was already there.
+            if expandAsYouType, !accessibilityTrusted {
+                HStack {
+                    Label("Needs Accessibility access", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Spacer()
+                    Button("Allow…") { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+                    Button("Retry") { TypingAssist.shared.sync() }
                 }
             }
         } header: { Text("Typing") } footer: {
             Text("Type a snippet's keyword in any text field and it turns into the snippet. Keywords that start with a symbol, like ;date, expand the moment you finish typing them. Keywords that start with a letter expand when you press space or Return. Password fields are never touched.")
+        }
+        .task {
+            while !Task.isCancelled {
+                accessibilityTrusted = AXIsProcessTrusted()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        Section {
+            ForEach(excluded, id: \.self) { id in
+                HStack(spacing: 10) {
+                    Image(nsImage: Self.icon(for: id)).resizable().frame(width: 22, height: 22)
+                    Text(Self.name(for: id))
+                    Spacer()
+                    Button { TypingAssist.removeExcluded(id); excluded = TypingAssist.excluded } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .accessibilityLabel("Use typing help in \(Self.name(for: id)) again")
+                }
+            }
+            Button {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.application]
+                panel.directoryURL = URL(filePath: "/Applications")
+                panel.allowsMultipleSelection = true
+                panel.prompt = "Add"
+                guard panel.runModal() == .OK else { return }
+                for url in panel.urls { if let id = Bundle(url: url)?.bundleIdentifier { TypingAssist.addExcluded(id) } }
+                excluded = TypingAssist.excluded
+            } label: { Label("Add an app…", systemImage: "plus") }
+                .accessibilityIdentifier("typing-exclude-add")
+        } header: { Text("Apps to leave alone") } footer: {
+            Text("Snippets, emoji, GIF suggestions and typo fixes never run while one of these apps is in front.")
         }
         Section {
             Picker("Date", selection: $date) {
