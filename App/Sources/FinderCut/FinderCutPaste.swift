@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Observation
+import os
 import SwiftUI
 
 /// Cut and paste for files in Finder. Finder copies and pastes but won't move with ⌘X / ⌘V; this adds it.
@@ -47,7 +48,7 @@ final class FinderCutPaste {
 
     var status: Status {
         guard isEnabled else { return .off }
-        return AXIsProcessTrusted() && tap != nil ? .ready : .needsAccessibility
+        return AXIsProcessTrusted() && tapRunning ? .ready : .needsAccessibility
     }
 
     // MARK: Lifecycle
@@ -55,11 +56,18 @@ final class FinderCutPaste {
     /// Brings the feature in line with the settings; safe to call whenever they change.
     func sync() {
         if isEnabled {
-            if tap == nil { startTap() }
+            if !tapRunning { startTap() }
             if observer == nil {
                 observer = NSWorkspace.shared.notificationCenter.addObserver(
                     forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-                ) { _ in MainActor.assumeIsolated { FinderCutPaste.shared.refreshPanel() } }
+                ) { note in
+                    let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                    let isFinder = id == Self.finderID
+                    FinderCutPaste.shared.frontIsFinder.withLock { $0 = isFinder }
+                    MainActor.assumeIsolated { FinderCutPaste.shared.refreshPanel() }
+                }
+                let finderNow = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.finderID
+                frontIsFinder.withLock { $0 = finderNow }
             }
         } else {
             stopTap()
@@ -72,8 +80,31 @@ final class FinderCutPaste {
         refreshPanel()
     }
 
+    @ObservationIgnored fileprivate let frontIsFinder = OSAllocatedUnfairLock(initialState: false)
+    @ObservationIgnored private var routed = false
+    private var tapRunning: Bool { routed || tap != nil }
+
     private func startTap() {
         guard AXIsProcessTrusted() else { return }
+        if InputRouter.isEnabled {
+            let inFinder = frontIsFinder
+            let client = InputRouter.Client(
+                id: "finder-cut", priority: 10,
+                // Only ⌘X and ⌘V with nothing else held, and only while Finder is in front.
+                wants: { type, event in
+                    guard type == .keyDown else { return false }
+                    let key = event.getIntegerValueField(.keyboardEventKeycode)
+                    return (key == 7 || key == 9)
+                        && event.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl]) == .maskCommand
+                        && inFinder.withLock { $0 }
+                },
+                handle: { type, event in
+                    FeatureMeter.shared.time(.finderCut) { FinderCutPaste.shared.handle(type: type, event: event) }
+                },
+                tapWasDisabled: { FeatureMeter.shared.noteTapDisabled(.finderCut) })
+            if InputRouter.shared.register(client) { routed = true }
+            return
+        }
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
@@ -91,6 +122,7 @@ final class FinderCutPaste {
     }
 
     private func stopTap() {
+        if routed { InputRouter.shared.unregister("finder-cut"); routed = false }
         if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         tapSource = nil
@@ -103,6 +135,7 @@ final class FinderCutPaste {
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            FeatureMeter.shared.noteTapDisabled(.finderCut)
             return true
         }
         guard type == .keyDown, isEnabled else { return true }
@@ -326,7 +359,7 @@ final class FinderCutPanelController {
         guard let panel else { return }
         let size = CGSize(width: 420, height: 74)
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        let origin = CGPoint(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.minY + 28)
+        let origin = CGPoint(x: screen.frame.midX - size.width / 2, y: screen.dockClearFrame.minY + 28)
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         if !panel.isVisible { panel.orderFrontRegardless() }
     }

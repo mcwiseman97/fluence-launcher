@@ -3,6 +3,7 @@ import ApplicationServices
 import FluenceData
 import FluenceTools
 import Observation
+import os
 import SwiftData
 import SwiftUI
 
@@ -19,6 +20,32 @@ final class TypingAssist {
 
     static let snippetsKey = "snippetExpansionEnabled"
     static let emojiKey = "emojiColonSearchEnabled"
+    static let excludedKey = "typingAssistExcluded"
+
+    /// Apps where typing help stays out of the way (terminals, editors with their own expansion, games).
+    static var excluded: [String] { UserDefaults.standard.stringArray(forKey: excludedKey) ?? [] }
+    static func addExcluded(_ id: String) {
+        var list = excluded
+        guard !list.contains(id) else { return }
+        list.append(id)
+        UserDefaults.standard.set(list, forKey: excludedKey)
+        shared.frontExcluded = list.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+    }
+    static func removeExcluded(_ id: String) {
+        UserDefaults.standard.set(excluded.filter { $0 != id }, forKey: excludedKey)
+        shared.frontExcluded = excluded.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+    }
+    /// Whether the app in front is excluded; kept up to date on activation so a key press costs nothing.
+    /// Read by the input router from its own thread: whether the app in front is excluded, and whether a word,
+    /// suggestion or replacement is in progress (so clicks and shortcut keys still matter).
+    @ObservationIgnored fileprivate let routing = OSAllocatedUnfairLock(initialState: (excluded: false, busy: false))
+    @ObservationIgnored fileprivate var frontExcluded: Bool {
+        get { routing.withLock { $0.excluded } }
+        set { routing.withLock { $0.excluded = newValue } }
+    }
+    @ObservationIgnored private var routed = false
+    private var tapRunning: Bool { routed || tap != nil }
+
     /// Stamped on the keys this feature types, so its own tap ignores them.
     private static let marker: Int64 = 0x5459_5041   // "TYPA"
 
@@ -43,6 +70,7 @@ final class TypingAssist {
     @ObservationIgnored private var buffer = ""
     @ObservationIgnored private var triggers: [(trigger: String, text: String, id: UUID)] = []
     @ObservationIgnored private var refreshTimer: Timer?
+    @ObservationIgnored private var saveObserver: NSObjectProtocol?
     @ObservationIgnored private let panel = EmojiSuggestionPanel()
     @ObservationIgnored private var observer: NSObjectProtocol?
     /// While a replacement is being typed out, keys you press meanwhile are held and replayed after it, so they
@@ -50,13 +78,13 @@ final class TypingAssist {
     @ObservationIgnored private var isReplacing = false
     @ObservationIgnored private var held: [CGEvent] = []
 
-    var isRunning: Bool { tap != nil }
+    var isRunning: Bool { tapRunning }
 
     // MARK: Lifecycle
 
     func sync() {
         let wanted = snippetsEnabled || emojiEnabled || gifsEnabled || TextActionsSettings.autocorrect
-        if wanted, tap == nil { start() } else if !wanted, tap != nil { stop() }
+        if wanted, !tapRunning { start() } else if !wanted, tapRunning { stop() }
     }
 
     private func start() {
@@ -64,6 +92,31 @@ final class TypingAssist {
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
             | CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
             | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
+        if InputRouter.isEnabled {
+            let state = routing
+            let client = InputRouter.Client(
+                id: "typing-assist", priority: 20,
+                wants: { type, event in
+                    let flags = event.flags
+                    let snapshot = state.withLock { $0 }
+                    if snapshot.excluded { return snapshot.busy }
+                    switch type {
+                    case .keyDown:
+                        // Shortcut keys only matter while a word is being tracked (they end it).
+                        return snapshot.busy || flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
+                    case .leftMouseDown, .rightMouseDown: return snapshot.busy
+                    default: return false
+                    }
+                },
+                handle: { type, event in
+                    FeatureMeter.shared.time(.typingAssist) { TypingAssist.shared.handleRouted(type: type, event: event) }
+                },
+                tapWasDisabled: { FeatureMeter.shared.noteTapDisabled(.typingAssist) })
+            guard InputRouter.shared.register(client) else { return }
+            routed = true
+            finishStart()
+            return
+        }
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let assist = Unmanaged<TypingAssist>.fromOpaque(info).takeUnretainedValue()
@@ -77,22 +130,49 @@ final class TypingAssist {
         tapSource = CFMachPortCreateRunLoopSource(nil, port, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), tapSource, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
+        finishStart()
+    }
+
+    private func handleRouted(type: CGEventType, event: CGEvent) -> Bool {
+        let pass = handle(type: type, event: event)
+        let busy = !buffer.isEmpty || !suggestions.isEmpty || !gifs.isEmpty || isReplacing
+        routing.withLock { $0.busy = busy }
+        return pass
+    }
+
+    private func finishStart() {
         refreshTriggers()
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
-            MainActor.assumeIsolated { TypingAssist.shared.refreshTriggers() }
+        // Triggers are rebuilt when a snippet is saved, not on a timer.
+        saveObserver = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { note in
+            let touched = [ModelContext.NotificationKey.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers].flatMap {
+                (note.userInfo?[$0.rawValue] as? [PersistentIdentifier]) ?? []
+            }
+            guard touched.isEmpty || touched.contains(where: { $0.entityName == "Snippet" }) else { return }
+            MainActor.assumeIsolated { TypingAssist.shared.scheduleTriggerRefresh() }
         }
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { _ in MainActor.assumeIsolated { TypingAssist.shared.reset() } }
+        ) { note in
+            let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier ?? ""
+            MainActor.assumeIsolated {
+                TypingAssist.shared.frontExcluded = Self.excluded.contains(id)
+                TypingAssist.shared.reset()
+            }
+        }
+        frontExcluded = Self.excluded.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     }
 
     private func stop() {
+        if routed { InputRouter.shared.unregister("typing-assist"); routed = false }
+        routing.withLock { $0.busy = false }
         if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         tapSource = nil
         tap = nil
         refreshTimer?.invalidate()
         refreshTimer = nil
+        if let saveObserver { NotificationCenter.default.removeObserver(saveObserver) }
+        saveObserver = nil
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observer = nil
         reset()
@@ -105,6 +185,16 @@ final class TypingAssist {
     }
 
     // MARK: Snippets
+
+    /// Coalesces a burst of saves into one rebuild.
+    private func scheduleTriggerRefresh() {
+        refreshTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated { TypingAssist.shared.refreshTriggers() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
 
     private func refreshTriggers() {
         guard let container = AppDelegate.shared?.dataContainer else { return }
@@ -152,6 +242,7 @@ final class TypingAssist {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            FeatureMeter.shared.noteTapDisabled(.typingAssist)
             return true
         case .leftMouseDown, .rightMouseDown:
             reset()
@@ -165,6 +256,7 @@ final class TypingAssist {
 
     private func handleKey(_ event: CGEvent) -> Bool {
         if event.getIntegerValueField(.eventSourceUserData) == Self.marker { return true }
+        if frontExcluded { if !buffer.isEmpty { reset() }; return true }
         if isReplacing {
             if let copy = event.copy() { held.append(copy) }
             return false
@@ -636,7 +728,7 @@ private struct GifSuggestionView: View {
         .padding(8)
         }
         .scrollIndicators(.never)
-        .onChange(of: assist.gifSelection) { _, index in withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(index, anchor: .center) } }
+        .onChange(of: assist.gifSelection) { _, index in withAnimation(FluenceMotion.hover) { proxy.scrollTo(index, anchor: .center) } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { FrostedSurface(cornerRadius: 14) }

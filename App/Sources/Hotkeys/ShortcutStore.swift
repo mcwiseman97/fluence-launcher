@@ -51,6 +51,7 @@ final class ShortcutStore {
         var result = [Self.launcherID: "Open the launcher"]
         for tool in ToolRegistry.tools { result[Self.toolKey(tool.id)] = tool.title }
         for action in WindowShortcut.all { result[action.key] = "Window: " + action.title }
+        result.merge(NotchController.shortcutTitles) { current, _ in current }
         return result
     }
 

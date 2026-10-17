@@ -118,7 +118,7 @@ final class DragSnap {
         zone = layout
         if let layout {
             let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-            let visible = screen.visibleFrame
+            let visible = screen.dockClearFrame
             let area = CGRect(x: visible.minX, y: primaryHeight - visible.maxY, width: visible.width, height: visible.height)
             let target = layout.frame(in: area)
             // Back to AppKit coordinates for the preview.

@@ -50,7 +50,9 @@ final class SmoothScroll {
         excluded = d.stringArray(forKey: Self.excludedKey) ?? []
     }
 
-    var isRunning: Bool { tap != nil }
+    @ObservationIgnored private var routed = false
+    private var tapRunning: Bool { routed || tap != nil }
+    var isRunning: Bool { tapRunning }
 
     /// Feeds three plain wheel notches straight to the smoother and lets it run (testing only; see `--smoothscroll-log`).
     func selfTest() {
@@ -77,11 +79,32 @@ final class SmoothScroll {
     // MARK: Lifecycle
 
     func sync() {
-        if enabled, tap == nil { start() } else if !enabled, tap != nil { stop() }
+        if enabled, !tapRunning { start() } else if !enabled, tapRunning { stop() }
     }
 
     private func start() {
         guard AXIsProcessTrusted() else { return }
+        if InputRouter.isEnabled {
+            let marker = Self.marker
+            // Trackpads, Apple mice, shortcuts with modifiers and this feature's own scrolls never leave the router's
+            // thread: only a plain, unphased wheel notch reaches the main thread.
+            let client = InputRouter.Client(
+                id: "smooth-scroll", priority: 30,
+                wants: { type, event in
+                    guard type == .scrollWheel,
+                          event.getIntegerValueField(.eventSourceUserData) != marker,
+                          event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0,
+                          event.getIntegerValueField(.scrollWheelEventScrollPhase) == 0,
+                          event.getIntegerValueField(.scrollWheelEventMomentumPhase) == 0 else { return false }
+                    return event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
+                },
+                handle: { type, event in
+                    FeatureMeter.shared.time(.smoothScroll) { SmoothScroll.shared.handle(type: type, event: event) }
+                },
+                tapWasDisabled: { FeatureMeter.shared.noteTapDisabled(.smoothScroll) })
+            if InputRouter.shared.register(client) { routed = true }
+            return
+        }
         let mask = CGEventMask(1) << CGEventMask(CGEventType.scrollWheel.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
@@ -99,6 +122,7 @@ final class SmoothScroll {
     }
 
     private func stop() {
+        if routed { InputRouter.shared.unregister("smooth-scroll"); routed = false }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         source = nil
@@ -114,6 +138,7 @@ final class SmoothScroll {
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            FeatureMeter.shared.noteTapDisabled(.smoothScroll)
             return true
         }
         guard type == .scrollWheel, enabled else { return true }

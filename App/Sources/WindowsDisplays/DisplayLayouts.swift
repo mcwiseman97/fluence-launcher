@@ -161,6 +161,7 @@ struct DisplayLayoutsSection: View {
                 Text(DisplayLayouts.displayName()).foregroundStyle(.secondary).lineLimit(1)
             }
             HStack {
+                Spacer()
                 Button("Save Layout for This Setup") { model.saveCurrent() }
                     .accessibilityIdentifier("layouts-save")
                 Button("Apply Saved Layout") { model.applyCurrent() }

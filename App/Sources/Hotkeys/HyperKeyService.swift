@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import FluenceTools
 import Observation
+import os
 
 /// The Hyper key: one key (Caps Lock by default) that acts as ⌃⌥⇧⌘ held together, so it can start shortcuts
 /// no other app uses. A quick tap can do something else, such as Escape.
@@ -61,7 +62,7 @@ final class HyperKeyService {
             return
         }
         // The tap comes first: remapping Caps Lock with nothing listening would leave the key dead.
-        if tap == nil, !startTap() {
+        if !tapRunning, !startTap() {
             removeMapping()
             requestPermissions()
             status = .needsPermission
@@ -128,7 +129,31 @@ final class HyperKeyService {
         if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
     }
 
+    @ObservationIgnored private let hyperActive = OSAllocatedUnfairLock(initialState: false)
+    @ObservationIgnored private var routed = false
+    private var tapRunning: Bool { routed || tap != nil }
+
+    /// Through the shared input router when it is on: the router only wakes the main thread for the Hyper key itself,
+    /// the keys pressed while it is held, and the releases still owed. Otherwise this feature's own tap.
     private func startTap() -> Bool {
+        if InputRouter.isEnabled {
+            let trigger = HIDKeyMapping.f18KeyCode
+            let active = hyperActive
+            let client = InputRouter.Client(
+                id: "hyper", priority: 0,
+                wants: { type, event in
+                    (type == .keyDown || type == .keyUp) && (event.getIntegerValueField(.keyboardEventKeycode) == trigger || active.withLock { $0 })
+                },
+                handle: { [weak self] type, event in
+                    guard let self else { return true }
+                    return FeatureMeter.shared.time(.hyperKey) { self.handle(type: type, event: event) }
+                },
+                tapWasDisabled: { [weak self] in self?.routerTapDisabled() })
+            guard InputRouter.shared.register(client) else { return false }
+            routed = true
+            machine = HyperKeyMachine()
+            return true
+        }
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
@@ -147,7 +172,17 @@ final class HyperKeyService {
         return true
     }
 
+    private func routerTapDisabled() {
+        FeatureMeter.shared.noteTapDisabled(.hyperKey)
+        machine.reset()
+        isHeld = false
+        swallowedKeyUps = []
+        hyperActive.withLock { $0 = false }
+    }
+
     private func stopTap() {
+        if routed { InputRouter.shared.unregister("hyper"); routed = false }
+        hyperActive.withLock { $0 = false }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         source = nil
@@ -159,8 +194,21 @@ final class HyperKeyService {
 
     /// Returns false to swallow the event.
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
+        let verdict = handleCore(type: type, event: event)
+        let active = machine.isHeld || !swallowedKeyUps.isEmpty
+        hyperActive.withLock { $0 = active }
+        return verdict
+    }
+
+    private func handleCore(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            FeatureMeter.shared.noteTapDisabled(.hyperKey)
+            // Key-ups that arrived while the tap was off were never seen, so the Hyper key can't be trusted to still be
+            // held. Forgetting it is better than leaving every key looking like ⌃⌥⇧⌘.
+            machine.reset()
+            isHeld = false
+            swallowedKeyUps = []
             return true
         }
         guard type == .keyDown || type == .keyUp else { return true }
@@ -171,6 +219,8 @@ final class HyperKeyService {
         // The key-up of a key already handled as a Hyper shortcut is swallowed too.
         if !isDown, swallowedKeyUps.remove(keyCode) != nil { return false }
 
+        // Nobody holds Hyper for this long: its release was lost, so stop adding modifiers to what is typed.
+        if machine.expireIfStale(now: time) { isHeld = false }
         let output = machine.handle(keyCode: keyCode, isDown: isDown, time: time)
         isHeld = machine.isHeld
         switch output {
