@@ -114,11 +114,22 @@ struct NotchSurface: View {
     /// How much of the glass a plain black cover hides, 0...1. Resting, the notch is covered; opening lifts the cover
     /// while the shape grows, so the glass and the black band arrive in one motion.
     var blackCover: Double = 0
+    /// Dock Glass is the chosen app theme: the body is the Dock's dark translucent glass, fading up into the black band.
+    var dockGlass = false
 
     var body: some View {
         let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
         ZStack {
-            if theme.usesGlass {
+            if dockGlass {
+                // The panels' smoked glass: frosted, deeply shaded, with a lifted top and a bright lower rim.
+                shape.fill(Color.black.opacity(0.46))
+                shape.fill(.clear)
+                    .glassEffect(.regular, in: shape)
+                    .environment(\.colorScheme, .dark)
+                shape.fill(LinearGradient(colors: [.white.opacity(0.0), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+                shape.stroke(LinearGradient(colors: [.clear, .white.opacity(0.32), .white.opacity(0.14)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                shape.fill(Color.black).opacity(blackCover)
+            } else if theme.usesGlass {
                 shape.fill(Color.black.opacity(theme.dimming))
                 // A deeper shade toward the bottom, where bright wallpapers bleed through the clearest glass.
                 shape.fill(LinearGradient(colors: [.clear, Color.black.opacity(theme == .liquidGlass ? 0.18 : 0.08)],
@@ -134,8 +145,8 @@ struct NotchSurface: View {
                 shape.fill(Color.black)
             }
             // Solid black over the notch, then one long fade down to clear glass at the bottom edge.
-            if theme.usesGlass {
-                NotchBand(bandHeight: bandHeight).clipShape(shape)
+            if dockGlass || theme.usesGlass {
+                NotchBand(bandHeight: bandHeight, longFade: dockGlass).clipShape(shape)
             } else {
                 shape.fill(Color.black)
             }
@@ -149,6 +160,8 @@ struct NotchSurface: View {
 /// drawn at, so it grows with the shape frame by frame instead of snapping to the final proportions at the start.
 private struct NotchBand: @preconcurrency Animatable, View {
     var bandHeight: CGFloat
+    /// Dock Glass: a single smooth ramp from the black band to the glass at the bottom edge, so there is no step.
+    var longFade = false
 
     var animatableData: CGFloat {
         get { bandHeight }
@@ -159,6 +172,16 @@ private struct NotchBand: @preconcurrency Animatable, View {
         GeometryReader { geo in
             let h = max(geo.size.height, 1)
             let solidEnd = min(bandHeight / h, 1)
+            if longFade {
+                Rectangle().fill(LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: solidEnd),
+                    .init(color: .black.opacity(0.78), location: min(solidEnd + (1 - solidEnd) * 0.22, 1)),
+                    .init(color: .black.opacity(0.42), location: min(solidEnd + (1 - solidEnd) * 0.55, 1)),
+                    .init(color: .black.opacity(0.12), location: min(solidEnd + (1 - solidEnd) * 0.85, 1)),
+                    .init(color: .black.opacity(0), location: 1),
+                ], startPoint: .top, endPoint: .bottom))
+            } else {
             Rectangle().fill(LinearGradient(stops: [
                 .init(color: .black, location: 0),
                 .init(color: .black, location: solidEnd),
@@ -166,6 +189,7 @@ private struct NotchBand: @preconcurrency Animatable, View {
                 .init(color: .black.opacity(0.45), location: min(solidEnd + (1 - solidEnd) * 0.55, 1)),
                 .init(color: .black.opacity(0), location: 1),
             ], startPoint: .top, endPoint: .bottom))
+            }
         }
     }
 }

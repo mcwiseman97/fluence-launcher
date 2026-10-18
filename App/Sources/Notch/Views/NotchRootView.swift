@@ -6,6 +6,8 @@ struct NotchRootView: View {
     private let activities = NotchActivityCenter.shared
     private let prefs = NotchPreferences.shared
     @State private var shelfTargeted = false
+    /// Read so the notch repaints the moment the theme changes in Settings.
+    @AppStorage(FluenceTheme.storageKey) private var appTheme = ThemeID.current.rawValue
 
     var body: some View {
         let presentation = controller.presentation
@@ -29,7 +31,8 @@ struct NotchRootView: View {
                 // At rest the notch is plain black with no shadow or glass edge, so it matches the camera housing exactly.
                 NotchSurface(theme: theme, tint: prefs.data.glassTint, scheme: scheme,
                              topRadius: topRadius, bottomRadius: bottomRadius, bandHeight: band, size: size,
-                             blackCover: presentation == .collapsed ? 1 : 0)
+                             blackCover: presentation == .collapsed ? 1 : 0,
+                             dockGlass: appTheme == ThemeID.dockGlass.rawValue)
                     .shadow(color: .black.opacity(presentation == .collapsed ? 0 : (expanded ? 0.5 : 0.25)),
                             radius: presentation == .collapsed ? 0 : (expanded ? 24 : 6), y: expanded ? 12 : (presentation == .collapsed ? 0 : 2))
                 content(presentation, notchHeight: notchHeight)

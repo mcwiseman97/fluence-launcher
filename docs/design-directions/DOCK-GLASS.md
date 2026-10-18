@@ -15,3 +15,7 @@ Derived from the popups that open from the Dock (widgets and folders): `FrostedS
 | Scheme | always dark, whatever the system or Paper's Light/Dark setting |
 
 Settings uses the standard glass layout in the dark scheme, with the themed sidebar. The Dock bar, Fluence Dock popups and Notch already use this material, so they are unchanged under every theme.
+
+## Notch
+
+With Dock Glass selected the open notch is a vertical gradient: solid black through the header (so it blends into the camera housing and menu bar), easing down into the panels' smoked glass (46% black under regular glass, a faint lift and a lit lower rim) at the bottom edge. It applies whichever notch theme is chosen in the notch's own settings, switches live with the theme picker, and leaves the Liquid Glass and Paper notches untouched.
