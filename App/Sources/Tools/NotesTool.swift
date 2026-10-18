@@ -40,7 +40,7 @@ struct NotesView: View {
                     Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel("New note")
                 .accessibilityIdentifier("notes-new")
             }
@@ -79,7 +79,7 @@ struct NotesView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .themedCard(radius: 18)
             }
             .frame(maxHeight: .infinity)
             .transaction { $0.animation = nil }

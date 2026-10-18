@@ -23,7 +23,7 @@ struct DictionaryView: View {
                         .frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel("Back")
 
                 Label("Dictionary", systemImage: "character.book.closed")
@@ -32,7 +32,7 @@ struct DictionaryView: View {
                     .padding(.horizontal, 18)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 48)
-                    .glassEffect(.regular, in: .capsule)
+                    .themedControl(.capsule, interactive: false)
             }
 
             if let entry {

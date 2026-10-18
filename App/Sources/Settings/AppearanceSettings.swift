@@ -2,10 +2,34 @@ import SwiftUI
 
 struct AppearanceSettings: View {
     @AppStorage("showHints") private var showHints = true
+    @AppStorage(FluenceTheme.storageKey) private var themeChoice = ThemeID.current.rawValue
+    @AppStorage(ThemeAppearance.key) private var schemeChoice = ThemeAppearance.Choice.light.rawValue
     private var appearance = AppearanceStorage()
 
     var body: some View {
         Form {
+            Section {
+                ThemePicker()
+            } header: {
+                Text("Theme")
+            } footer: {
+                Text(ThemeID(rawValue: themeChoice)?.summary ?? "")
+            }
+
+            if themeChoice == ThemeID.paper.rawValue {
+                Section {
+                    Picker("Color scheme", selection: $schemeChoice) {
+                        ForEach(ThemeAppearance.Choice.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("setting-theme-scheme")
+                    .onChange(of: schemeChoice) { _, _ in ThemeAppearance.apply() }
+                } header: {
+                    Text("Paper")
+                } footer: {
+                    Text("Paper is light by default. Choose Dark for warm charcoal, or follow your Mac.")
+                }
+            } else {
             Section {
                 LauncherPreview(style: appearance.style, height: 190)
                     .listRowInsets(EdgeInsets())
@@ -60,6 +84,8 @@ struct AppearanceSettings: View {
                 } footer: {
                     Text("Drag toward Liquid for a lighter, more see-through panel, or toward Frosted for more blur.")
                 }
+            }
+
             }
 
             Section {
@@ -186,4 +212,54 @@ extension SettingsPane {
         group: "Launcher", subtitle: "How the launcher window looks: theme, glass and layout.",
         content: { AnyView(AppearanceSettings()) }
     )
+}
+
+/// Two cards, one per theme, each drawn in its own palette. Picking one rebuilds the launcher and Settings at once.
+private struct ThemePicker: View {
+    @AppStorage(FluenceTheme.storageKey) private var choice = ThemeID.current.rawValue
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(ThemeID.allCases) { id in
+                let selected = choice == id.rawValue
+                Button {
+                    choice = id.rawValue
+                    ThemeAppearance.apply()
+                } label: {
+                    VStack(spacing: 8) {
+                        ZStack {
+                            if id == .current {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(LinearGradient(colors: [.indigo.opacity(0.55), .teal.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.25)).frame(height: 18).padding(.horizontal, 14).offset(y: -10)
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.35)).frame(height: 14).padding(.horizontal, 14).offset(y: 14)
+                            } else {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0xF5F0E6))
+                                Rectangle().fill(Color(hex: 0x241F19).opacity(0.5)).frame(height: 1).padding(.horizontal, 16).offset(y: -12)
+                                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(hex: 0xEDE6D8)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color(hex: 0x3A2E1C).opacity(0.18), lineWidth: 0.75)).frame(height: 16).padding(.horizontal, 14).offset(y: 12)
+                                Capsule().fill(Color(hex: 0xB9482A)).frame(width: 22, height: 3).offset(x: -22, y: -28)
+                            }
+                        }
+                        .frame(height: 84)
+                        Text(id.title).font(.system(size: 13, weight: .medium))
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? FluenceTheme.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(id.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("theme-" + id.rawValue)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+extension Color {
+    fileprivate init(hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
 }

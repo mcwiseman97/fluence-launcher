@@ -12,8 +12,11 @@ struct LauncherView: View {
     @Environment(UsageStore.self) private var usage
     @Environment(\.openWindow) private var openWindow
     private var appearance = AppearanceStorage()
+    /// Changing the theme or its color scheme rebuilds the panel's content so every view reads the new tokens.
+    @AppStorage(FluenceTheme.storageKey) private var themeChoice = ThemeID.current.rawValue
+    @AppStorage(ThemeAppearance.key) private var schemeChoice = ThemeAppearance.Choice.light.rawValue
 
-    private let surface = RoundedRectangle(cornerRadius: 30, style: .continuous)
+    private let surface = RoundedRectangle(cornerRadius: Theme.active.panelRadius, style: .continuous)
 
     var body: some View {
         @Bindable var navigation = navigation
@@ -50,14 +53,16 @@ struct LauncherView: View {
             .overlay(alignment: .bottomTrailing) { actionsOverlay(leading: false) }
             .overlay(alignment: .bottomLeading) { actionsOverlay(leading: true) }
             .overlay(alignment: .bottomLeading) { gearButton }
-            .padding(14)
-            .glassSurface(appearance.style, in: surface)
+            .padding(Theme.active.panelPadding)
+            .panelSurface(appearance.style, in: surface)
             // Children use ConcentricRectangle to follow this outer curvature.
             .containerShape(surface)
         }
+        .id(themeChoice + schemeChoice)
         .animation(.smooth, value: appearance.mode)
         .frame(width: LauncherPanel.contentSize.width, height: LauncherPanel.contentSize.height)
         .padding(LauncherPanel.margin)
+        .themeRoot()
         // The menu bar icon opens Settings through this.
         .onAppear { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
         .task { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
@@ -83,7 +88,7 @@ struct LauncherView: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .themedControl(.circle)
         .accessibilityLabel("Launcher menu")
         .accessibilityHint("About, Settings, Restart and Quit")
         .accessibilityIdentifier("gear-button")
@@ -359,9 +364,13 @@ private struct LauncherRootView: View {
                 ScrollView {
                     // Not lazy: the list is capped at a handful of rows, and lazy
                     // realization would rebuild rows as the result set shifts.
-                    VStack(spacing: 4) {
+                    VStack(spacing: Theme.active.rowGap) {
                         // Resting top: the first row sits just below the fade zone.
                         Color.clear.frame(height: 14).id("list-top")
+                        if Theme.active.id != .current, !results.isEmpty {
+                            ThemeListLabel(text: navigation.query.isEmpty ? "Suggestions" : "Results", count: results.count)
+                                .padding(.bottom, 4)
+                        }
                         ForEach(results) { result in
                             Button { open(result) } label: {
                                 LauncherRow(
@@ -404,10 +413,10 @@ private struct LauncherRootView: View {
             .frame(maxWidth: .infinity)
             .overlay {
                 if results.isEmpty {
-                    Text(navigation.query.isEmpty ? "Type to search apps and commands" : "No results for “\(navigation.query)”")
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                    ThemedEmptyState(
+                        symbol: navigation.query.isEmpty ? "magnifyingglass" : "questionmark.circle",
+                        message: navigation.query.isEmpty ? "Type to search apps and commands" : "No results for “\(navigation.query)”"
+                    )
                 }
             }
             // Results change on every keystroke; they must snap, not animate.
@@ -461,6 +470,7 @@ private struct LauncherRootView: View {
             }
             if !userMoved || !ids.contains(where: { $0 == selection }) { selection = ids.first }
         }
+
         // The gear or ⌘K menu has the keyboard while open: the search field lets go of focus.
         .onChange(of: navigation.hasOverlay) { _, open in
             if open { searchFocused = false }
@@ -600,7 +610,7 @@ private struct ExtensionCommandView: View {
                         .frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel("Back")
 
                 SearchField(prompt: command.name, text: $query)
@@ -616,13 +626,17 @@ private struct ExtensionCommandView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
+                        LazyVStack(alignment: .leading, spacing: Theme.active.rowGap) {
                             if let title = response.title {
-                                Text(title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 14)
-                                    .padding(.top, 2)
+                                if Theme.active.id != .current {
+                                    ThemeListLabel(text: title, count: response.items.count).padding(.bottom, 4)
+                                } else {
+                                    Text(title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 14)
+                                        .padding(.top, 2)
+                                }
                             }
                             ForEach(response.items) { item in
                                 Button {
@@ -704,24 +718,6 @@ private struct ExtensionCommandView: View {
 
 // MARK: - Shared pieces
 
-struct SearchField: View {
-    let prompt: String
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField(prompt, text: $text)
-                .textFieldStyle(.plain)
-        }
-        .font(.title2)
-        .padding(.horizontal, 18)
-        .frame(height: 48)
-        .glassEffect(.regular.interactive(), in: .capsule)
-    }
-}
-
 enum RowIcon {
     case symbol(String)
     case image(NSImage)
@@ -741,95 +737,6 @@ private enum AppIconCache {
         return icon
     }
 }
-
-struct LauncherRow: View {
-    let icon: RowIcon
-    let title: String
-    let subtitle: String?
-    let isSelected: Bool
-    var isFavorite = false
-    /// A short label that makes the row stand out as something to act on ("Overdue", "in 3 h").
-    var attention: String?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                switch icon {
-                case .symbol(let name): Image(systemName: name).font(.title3)
-                case .image(let image): Image(nsImage: image).resizable().interpolation(.high)
-                }
-            }
-            .frame(width: 28, height: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.body.weight(.medium))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 0)
-            if let attention {
-                Text(attention)
-                    .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(Capsule().fill(Color.orange))
-                    .foregroundStyle(Color.black.opacity(0.82))
-                    .accessibilityHidden(true)
-            }
-            if isFavorite {
-                Image(systemName: "star.fill")
-                    .font(.callout)
-                    .foregroundStyle(.yellow)
-            }
-            if isSelected {
-                Image(systemName: "return")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        // Hierarchical styles render vibrantly over glass, keeping text
-        // legible on any wallpaper.
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        // A plain shape rather than a per-row glass effect: moving the
-        // selection must not re-sample or morph glass on every keystroke.
-        .background {
-            if isSelected { SelectionHighlight() }
-        }
-        // Something due soon: an orange edge and a faint orange wash, so it reads as a card apart from the apps.
-        .overlay {
-            if attention != nil {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.orange.opacity(0.85), lineWidth: 1.5)
-                    .allowsHitTesting(false)
-            }
-        }
-        .background {
-            if attention != nil {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.orange.opacity(0.14))
-            }
-        }
-    }
-}
-
-/// "⌘ D Favorite" style hint: the symbol and key, then the title.
-struct ShortcutLabelStyle: LabelStyle {
-    let key: String
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon
-            Text(key)
-            configuration.title
-        }
-    }
-}
-
 
 /// Fades the first and last few points of a scrolling list to clear, so rows dissolve under the search
 /// field and the footer instead of being cut off. A mask doesn't affect scrolling or hit-testing.

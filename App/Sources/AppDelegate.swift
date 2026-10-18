@@ -138,6 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
         NotchController.shared.start()
+        // Paper's color scheme is applied once launch has finished: forcing an appearance earlier makes the Bluetooth
+        // permission check inside the notch's start-up abort the app.
+        DispatchQueue.main.async { MainActor.assumeIsolated { ThemeAppearance.apply() } }
         CleanerModel.shared.syncSchedule()
         if let index = CommandLine.arguments.firstIndex(of: "--settings-pane"), CommandLine.arguments.indices.contains(index + 1) {
             SettingsNavigator.shared.request = CommandLine.arguments[index + 1]

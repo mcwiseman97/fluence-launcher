@@ -97,7 +97,7 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 16)
                 .frame(height: 48)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .themedControl(.capsule)
                 .accessibilityIdentifier("chat-title")
 
             modelMenu
@@ -129,7 +129,7 @@ struct ChatView: View {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .frame(maxWidth: 230)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .themedControl(.capsule)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -144,7 +144,7 @@ struct ChatView: View {
             Image(systemName: symbol).font(.title3).frame(width: 48, height: 48)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .themedControl(.circle)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }
@@ -197,7 +197,7 @@ struct ChatView: View {
                     Text(error).font(.callout).textSelection(.enabled)
                         .accessibilityIdentifier("chat-error")
                     Button("Retry") { session?.generate() }
-                        .buttonStyle(.glass)
+                        .themedButton()
                         .accessibilityIdentifier("chat-retry")
                 }
                 .padding(.horizontal, 14)
@@ -227,12 +227,12 @@ struct ChatView: View {
                 openWindow(id: SettingsView.windowID)
                 AppDelegate.bringToFront()
             }
-            .buttonStyle(.glass)
+            .themedButton()
             .accessibilityIdentifier("chat-open-settings")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .glassEffect(.regular, in: .capsule)
+        .themedControl(.capsule, interactive: false)
         .accessibilityIdentifier("chat-not-configured")
     }
 
@@ -259,7 +259,7 @@ struct ChatView: View {
         }
         .padding(.horizontal, 18)
         .frame(height: 48)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .themedControl(.capsule)
     }
 
     private var footer: some View {

@@ -7,6 +7,9 @@ struct SettingsView: View {
 
     @State private var selection: SettingsPane.ID? = SettingsRegistry.panes.first?.id
     @State private var query = ""
+    /// Changing the theme or its color scheme rebuilds the window's content so every view reads the new tokens.
+    @AppStorage(FluenceTheme.storageKey) private var themeChoice = ThemeID.current.rawValue
+    @AppStorage(ThemeAppearance.key) private var schemeChoice = ThemeAppearance.Choice.light.rawValue
 
     private var pane: SettingsPane? {
         SettingsRegistry.panes.first { $0.id == selection }
@@ -55,13 +58,7 @@ struct SettingsView: View {
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
         } icon: {
-            Image(systemName: pane.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+            SettingsGlyph(pane: pane, size: 24)
         }
         .padding(.vertical, 1)
         .tag(pane.id)
@@ -73,7 +70,8 @@ struct SettingsView: View {
         HStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 0) {
-                Text("Fluence").font(.system(size: 14, weight: .bold, design: .rounded))
+                Text("Fluence")
+                    .font(.system(size: 14, weight: .bold, design: Theme.active.id == .current ? .rounded : Theme.active.displayDesign))
                 Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
@@ -117,6 +115,8 @@ struct SettingsView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 560)
+        .themeRoot()
+        .id(themeChoice + schemeChoice)
         .onAppear { applyRequest(); releaseFocus() }
         .onChange(of: navigator.request) { _, _ in applyRequest() }
         .onChange(of: selection) { _, _ in releaseFocus() }
@@ -177,19 +177,30 @@ private struct PaneHeader: View {
     let pane: SettingsPane
 
     var body: some View {
+        let theme = Theme.active
         HStack(spacing: 16) {
-            Image(systemName: pane.symbol)
-                .font(.system(size: 26, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white)
-                .frame(width: 58, height: 58)
-                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
-                .shadow(color: pane.tint.opacity(0.45), radius: 14, y: 6)
-                .accessibilityHidden(true)
+            if theme.id == .current {
+                Image(systemName: pane.symbol)
+                    .font(.system(size: 26, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                    .shadow(color: pane.tint.opacity(0.45), radius: 14, y: 6)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: pane.symbol)
+                    .font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: theme.cardRadius * 0.5, style: .continuous).fill(theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: theme.cardRadius * 0.5, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(pane.title)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(theme.id == .current ? .system(size: 30, weight: .bold, design: .rounded) : theme.display(34, weight: .regular))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle = pane.subtitle {
@@ -211,15 +222,46 @@ private struct PaneHeader: View {
     }
 }
 
+/// A pane's glyph in the sidebar: a colored tile in the current look; a bare glyph, a bracketed one or a soft tile elsewhere.
+struct SettingsGlyph: View {
+    let pane: SettingsPane
+    let size: CGFloat
+
+    var body: some View {
+        let theme = Theme.active
+        let radius = size * 7 / 24
+        if theme.id == .current {
+            Image(systemName: pane.symbol)
+                .font(.system(size: size * 0.5, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(pane.tint.gradient, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+        } else {
+            Image(systemName: pane.symbol)
+                .font(.system(size: size * 0.55, weight: .regular))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(theme.inkSecondary)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
 /// The page backdrop: the window color with the page's tint glowing from two corners, as in Flow Dock.
 private struct PaneBackdrop: View {
     let tint: Color
 
     var body: some View {
+        let theme = Theme.active
         ZStack(alignment: .topLeading) {
-            Color(nsColor: .windowBackgroundColor)
-            RadialGradient(colors: [tint.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [tint.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 600)
+            if theme.id == .current {
+                Color(nsColor: .windowBackgroundColor)
+                RadialGradient(colors: [tint.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
+                RadialGradient(colors: [tint.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 600)
+            } else {
+                theme.canvas
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

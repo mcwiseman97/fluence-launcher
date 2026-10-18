@@ -55,7 +55,7 @@ struct SnippetsView: View {
                     Image(systemName: "plus").font(.title3).frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel("New snippet")
                 .accessibilityIdentifier("snippets-new")
             }
@@ -96,7 +96,7 @@ struct SnippetsView: View {
                 .frame(width: 250)
 
                 editor
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .themedCard(radius: 18)
             }
             .frame(maxHeight: .infinity)
             .transaction { $0.animation = nil }
@@ -170,7 +170,7 @@ struct SnippetsView: View {
                     if savedFlash { Label("Saved", systemImage: "checkmark").foregroundStyle(.green).accessibilityIdentifier("snippet-saved") }
                     Button("Copy") { copyEditing() }.accessibilityIdentifier("snippet-copy")
                     Button("Save") { save() }
-                        .buttonStyle(.glassProminent)
+                        .themedButton(prominent: true)
                         .disabled(!isDirty || name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("snippet-save")
                 }

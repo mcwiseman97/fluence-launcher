@@ -57,7 +57,7 @@ struct DefineWordView: View {
                         .font(.callout)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .glassEffect(.regular, in: .capsule)
+                        .themedControl(.capsule, interactive: false)
                         .padding(.top, 4)
                 }
             }
@@ -122,7 +122,7 @@ struct BackButton: View {
                 .frame(width: 48, height: 48)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .themedControl(.circle)
         .accessibilityLabel("Back")
     }
 }

@@ -512,7 +512,7 @@ struct EmojiScreen: View {
                     Image(systemName: symbols ? "face.smiling" : "number").font(.title3).frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel(symbols ? "Show emoji" : "Show symbols")
                 .accessibilityIdentifier("emoji-toggle")
             }
@@ -532,7 +532,7 @@ struct EmojiScreen: View {
                 .scrollIndicators(.never)
                 .onChange(of: selection) { _, id in if let id { proxy.scrollTo(id) } }
                 .frame(maxWidth: .infinity)
-                .overlay { if list.isEmpty { Text("No match").foregroundStyle(.secondary) } }
+                .overlay { if list.isEmpty { ThemedEmptyState(symbol: "face.dashed", message: "No match") } }
             }
             .transaction { $0.animation = nil }
 

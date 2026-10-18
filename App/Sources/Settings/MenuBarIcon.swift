@@ -33,8 +33,8 @@ struct MenuBarIconPicker: View {
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(selected ? Color.accentColor.opacity(0.18) : Color.clear)
-                                .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1)
+                                .fill(selected ? FluenceTheme.accentColor.opacity(0.18) : Color.clear)
+                                .strokeBorder(selected ? FluenceTheme.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1)
                         }
                         .contentShape(.rect)
                 }

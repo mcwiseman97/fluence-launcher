@@ -313,7 +313,7 @@ struct ClipboardList: View {
                         .frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel(monitor.isPaused ? "Resume recording" : "Pause recording")
                 .accessibilityIdentifier("clipboard-pause")
             }
@@ -556,7 +556,7 @@ struct ClipboardList: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .themedCard(radius: 18)
     }
 }
 

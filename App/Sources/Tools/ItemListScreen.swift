@@ -80,7 +80,7 @@ struct ItemListScreen: View {
                 .frame(maxWidth: .infinity)
                 .overlay {
                     if list.isEmpty {
-                        Text(empty).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
+                        ThemedEmptyState(symbol: "tray", message: empty)
                     }
                 }
             }

@@ -17,14 +17,25 @@ private struct HintBar: ViewModifier {
         let visible = showHints || !hideable
         // Leaves the bottom-left corner free for the gear button.
         content
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .modifier(HintStyle())
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 48)
             .padding(.trailing, 14)
             .frame(height: 34)
             .opacity(visible ? 1 : 0)
             .accessibilityHidden(!visible)
+    }
+}
+
+/// Hint text per theme: the system caption in the current look; key chips, themed type and case elsewhere.
+private struct HintStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        let theme = Theme.active
+        if theme.id == .current {
+            content.font(.caption).foregroundStyle(.secondary)
+        } else {
+            content.font(theme.hintFont).foregroundStyle(theme.inkSecondary).labelStyle(ThemedHintLabelStyle())
+        }
     }
 }
 
@@ -41,10 +52,10 @@ struct ConfirmCard: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .buttonStyle(.glass)
+                    .themedButton()
                     .accessibilityIdentifier("confirm-cancel")
                 Button(question.confirmTitle, action: confirm)
-                    .buttonStyle(.glassProminent)
+                    .themedButton(prominent: true)
                     .tint(.red)
                     .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityIdentifier("confirm-ok")
@@ -52,7 +63,7 @@ struct ConfirmCard: View {
         }
         .padding(16)
         .frame(width: 360)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .themedCard(radius: 24)
         .transaction { $0.animation = nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(question.title)

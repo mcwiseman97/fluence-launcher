@@ -321,18 +321,13 @@ struct ActionsMenu: View {
                         close()
                         return .handled
                     }
-                Text("⌘K")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: .rect(cornerRadius: 5))
-                    .foregroundStyle(.secondary)
+                MenuChip(text: "⌘K")
             }
             .padding(.horizontal, 14)
             .frame(height: 44)
         }
         .frame(width: 340)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .themedCard(radius: 24)
         .transaction { $0.animation = nil }
         .onAppear {
             fieldFocused = true
@@ -394,15 +389,11 @@ private struct ActionRow: View {
             Text(action.title)
             Spacer(minLength: 8)
             if !action.chip.isEmpty {
-                Text(action.chip)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: .rect(cornerRadius: 5))
-                    .foregroundStyle(.secondary)
+                MenuChip(text: action.chip)
             }
         }
-        .foregroundStyle(action.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+        .foregroundStyle(action.isDestructive ? AnyShapeStyle(Theme.active.id == .current ? Color.red : Theme.active.danger)
+                         : (Theme.active.id == .current ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.active.ink)))
         .padding(.horizontal, 10)
         .frame(height: 34)
         .contentShape(.rect)
@@ -446,10 +437,10 @@ struct UninstallConfirmView: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .buttonStyle(.glass)
+                    .themedButton()
                     .accessibilityIdentifier("uninstall-cancel")
                 Button("Move to Trash", action: confirm)
-                    .buttonStyle(.glassProminent)
+                    .themedButton(prominent: true)
                     .tint(.red)
                     .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityIdentifier("uninstall-confirm")
@@ -457,7 +448,7 @@ struct UninstallConfirmView: View {
         }
         .padding(16)
         .frame(width: 420)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .themedCard(radius: 24)
         .transaction { $0.animation = nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Confirm uninstall of \(plan.name)")
@@ -640,5 +631,24 @@ struct AppActionRunner {
         var error: NSDictionary?
         script?.executeAndReturnError(&error)
         if let error { NSLog("Show Info failed: %@", error) }
+    }
+}
+
+/// The small key chip in the actions menu ("⌘K", "⌫").
+private struct MenuChip: View {
+    let text: String
+
+    var body: some View {
+        let theme = Theme.active
+        if theme.id == .current {
+            Text(text)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.quaternary, in: .rect(cornerRadius: 5))
+                .foregroundStyle(.secondary)
+        } else {
+            HintChip { Text(text).font(theme.hintFont) }
+        }
     }
 }

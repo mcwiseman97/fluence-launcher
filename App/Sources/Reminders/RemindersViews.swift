@@ -122,7 +122,7 @@ struct RemindersScreen: View {
                     Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 48, height: 48)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .themedControl(.circle)
                 .accessibilityLabel("Add reminder")
                 .accessibilityIdentifier("reminders-add-button")
             }
