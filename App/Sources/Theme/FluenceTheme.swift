@@ -7,7 +7,7 @@ import SwiftUI
 // setting; the launcher and Settings rebuild themselves when it changes.
 
 enum ThemeID: String, CaseIterable, Identifiable {
-    case current, paper
+    case current, paper, dockGlass
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum ThemeID: String, CaseIterable, Identifiable {
         switch self {
         case .current: "Liquid Glass"
         case .paper: "Paper"
+        case .dockGlass: "Dock Glass"
         }
     }
 
@@ -22,6 +23,7 @@ enum ThemeID: String, CaseIterable, Identifiable {
         switch self {
         case .current: "The system look: translucent glass that follows your light and dark mode."
         case .paper: "Warm off-white and ink, serif titles and soft shadows. Light by default, with a dark variant."
+        case .dockGlass: "Dark smoked glass, like the widgets that open from the Dock. Always dark."
         }
     }
 }
@@ -79,6 +81,8 @@ struct FluenceTheme {
 
     /// Glass (`false`) or an opaque painted surface (`true`).
     let opaque: Bool
+    /// Dark frosted material like the Dock's popups (`true`); only meaningful when `opaque` is false.
+    var frosted = false
     /// Round buttons and fields are pills (circles, capsules); otherwise they take `controlRadius`.
     let pill: Bool
     /// Selection animation; `nil` leaves the surrounding transaction alone.
@@ -103,6 +107,7 @@ struct FluenceTheme {
         switch id {
         case .current: .current
         case .paper: .paper
+        case .dockGlass: .dockGlass
         }
     }
 }
@@ -111,6 +116,8 @@ struct FluenceTheme {
 
 extension Color {
     /// A color that resolves differently in light and dark appearance. Components are 0xRRGGBB, alpha separate.
+    init(hex: UInt32) { self.init(nsColor: NSColor(hex: hex)) }
+
     init(light: UInt32, dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) {
         self.init(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -167,6 +174,24 @@ extension FluenceTheme {
     )
 }
 
+extension FluenceTheme {
+    /// What the widgets that open from the Dock look like: smoked frosted glass, white type, a bright rim, and a
+    /// translucent white wash for anything raised. Always dark.
+    static let dockGlass = FluenceTheme(
+        id: .dockGlass, homeScheme: .dark,
+        canvas: Color(hex: 0x14151A), surface: Color.white.opacity(0.07),
+        raised: Color.white.opacity(0.12), hairline: Color.white.opacity(0.10),
+        border: Color.white.opacity(0.20), ink: Color.white.opacity(0.95),
+        inkSecondary: Color.white.opacity(0.62), inkTertiary: Color.white.opacity(0.38),
+        accent: .accentColor, danger: Color(hex: 0xFF6B63),
+        displayDesign: .default,
+        panelRadius: 26, rowRadius: 12, cardRadius: 22, chipRadius: 6, controlRadius: 14, panelPadding: 14, rowGap: 2,
+        rowPadV: 8, rowPadH: 12, iconSize: 28, searchHeight: 46, searchFontSize: 20, titleSize: 14, subtitleSize: 12,
+        borderWidth: 1, shadowRadius: 22, shadowY: 8, shadowOpacity: 0.45,
+        opaque: false, frosted: true, pill: true, selectionAnimation: .easeOut(duration: 0.12), pressAnimation: .easeOut(duration: 0.08)
+    )
+}
+
 // MARK: - Appearance
 
 /// Applies the Paper theme's color scheme to the whole app (panel, Settings, AppKit controls). Light by default, with
@@ -193,6 +218,8 @@ enum ThemeAppearance {
 
     static func apply() {
         guard FluenceTheme.chosen != .current else { NSApp.appearance = nil; return }
+        // Dock Glass is smoked glass with white type: it is dark whatever the system or the Paper setting says.
+        if FluenceTheme.chosen == .dockGlass { NSApp.appearance = NSAppearance(named: .darkAqua); return }
         switch choice {
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)

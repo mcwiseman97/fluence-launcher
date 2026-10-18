@@ -86,7 +86,12 @@ private struct ThemedControlModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let theme = Theme.active
-        if !theme.opaque {
+        if theme.frosted {
+            let shape = theme.controlShape(kind)
+            content
+                .background(shape.fill(Color.white.opacity(0.10)))
+                .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.34), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75).allowsHitTesting(false) }
+        } else if !theme.opaque {
             if kind == .circle {
                 content.glassEffect(interactive ? .regular.interactive() : .regular, in: Circle())
             } else {
@@ -106,7 +111,10 @@ private struct ThemedCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.active
         let shape = RoundedRectangle(cornerRadius: theme.cardRadius(matching: radius), style: .continuous)
-        if !theme.opaque {
+        if theme.frosted {
+            content.background { FrostedSurface(cornerRadius: theme.cardRadius(matching: radius)) }
+                .shadow(color: .black.opacity(theme.shadowOpacity * 0.7), radius: 16, y: 6)
+        } else if !theme.opaque {
             content.glassEffect(.regular, in: shape)
         } else {
             content.background(shape.fill(theme.surface))
@@ -122,7 +130,12 @@ private struct PanelSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let theme = Theme.active
-        if !theme.opaque {
+        if theme.frosted {
+            // The same frosted material, rim and shadow as the widgets that open from the Dock.
+            content
+                .background { FrostedSurface(cornerRadius: theme.panelRadius) }
+                .shadow(color: .black.opacity(theme.shadowOpacity), radius: theme.shadowRadius, y: theme.shadowY)
+        } else if !theme.opaque {
             content.glassSurface(style, in: shape)
         } else {
             content
@@ -168,7 +181,7 @@ struct ThemedButtonStyle: ButtonStyle {
             .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(theme.ink))
             .padding(.horizontal, 14).padding(.vertical, 7)
             .background {
-                if prominent { shape.fill(.tint) } else { shape.fill(theme.surface) }
+                if prominent { shape.fill(.tint) } else { shape.fill(theme.frosted ? Color.white.opacity(0.12) : theme.surface) }
             }
             .overlay { if !prominent { shape.strokeBorder(theme.border, lineWidth: 1) } }
             .opacity(configuration.isPressed ? 0.75 : 1)
@@ -190,6 +203,12 @@ struct SelectionHighlight: View {
             shape
                 .fill(LinearGradient(colors: [Color.accentColor.opacity(0.30), Color.accentColor.opacity(0.18)], startPoint: .top, endPoint: .bottom))
                 .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+        } else if theme.frosted {
+            // A lifted, lit sheet of the same glass.
+            let shape = RoundedRectangle(cornerRadius: min(cornerRadius, theme.rowRadius), style: .continuous)
+            shape
+                .fill(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
         } else {
             let shape = RoundedRectangle(cornerRadius: min(cornerRadius, theme.rowRadius), style: .continuous)
             shape.fill(theme.raised).overlay(shape.strokeBorder(theme.border, lineWidth: 0.75))
@@ -255,12 +274,12 @@ struct ThemeListLabel: View {
     var body: some View {
         let theme = Theme.active
         HStack(spacing: 8) {
-            Text(text)
+            Text(theme.id == .paper ? text : text.uppercased())
             if let count { Text("\(count)").foregroundStyle(theme.inkTertiary) }
-            Rectangle().fill(theme.hairline).frame(height: 1)
+            if theme.id == .paper { Rectangle().fill(theme.hairline).frame(height: 1) }
         }
-        .font(.system(size: 12, weight: .regular, design: .serif).italic())
-        .tracking(0.2)
+        .font(theme.id == .paper ? .system(size: 12, weight: .regular, design: .serif).italic() : .system(size: 10.5, weight: .semibold))
+        .tracking(theme.id == .paper ? 0.2 : 0.9)
         .foregroundStyle(theme.inkSecondary)
         .padding(.horizontal, theme.rowPadH)
         .frame(maxWidth: .infinity, alignment: .leading)

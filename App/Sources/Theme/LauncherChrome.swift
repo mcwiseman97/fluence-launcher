@@ -18,6 +18,18 @@ struct SearchField: View {
             .padding(.horizontal, 18)
             .frame(height: theme.searchHeight)
             .themedControl(.capsule)
+        } else if theme.id == .dockGlass {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(theme.inkSecondary)
+                TextField(prompt, text: $text)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(theme.ink)
+            }
+            .font(theme.searchFont)
+            .padding(.horizontal, 18)
+            .frame(height: theme.searchHeight)
+            .themedControl(.capsule)
         } else {
             // Paper: no box, serif text on a single ink rule.
             VStack(spacing: 0) {
@@ -51,6 +63,12 @@ struct ThemedEmptyState: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
+        } else if theme.id == .dockGlass {
+            VStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 26, weight: .light)).foregroundStyle(theme.inkTertiary)
+                Text(message).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.inkSecondary)
+            }
+            .multilineTextAlignment(.center).padding(.horizontal, 24)
         } else {
             VStack(spacing: 8) {
                 Text("Nothing here yet").font(.system(size: 22, weight: .regular, design: .serif)).italic().foregroundStyle(theme.ink)

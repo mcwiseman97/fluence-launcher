@@ -29,7 +29,7 @@ struct AppearanceSettings: View {
                 } footer: {
                     Text("Paper is light by default. Choose Dark for warm charcoal, or follow your Mac.")
                 }
-            } else {
+            } else if themeChoice == ThemeID.current.rawValue {
             Section {
                 LauncherPreview(style: appearance.style, height: 190)
                     .listRowInsets(EdgeInsets())
@@ -233,6 +233,10 @@ private struct ThemePicker: View {
                                     .fill(LinearGradient(colors: [.indigo.opacity(0.55), .teal.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.25)).frame(height: 18).padding(.horizontal, 14).offset(y: -10)
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.35)).frame(height: 14).padding(.horizontal, 14).offset(y: 14)
+                            } else if id == .dockGlass {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LinearGradient(colors: [Color(hex: 0x2B3550), Color(hex: 0x1A1F2E)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.14)).overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.30), lineWidth: 0.75)).frame(height: 18).padding(.horizontal, 14).offset(y: -10)
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.20)).frame(height: 14).padding(.horizontal, 14).offset(y: 14)
                             } else {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0xF5F0E6))
                                 Rectangle().fill(Color(hex: 0x241F19).opacity(0.5)).frame(height: 1).padding(.horizontal, 16).offset(y: -12)
@@ -255,11 +259,5 @@ private struct ThemePicker: View {
             }
         }
         .padding(.vertical, 4)
-    }
-}
-
-extension Color {
-    fileprivate init(hex: UInt32) {
-        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 }

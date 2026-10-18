@@ -71,7 +71,7 @@ struct SettingsView: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Fluence")
-                    .font(.system(size: 14, weight: .bold, design: Theme.active.id == .current ? .rounded : Theme.active.displayDesign))
+                    .font(.system(size: 14, weight: .bold, design: Theme.active.id == .paper ? Theme.active.displayDesign : .rounded))
                 Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
@@ -82,8 +82,10 @@ struct SettingsView: View {
 
     private let navigator = SettingsNavigator.shared
 
-    var body: some View {
-        NavigationSplitView {
+    /// The system sidebar list in the glass look. The themed looks draw their own, because the system list paints its
+    /// selection in the system accent color and nothing in SwiftUI changes that.
+    @ViewBuilder private var sidebar: some View {
+        if Theme.active.id == .current {
             List(selection: $selection) {
                 sidebarHeader
                 // Offsets, not titles, identify sections: two of them have no title.
@@ -96,6 +98,63 @@ struct SettingsView: View {
                 }
             }
             .listStyle(.sidebar)
+        } else {
+            themedSidebar
+        }
+    }
+
+    private var themedSidebar: some View {
+        let theme = Theme.active
+        let visible = sections.flatMap(\.panes)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                sidebarHeader.padding(.horizontal, 10).padding(.top, 4)
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                    if let title = section.title {
+                        Text(title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.inkSecondary)
+                            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 2)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(section.panes) { pane in
+                        let selected = pane.id == selection
+                        Button { selection = pane.id } label: {
+                            Label { Text(pane.title).font(.system(size: 13, weight: .medium)).lineLimit(1) }
+                                icon: { SettingsGlyph(pane: pane, size: 24) }
+                                .foregroundStyle(selected ? theme.ink : theme.ink.opacity(0.9))
+                                .padding(.horizontal, 8).padding(.vertical, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background {
+                                    if selected { SelectionHighlight(cornerRadius: 10) }
+                                }
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(pane.title)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("settings-nav-" + pane.id)
+                    }
+                }
+            }
+            .padding(.horizontal, 8).padding(.bottom, 12)
+        }
+        .scrollIndicators(.never)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.downArrow) { move(1, in: visible) }
+        .onKeyPress(.upArrow) { move(-1, in: visible) }
+    }
+
+    private func move(_ offset: Int, in visible: [SettingsPane]) -> KeyPress.Result {
+        guard let index = visible.firstIndex(where: { $0.id == selection }) else { return .ignored }
+        selection = visible[min(max(index + offset, 0), visible.count - 1)].id
+        return .handled
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
             .overlay {
                 if sections.isEmpty {
                     ContentUnavailableView.search(text: query)
@@ -179,7 +238,7 @@ private struct PaneHeader: View {
     var body: some View {
         let theme = Theme.active
         HStack(spacing: 16) {
-            if theme.id == .current {
+            if theme.id != .paper {
                 Image(systemName: pane.symbol)
                     .font(.system(size: 26, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
@@ -200,7 +259,7 @@ private struct PaneHeader: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(pane.title)
-                    .font(theme.id == .current ? .system(size: 30, weight: .bold, design: .rounded) : theme.display(34, weight: .regular))
+                    .font(theme.id != .paper ? .system(size: 30, weight: .bold, design: .rounded) : theme.display(34, weight: .regular))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle = pane.subtitle {
@@ -230,7 +289,7 @@ struct SettingsGlyph: View {
     var body: some View {
         let theme = Theme.active
         let radius = size * 7 / 24
-        if theme.id == .current {
+        if theme.id != .paper {
             Image(systemName: pane.symbol)
                 .font(.system(size: size * 0.5, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
@@ -255,7 +314,7 @@ private struct PaneBackdrop: View {
     var body: some View {
         let theme = Theme.active
         ZStack(alignment: .topLeading) {
-            if theme.id == .current {
+            if theme.id != .paper {
                 Color(nsColor: .windowBackgroundColor)
                 RadialGradient(colors: [tint.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
                 RadialGradient(colors: [tint.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 600)
