@@ -217,18 +217,52 @@ struct BubbleShape: Shape {
     }
 }
 
-/// The Dock's own popover material: dark, translucent, blurred.
+/// The Dock's own popover material: dark, translucent, blurred. The blur is masked natively (`maskImage`) because a
+/// SwiftUI clip doesn't follow the backdrop blur while the bubble is scaling, which squared its corners mid-spring.
 private struct HUDMaterial: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .hudWindow
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+    var edge: DockProfile.Edge?
+    var offset: CGFloat = 0
+    var radius: CGFloat = 18
+
+    final class Effect: NSVisualEffectView {
+        var maskPath: ((CGSize) -> CGPath)?
+        private var maskedSize = CGSize.zero
+        override func layout() {
+            super.layout()
+            guard let maskPath, bounds.size != maskedSize, bounds.width > 0, bounds.height > 0 else { return }
+            maskedSize = bounds.size
+            let size = bounds.size
+            let path = maskPath(size)
+            maskImage = NSImage(size: size, flipped: false) { _ in
+                guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+                // The path is in SwiftUI's top-left space; the image is bottom-left.
+                ctx.translateBy(x: 0, y: size.height); ctx.scaleBy(x: 1, y: -1)
+                ctx.addPath(path); ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath()
+                return true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Effect {
+        let view = Effect()
         view.material = material
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
+        configure(view)
         return view
     }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ view: Effect, context: Context) { configure(view) }
+
+    private func configure(_ view: Effect) {
+        let edge = edge, offset = offset, radius = radius
+        view.maskPath = { size in
+            if let edge { return BubbleShape(edge: edge, offset: offset).path(in: CGRect(origin: .zero, size: size)).cgPath }
+            return Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius, style: .continuous).cgPath
+        }
+        view.needsLayout = true
+    }
 }
 
 /// How far the popup's scale starts from, so it grows out of the tile it points at.
@@ -262,7 +296,7 @@ struct FolderGrid: View {
             let shape = BubbleShape(edge: edge, offset: offset)
             let caret = BubbleShape.caret.height
             ZStack {
-                HUDMaterial()
+                HUDMaterial(edge: edge, offset: offset)
                 shape.fill(Color.white.opacity(0.04))
                 content
                     .padding(EdgeInsets(top: 12, leading: (edge == .left ? caret : 0) + 12,
@@ -379,7 +413,7 @@ struct FolderList: View {
         GeometryReader { proxy in
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
             ZStack {
-                HUDMaterial(material: .menu).clipShape(shape)
+                HUDMaterial(material: .menu, radius: 12).clipShape(shape)
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(items, id: \.self) { item in row(item.lastPathComponent, icon: NSWorkspace.shared.icon(forFile: item.path), target: item) }
