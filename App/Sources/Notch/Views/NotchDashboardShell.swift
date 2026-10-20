@@ -185,7 +185,7 @@ private struct NotchTab: View {
                     .shadow(color: .black.opacity(0.5), radius: 1.5, y: 0.5)
                     .frame(width: 16)
                     .overlay(alignment: .topTrailing) {
-                        if module == .notifications, NotificationHub.shared.unread > 0 {
+                        if module == .notifications, NotificationHub.shared.unread > 0, NotchProfileStore.shared.active.visibleModules.contains(.notifications) {
                             Circle().fill(.red).frame(width: 6, height: 6).offset(x: 3, y: -2)
                         }
                     }

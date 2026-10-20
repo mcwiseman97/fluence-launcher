@@ -177,7 +177,7 @@ final class NotchActivityCenter {
             result.append(NotchActivity(id: "messages", leading: .symbol("message.fill"), trailing: .text("\(texts)"),
                                         tint: .green, module: .messages, accessibilityText: String(localized: "\(texts) unread texts")))
         }
-        if NotificationHub.shared.unread > 0 {
+        if NotificationHub.shared.unread > 0, NotchProfileStore.shared.active.visibleModules.contains(.notifications) {
             result.append(NotchActivity(id: "notifications", leading: .symbol("bell.badge.fill"), trailing: .text("\(NotificationHub.shared.unread)"),
                                         tint: .blue, module: .notifications, accessibilityText: String(localized: "\(NotificationHub.shared.unread) notifications")))
         }
