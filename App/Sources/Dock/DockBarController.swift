@@ -121,12 +121,33 @@ final class DockBarController {
         layout()
     }
 
-    func addFolder(_ url: URL) {
-        var paths = folders().map(\.path)
-        guard !paths.contains(url.path) else { return }
-        paths.append(url.path)
-        UserDefaults.standard.set(paths, forKey: Self.foldersKey)
+    func addFolder(_ url: URL) { _ = registerFolder(url) }
+
+    /// The real folder behind a dropped or chosen URL: an alias or symlink is followed, and the path is
+    /// standardized so the same folder always has the same path. Nil for files, packages (apps and the like) and
+    /// anything that no longer exists.
+    nonisolated static func folderURL(from url: URL) -> URL? {
+        guard url.isFileURL else { return nil }
+        var target = url
+        if (try? url.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true,
+           let resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI]) {
+            target = resolved
+        }
+        target = target.standardizedFileURL.resolvingSymlinksInPath()
+        guard let values = try? target.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              values.isDirectory == true, values.isPackage != true else { return nil }
+        return target
+    }
+
+    /// Makes a folder one the dock knows, like Downloads, and returns its widget id: "folder:" and its path. A folder
+    /// that is already registered, however it was reached, keeps the path it has. Nil if it isn't a folder.
+    func registerFolder(_ url: URL) -> String? {
+        guard let folder = Self.folderURL(from: url) else { return nil }
+        let existing = folders()
+        if let match = existing.first(where: { Self.folderURL(from: $0)?.path == folder.path }) { return "folder:" + match.path }
+        UserDefaults.standard.set(existing.map(\.path) + [folder.path], forKey: Self.foldersKey)
         layout()
+        return "folder:" + folder.path
     }
 
     func removeFolder(_ url: URL) {
