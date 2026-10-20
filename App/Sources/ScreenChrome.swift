@@ -44,6 +44,7 @@ struct ConfirmCard: View {
     let question: PendingConfirmation
     let confirm: () -> Void
     let cancel: () -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -57,7 +58,7 @@ struct ConfirmCard: View {
                 Button(question.confirmTitle, action: confirm)
                     .themedButton(prominent: true)
                     .tint(.red)
-                    .keyboardShortcut(.return, modifiers: .command)
+                    .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("confirm-ok")
             }
         }
@@ -65,6 +66,13 @@ struct ConfirmCard: View {
         .frame(width: 360)
         .themedCard(radius: 24)
         .transaction { $0.animation = nil }
+        // The screen underneath is disabled while this shows, so take focus ourselves: Return confirms, Escape cancels.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onAppear { focused = true }
+        .onKeyPress(.return) { confirm(); return .handled }
+        .onKeyPress(.escape) { cancel(); return .handled }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(question.title)
     }

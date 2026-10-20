@@ -55,6 +55,7 @@ struct BackupSettings: View {
         .onAppear { latest = backup.iCloudCopy }
         .confirmationDialog("Replace this Mac's settings with the iCloud copy?", isPresented: $confirmRestore) {
             Button("Restore and restart", role: .destructive) { backup.restoreFromICloud() }
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text("Preferences and widget data are replaced. Snippets that aren't here yet are added. Fluence restarts afterwards.")
         }

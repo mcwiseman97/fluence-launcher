@@ -235,7 +235,6 @@ struct ReminderDetailScreen: View {
 
     @Environment(LauncherNavigation.self) private var navigation
     @State private var store = RemindersStore.shared
-    @State private var confirmDelete = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -300,16 +299,15 @@ struct ReminderDetailScreen: View {
                         Label("Open Reminders", systemImage: "arrow.up.forward.app")
                     }
                     Spacer()
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) {
+                        navigation.confirmation = PendingConfirmation(
+                            title: "Delete this reminder?", message: "This can't be undone.", confirmTitle: "Delete",
+                            action: { Task { await store.delete(id); navigation.path.removeLast() } })
+                    } label: { Label("Delete", systemImage: "trash") }
                         .accessibilityIdentifier("reminder-detail-delete")
                 }
                 .padding(.leading, 48)
                 .padding(.trailing, 10)
-                .confirmationDialog("Delete this reminder?", isPresented: $confirmDelete) {
-                    Button("Delete", role: .destructive) {
-                        Task { await store.delete(id); navigation.path.removeLast() }
-                    }
-                }
             } else {
                 Text(store.loaded ? "This reminder is no longer there." : "Loading…")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)

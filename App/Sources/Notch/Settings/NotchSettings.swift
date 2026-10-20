@@ -500,6 +500,7 @@ private struct NotchProfilesSection: View {
                         Button(String(localized: "Delete Profile"), role: .destructive) {
                             if let editing { store.delete(editing.id); editingID = nil }
                         }
+                            .keyboardShortcut(.defaultAction)
                     } message: {
                         Text("Its modules, dashboard and schedule are removed. Your notes, to-dos and other data stay.")
                     }

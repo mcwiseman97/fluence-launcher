@@ -132,6 +132,7 @@ struct FluenceDockSettings: View {
                     store.delete(profile.id)
                     selected = store.defaultProfileID
                 }
+                    .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("fdock-profile-delete-confirm")
             } message: {
                 Text("Monitors that use it go back to the default profile. This can't be undone.")

@@ -116,18 +116,28 @@ struct AppsSearchSettings: View {
 
             Section {
                 if disabledApps.isEmpty {
-                    Text("No disabled apps. Disable one from its ⌘K menu to hide it from results.")
+                    Text("No hidden apps. Hide one from its ⌘K menu to remove it from results.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(disabledApps, id: \.self) { id in
                     LabeledContent {
-                        Button("Enable") { usage.setDisabled(id, false) }
+                        Button("Restore") { usage.setDisabled(id, false) }
+                            .accessibilityIdentifier("restore-" + id)
                     } label: {
                         Label(URL(filePath: String(id.dropFirst(4))).deletingPathExtension().lastPathComponent, systemImage: "eye.slash")
                     }
                 }
             } header: {
-                Text("Disabled apps")
+                HStack {
+                    Text("Hidden apps")
+                    Spacer()
+                    if disabledApps.count > 1 {
+                        Button("Restore All") { disabledApps.forEach { usage.setDisabled($0, false) } }
+                            .accessibilityIdentifier("restore-all-hidden")
+                    }
+                }
+            } footer: {
+                Text("Hidden apps don't show up in launcher search. Hiding never changes the app itself.")
             }
 
             Section {
@@ -156,6 +166,7 @@ struct AppsSearchSettings: View {
             Button(item == .clearFavorites ? "Clear Favorites" : "Reset History", role: .destructive) {
                 if item == .clearFavorites { usage.clearFavorites() } else { usage.resetHistory() }
             }
+                .keyboardShortcut(.defaultAction)
         } message: { item in
             Text(item == .clearFavorites ? "Your starred apps and commands will be unstarred." : "Result order and learned picks start over. Favorites are kept.")
         }

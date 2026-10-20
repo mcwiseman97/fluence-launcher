@@ -104,6 +104,7 @@ struct ExtensionsSettings: View {
         .alert("Remove “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { manifest in
             Button("Remove", role: .destructive) { remove(manifest) }
+                .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Its files and any data it saved are deleted.")
