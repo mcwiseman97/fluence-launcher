@@ -10,7 +10,7 @@ struct NotchDashboardShell: View {
     private let profiles = NotchProfileStore.shared
 
     /// The black band at the top of the open notch. At least as tall as the notch, so the housing disappears into it.
-    static func headerHeight(notchHeight: CGFloat, isPill: Bool = false) -> CGFloat { isPill ? 46 : max(notchHeight, 32) + 4 }
+    static func headerHeight(notchHeight: CGFloat, isPill: Bool = false) -> CGFloat { isPill ? 44 : max(notchHeight, 32) + 4 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +47,10 @@ struct NotchDashboardShell: View {
         return HStack(spacing: 0) {
             profileMenu
             Spacer(minLength: 0)
-            if !isPill {
+            if isPill {
+                NotchPillGlance()
+                Spacer(minLength: 0)
+            } else {
                 Color.clear.frame(width: notchWidth, height: 1)
                 Spacer(minLength: 0)
             }
@@ -278,4 +281,54 @@ struct NotchNavigationPill: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("notch-navigation")
     }
+}
+
+/// The middle of a pill's header, where a notch has its camera housing: the time and date, the next event and the weather,
+/// so the black band is a glance instead of empty space.
+private struct NotchPillGlance: View {
+    private let center = NotchActivityCenter.shared
+    private let hub = NotchServicesHub.shared
+    private let weather = WeatherService.shared
+    private let media = NowPlayingService.shared
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(center.clock, format: .dateTime.hour().minute()).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(center.clock, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
+            }
+            if media.isPlaying, let track = media.track {
+                divider
+                HStack(spacing: 7) {
+                    NotchArtwork(size: 24, corner: 5)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(track.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                        Text(track.artist).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                    }
+                    .frame(maxWidth: 130, alignment: .leading)
+                }
+            } else if let event = hub.todayEvents.first(where: { $0.end > Date() && !$0.isAllDay }) {
+                divider
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(event.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                    Text(event.start > Date() ? NotchFormat.relativeShort(to: event.start) : String(localized: "Now"))
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
+                }
+                .frame(maxWidth: 150, alignment: .leading)
+            }
+            if let report = weather.report {
+                divider
+                HStack(spacing: 5) {
+                    Image(systemName: report.condition.symbol(isDay: report.isDay)).symbolRenderingMode(.multicolor)
+                    Text(weather.temperature(report.temperature)).font(.system(size: 13, weight: .semibold, design: .rounded))
+                }
+            }
+        }
+        .foregroundStyle(.white.opacity(0.92))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("notch-pill-glance")
+    }
+
+    private var divider: some View { Divider().frame(height: 22).overlay(Color.white.opacity(0.15)) }
 }
