@@ -4,7 +4,7 @@ import SwiftUI
 extension SettingsPane {
     @MainActor static let notch = SettingsPane(
         id: "notch", title: "Fluence Notch", symbol: "rectangle.topthird.inset.filled", tint: .indigo,
-        group: "Notch", subtitle: "A dashboard that lives in the notch: media, calendar, to-dos, focus, wellness and more.",
+        subtitle: "A dashboard that lives in the notch: media, calendar, to-dos, focus, wellness and more.",
         content: { AnyView(NotchSettingsView()) }
     )
 }
@@ -500,6 +500,7 @@ private struct NotchProfilesSection: View {
                         Button(String(localized: "Delete Profile"), role: .destructive) {
                             if let editing { store.delete(editing.id); editingID = nil }
                         }
+                            .keyboardShortcut(.defaultAction)
                     } message: {
                         Text("Its modules, dashboard and schedule are removed. Your notes, to-dos and other data stay.")
                     }

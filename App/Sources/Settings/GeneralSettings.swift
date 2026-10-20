@@ -45,14 +45,6 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Open the launcher with") { ShortcutRecorder(id: ShortcutStore.launcherID) }
-            } header: {
-                Text("Shortcut")
-            } footer: {
-                Text("Click, then press the keys you want. Works from any app and changes immediately. More shortcuts and aliases are under Shortcuts.")
-            }
-
-            Section {
                 Toggle("Open Fluence Launcher at login", isOn: loginBinding)
                     .accessibilityIdentifier("setting-login")
                 if SMAppService.mainApp.status == .requiresApproval {
@@ -102,7 +94,7 @@ struct GeneralSettings: View {
             Section {
                 Toggle("Allow fluence:// links", isOn: $urlLinks).accessibilityIdentifier("setting-url-scheme")
             } header: {
-                Text("Automation")
+                Text("fluence:// Links")
             } footer: {
                 Text("Links like fluence://tool/clipboard, fluence://join-meeting and fluence://timer/25 open tools, join your next meeting or start a timer. Anything that runs a script or turns the Fluence Dock off always asks you first. The same actions are in the Shortcuts app.")
             }
@@ -129,7 +121,7 @@ struct GeneralSettings: View {
 extension SettingsPane {
     @MainActor static let general = SettingsPane(
         id: "general", title: "General", symbol: "gearshape", tint: .gray,
-        group: "Launcher", subtitle: "The launcher shortcut, startup, web search and links.",
+        subtitle: "Startup, web search, links and automation links.",
         content: { AnyView(GeneralSettings()) }
     )
 }

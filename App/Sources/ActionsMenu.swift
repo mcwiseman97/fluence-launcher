@@ -20,7 +20,7 @@ enum AppAction: String, CaseIterable, Identifiable {
         case .quit: "Quit App"
         case .restart: "Restart App"
         case .forceQuit: "Force Quit App"
-        case .disable: "Disable App"
+        case .disable: "Hide App"
         case .showInfo: "Show Info in Finder"
         case .uninstall: "Uninstall"
         }
@@ -576,9 +576,16 @@ struct AppActionRunner {
             running?.forceTerminate()
             dismiss()
         case .disable:
-            usage.setDisabled(app.launcherID, true)
             navigation.actionsTarget = nil
-            navigation.show("\(app.name) is hidden from the launcher. Re-enable it in Settings.")
+            let id = app.launcherID, name = app.name
+            navigation.confirmation = PendingConfirmation(
+                title: "Hide \u{201C}\(name)\u{201D} from the launcher?",
+                message: "It stops appearing in search. The app itself isn't touched. Bring it back any time in Settings → Apps & Search → Hidden apps.",
+                confirmTitle: "Hide App",
+                action: { [usage, navigation] in
+                    usage.setDisabled(id, true)
+                    navigation.show("\(name) is hidden from the launcher. Restore it in Settings → Apps & Search → Hidden apps.")
+                })
         case .showInfo:
             Self.showInfo(for: app.url)
             dismiss()

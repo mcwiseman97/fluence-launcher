@@ -102,7 +102,7 @@ struct SmoothScrollSettings: View {
 extension SettingsPane {
     @MainActor static let smoothScroll = SettingsPane(
         id: "smooth-scroll", title: "Smooth Scrolling", symbol: "scroll", tint: .blue,
-        group: "Mac & Windows", subtitle: "Make a mouse wheel scroll as gently as a trackpad.",
+        subtitle: "Make a mouse wheel scroll as gently as a trackpad.",
         content: { AnyView(SmoothScrollSettings()) }
     )
 }

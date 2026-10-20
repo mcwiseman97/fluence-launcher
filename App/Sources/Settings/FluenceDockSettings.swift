@@ -132,6 +132,7 @@ struct FluenceDockSettings: View {
                     store.delete(profile.id)
                     selected = store.defaultProfileID
                 }
+                    .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("fdock-profile-delete-confirm")
             } message: {
                 Text("Monitors that use it go back to the default profile. This can't be undone.")
@@ -447,7 +448,7 @@ private struct TileDropDelegate: DropDelegate {
 extension SettingsPane {
     @MainActor static let fluenceDock = SettingsPane(
         id: "fluence-dock", title: "Fluence Dock", symbol: "dock.arrow.up.rectangle", tint: .teal,
-        group: "Dock", subtitle: "Your own dock: profiles, styles and a dock for each display.",
+        subtitle: "Your own dock: profiles, styles and a dock for each display.",
         content: { AnyView(FluenceDockSettings()) }
     )
 }

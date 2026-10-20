@@ -295,7 +295,7 @@ private struct FlowLayout: Layout {
 extension SettingsPane {
     @MainActor static let barber = SettingsPane(
         id: "barber", title: "Barber", symbol: "scissors", tint: .indigo,
-        group: "Mac & Windows", subtitle: "Hide menu bar icons until you want them.",
+        subtitle: "Hide menu bar icons until you want them.",
         content: { AnyView(BarberSettings()) }
     )
 }

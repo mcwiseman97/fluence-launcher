@@ -104,6 +104,7 @@ struct ExtensionsSettings: View {
         .alert("Remove “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { manifest in
             Button("Remove", role: .destructive) { remove(manifest) }
+                .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Its files and any data it saved are deleted.")
@@ -285,13 +286,13 @@ private struct ExtensionRow: View {
 extension SettingsPane {
     @MainActor static let extensions = SettingsPane(
         id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension", tint: .blue,
-        group: "Extensions", subtitle: "The extensions you have installed and where they live.",
+        subtitle: "The extensions you have installed and where they live.",
         content: { AnyView(ExtensionsSettings()) }
     )
 
     @MainActor static let extensionStore = SettingsPane(
         id: "store", title: "Extension Store", symbol: "bag", tint: .teal,
-        group: "Extensions", subtitle: "Browse signed extensions and install them.",
+        subtitle: "Browse signed extensions and install them.",
         content: { AnyView(ExtensionStoreSettings()) }
     )
 }

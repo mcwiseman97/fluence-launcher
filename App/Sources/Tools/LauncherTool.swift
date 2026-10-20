@@ -38,21 +38,10 @@ struct LauncherTool: Identifiable, Hashable {
     }
     var route: LauncherRoute { .tool(id) }
 
-    /// The Settings sidebar section this tool's page sits in.
-    var category: String {
-        switch id {
-        case "clipboard", "snippets", "notes", "emoji", "gifs", "text-grab", "text-actions", "reminders", "apple-shortcuts": "Write & Clipboard"
-        case "search-files", "define-word", "converter", "color-picker", "dev-tools": "Find & Calculate"
-        case "ask-ai", "ask-ai-history", "jarvis", "jarvis-voice", "jarvis-voice-selection": "AI"
-        case "window-switcher", "displays", "window-layouts": "Mac & Windows"
-        default: "Mac & Windows"
-        }
-    }
-
     @MainActor var settingsPane: SettingsPane {
         let tool = self
         return SettingsPane(
-            id: "tool-" + id, title: title, symbol: symbol, tint: tint, group: category,
+            id: "tool-" + id, title: title, symbol: symbol, tint: tint,
             subtitle: summary,
             content: { AnyView(ToolSettingsPage(tool: tool)) }
         )

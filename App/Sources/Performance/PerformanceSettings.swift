@@ -177,7 +177,7 @@ struct PerformanceSettings: View {
 extension SettingsPane {
     @MainActor static let performance = SettingsPane(
         id: "performance", title: "Performance", symbol: "gauge.with.dots.needle.33percent", tint: .gray,
-        group: "About", subtitle: "What the app and each background feature cost right now.",
+        subtitle: "What the app and each background feature cost right now.",
         content: { AnyView(PerformanceSettings()) }
     )
 }

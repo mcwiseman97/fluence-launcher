@@ -282,7 +282,7 @@ struct RadialSettings: View {
 extension SettingsPane {
     @MainActor static let radial = SettingsPane(
         id: "radial", title: "Radial Menu", symbol: "circle.hexagongrid", tint: .pink,
-        group: "Launcher", subtitle: "A ring of actions at the pointer, opened with a three- or four-finger click.",
+        subtitle: "A ring of actions at the pointer, opened with a three- or four-finger click.",
         content: { AnyView(RadialSettings()) }
     )
 }

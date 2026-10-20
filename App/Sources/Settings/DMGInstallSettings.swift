@@ -108,7 +108,7 @@ struct DMGInstallSettings: View {
 extension SettingsPane {
     @MainActor static let dmgInstall = SettingsPane(
         id: "dmg-install", title: "DMG Auto-Install", symbol: "externaldrive.badge.checkmark", tint: .teal,
-        group: "Mac & Windows", subtitle: "Open a disk image and its app installs itself.",
+        subtitle: "Open a disk image and its app installs itself.",
         content: { AnyView(DMGInstallSettings()) }
     )
 }

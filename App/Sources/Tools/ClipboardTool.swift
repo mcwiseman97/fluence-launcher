@@ -775,6 +775,7 @@ struct ClipboardOptions: View {
         }
         .confirmationDialog("Clear clipboard history?", isPresented: $confirmClear) {
             Button("Clear History", role: .destructive) { monitor.clearHistory() }
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text("Everything except pinned items is deleted.")
         }

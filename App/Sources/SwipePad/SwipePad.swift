@@ -1051,7 +1051,7 @@ struct SwipePadSettings: View {
 extension SettingsPane {
     @MainActor static let swipePad = SettingsPane(
         id: "swipe-pad", title: "Swipe Pad", symbol: "hand.draw", tint: .teal,
-        group: "Mac & Windows", subtitle: "Trace words across the trackpad as if it were a keyboard (preview).",
+        subtitle: "Trace words across the trackpad as if it were a keyboard (preview).",
         content: { AnyView(SwipePadSettings()) }
     )
 }

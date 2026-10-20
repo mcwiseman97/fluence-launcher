@@ -104,6 +104,7 @@ struct AskAIOptions: View {
                 .accessibilityIdentifier("ai-clear")
                 .confirmationDialog("Delete all \(chats.count) chats?", isPresented: $confirmClear) {
                     Button("Delete All Chats", role: .destructive) { ChatStore.deleteAll(in: context) }
+                        .keyboardShortcut(.defaultAction)
                 } message: { Text("This can't be undone.") }
         } header: { Text("History") } footer: {
             Text("Chats are saved on this Mac and are ready for iCloud sync when that is switched on.")
