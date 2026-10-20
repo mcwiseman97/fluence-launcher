@@ -88,6 +88,8 @@ final class SmartTextView: NSTextView {
     private var styling = false
     private var checkboxes: [NoteCheckbox] = []
     private let boxAnimator = NoteCheckboxAnimator()
+    /// Checkbox glyphs at the start of `todo` lines (UTF-16 location, length, done).
+    private var todoMarks: [(location: Int, length: Int, done: Bool)] = []
     /// Chosen under Settings → Quick Notes.
     static let fontSizeKey = "noteFontSize"
     private var fontSize: CGFloat {
@@ -111,6 +113,7 @@ final class SmartTextView: NSTextView {
         paragraph.lineSpacing = 3
         let base: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
 
+        todoMarks = []
         storage.beginEditing()
         storage.setAttributes(base, range: NSRange(location: 0, length: ns.length))
         for line in lines where line.range.length > 0 {
@@ -118,14 +121,25 @@ final class SmartTextView: NSTextView {
             case .header:
                 storage.addAttributes([.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: lettering], range: line.range)
             case .todo(let done):
+                let markerLength = line.text.hasPrefix("[") ? 3 : 1
+                guard line.range.length > markerLength else { break }
+                todoMarks.append((line.range.location, markerLength, done))
                 if done {
+                    let body = NSRange(location: line.range.location + markerLength, length: line.range.length - markerLength)
                     storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: NSColor.secondaryLabelColor,
-                                           .foregroundColor: NSColor.secondaryLabelColor], range: line.range)
+                                           .foregroundColor: NSColor.secondaryLabelColor], range: body)
                 }
             case .listItem:
                 storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(location: line.range.location, length: min(2, line.range.length)))
             default: break
             }
+        }
+        // The ☐ / ☑ text stays in the note; a drawn glass box takes its place.
+        for mark in todoMarks where mark.location + mark.length <= storage.length {
+            let marker = NSRange(location: mark.location, length: mark.length)
+            storage.addAttribute(.foregroundColor, value: NSColor.clear, range: marker)
+            let width = ns.substring(with: marker).size(withAttributes: [.font: bodyFont]).width
+            storage.addAttribute(.kern, value: max(0, fontSize + 7 - width), range: NSRange(location: NSMaxRange(marker) - 1, length: 1))
         }
         // Markdown only applies to plain lines; smart sections keep their own marks.
         var skipped = Set<Int>()
@@ -321,7 +335,20 @@ final class SmartTextView: NSTextView {
         for box in checkboxes { addCursorRect(hitRect(box), cursor: .pointingHand) }
     }
 
+    private func todoRect(_ mark: (location: Int, length: Int, done: Bool)) -> NSRect {
+        guard let layout = layoutManager, let container = textContainer, mark.location + mark.length <= (string as NSString).length else { return .zero }
+        let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: mark.location, length: mark.length), actualCharacterRange: nil)
+        let marker = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        let side = min(max(fontSize + 1, 12), marker.height)
+        return NSRect(x: marker.minX, y: marker.midY - side / 2, width: side, height: side)
+    }
+
     private func drawCheckboxes() {
+        for mark in todoMarks {
+            let rect = todoRect(mark)
+            guard rect.width > 0 else { continue }
+            NoteCheckboxArt.draw(in: rect, value: boxAnimator.value(at: mark.location, checked: mark.done), tint: lettering, ink: .labelColor)
+        }
         for box in checkboxes {
             let rect = boxRect(box)
             guard rect.width > 0 else { continue }
@@ -375,10 +402,16 @@ final class SmartTextView: NSTextView {
         if selection.length == 0, let edit = SmartNote.backspaceEdit(text: string, caret: selection.location) { apply(edit) } else { super.deleteBackward(sender) }
     }
 
+    private func animateTodo(_ edit: SmartNote.Edit) {
+        boxAnimator.redraw = { [weak self] in self?.needsDisplay = true }
+        boxAnimator.toggled(at: edit.range.location, wasChecked: edit.replacement == SmartNote.unchecked)
+    }
+
     /// ⌘Return checks or unchecks the to-do on the caret's line.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.keyCode == 36,
            window?.firstResponder === self, let edit = SmartNote.toggleTodo(text: string, caret: selectedRange().location) {
+            animateTodo(edit)
             apply(edit)
             return true
         }
@@ -408,6 +441,7 @@ final class SmartTextView: NSTextView {
             let index = layout.characterIndexForGlyph(at: layout.glyphIndex(for: NSPoint(x: 2, y: point.y - textContainerOrigin.y), in: textContainer!))
             if let line = lines.first(where: { $0.range.location <= index && index <= $0.range.location + $0.range.length }),
                case .todo = line.role, let edit = SmartNote.toggleTodo(text: string, caret: line.range.location) {
+                animateTodo(edit)
                 apply(edit)
                 return
             }
