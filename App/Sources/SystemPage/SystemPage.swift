@@ -12,7 +12,7 @@ struct SystemTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 healthCard
                 vitals
                 appsSection
@@ -27,40 +27,42 @@ struct SystemTab: View {
 
     // MARK: Health summary
 
+    /// One compact line: how the Mac is doing. The health checks below carry the detail.
     private var healthCard: some View {
         let level = model.overall
         let color = color(for: level)
-        return HStack(alignment: .top, spacing: 14) {
+        let headline = model.loaded ? model.headline : "Checking your Mac…"
+        let summary = model.loaded ? model.summary : "Reading processes, memory and disk."
+        return HStack(spacing: 10) {
             ZStack {
-                Circle().fill(color.opacity(0.18))
-                Circle().strokeBorder(color.opacity(0.55), lineWidth: 1.5)
+                Circle().fill(color.opacity(0.2))
                 Image(systemName: level == .good ? "checkmark" : (level == .watch ? "eye" : "exclamationmark"))
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(color)
             }
-            .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.loaded ? model.headline : "Checking your Mac…")
-                    .font(.system(size: 16, weight: .semibold))
-                    .accessibilityIdentifier("system-headline")
-                Text(model.loaded ? model.summary : "Reading processes, memory and disk.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("system-summary")
-            }
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+            (Text(headline).font(.system(size: 13, weight: .semibold))
+                + Text("  ") + Text(summary).font(.system(size: 11)).foregroundColor(.secondary))
+                .lineLimit(1)
+                .truncationMode(.tail)
             Spacer(minLength: 0)
         }
-        .padding(14)
-        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(0.22), lineWidth: 1))
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(color.opacity(0.22), lineWidth: 1))
+        .help(headline + ". " + summary)
         .animation(.easeOut(duration: 0.25), value: level)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(headline + ". " + summary)
+        .accessibilityIdentifier("system-headline")
     }
 
     // MARK: Vitals
 
     private var vitals: some View {
         let stats = model.stats
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             vital("CPU", value: "\(DockFormat.percent(stats.cpu))%", detail: "\(model.cores) cores",
                   history: stats.cpuHistory, maximum: 1, tint: tint(for: stats.cpu, warn: 0.7, bad: 0.9))
             vital("Memory", value: "\(DockFormat.percent(stats.memoryUsed / max(stats.memoryTotal, 1)))%",
@@ -78,7 +80,7 @@ struct SystemTab: View {
 
     private func vital(_ title: String, value: String, detail: String, history: [Double], maximum: Double?, tint: Color,
                        fill: Double? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -93,11 +95,11 @@ struct SystemTab: View {
                 .frame(height: 6)
             } else {
                 DockSparkline(values: history, maximum: maximum, tint: tint)
-                    .frame(height: 24)
+                    .frame(height: 14)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("system-vital-" + title.lowercased())

@@ -229,24 +229,15 @@ struct CaffeineMenuSection: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("KEEP AWAKE").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                HStack(spacing: 10) {
                     Text(statusLine).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 6)
+                    durationMenu
                     Toggle("Keep awake", isOn: Binding(get: { caffeine.isActive }, set: { $0 ? caffeine.start(for: caffeine.defaultDuration) : caffeine.stop() }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.small)
                         .accessibilityIdentifier("menubar-toggle-caffeine")
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(CaffeineService.durations, id: \.short) { item in
-                        chip(item.short, selected: caffeine.isActive && caffeine.sessionSeconds == item.seconds, id: "menubar-caffeine-" + item.short) {
-                            caffeine.chip(item.seconds)
-                        }
-                    }
-                    chip("Until…", symbol: "clock", selected: false, id: "menubar-caffeine-until") { choosingTime = true }
-                        .popover(isPresented: $choosingTime, arrowEdge: .bottom) { untilPicker }
-                }
-                Text("Click a chip to start. Click it again to stop.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                .popover(isPresented: $choosingTime, arrowEdge: .bottom) { untilPicker }
 
                 DisclosureGroup(isExpanded: $optionsOpen) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -269,7 +260,6 @@ struct CaffeineMenuSection: View {
                         }
                         optionRow("cursorarrow.motionlines", "Move pointer slightly", $caffeine.movePointer, id: "menubar-caffeine-pointer")
                         optionRow("cursorarrow.click", "Right-click the menu bar icon to toggle", $leftClick, id: "menubar-caffeine-leftclick")
-                        Divider().opacity(0.2)
                         Divider().opacity(0.2)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
@@ -294,27 +284,50 @@ struct CaffeineMenuSection: View {
         }
     }
 
-    private var statusLine: String {
-        guard caffeine.isActive else { return "The Mac follows its normal energy rules" }
-        if caffeine.pausedForLock { return "Paused while locked" }
-        return caffeine.until.map { "Awake until " + $0.formatted(date: .omitted, time: .shortened) } ?? "Awake until you stop it"
+    /// How long a session lasts: the length shown is the running session's, or what the switch will start with.
+    private var durationLabel: String {
+        if caffeine.isActive {
+            if let match = CaffeineService.durations.first(where: { $0.seconds == caffeine.sessionSeconds }) { return match.short }
+            return caffeine.sessionSeconds == nil ? "∞" : "Until…"
+        }
+        return CaffeineService.durations.first { $0.seconds == caffeine.defaultDuration }?.short ?? "Duration"
     }
 
-    private func chip(_ title: String, symbol: String? = nil, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 11)) }
-                Text(title).font(.system(size: 12, weight: .medium))
+    private var durationMenu: some View {
+        Menu {
+            ForEach(CaffeineService.durations, id: \.short) { item in
+                let selected = caffeine.isActive && caffeine.sessionSeconds == item.seconds
+                Button { caffeine.chip(item.seconds) } label: {
+                    if selected { Label(item.label, systemImage: "checkmark") } else { Text(item.label) }
+                }
+                .accessibilityIdentifier("menubar-caffeine-" + item.short)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 7)
-            .background(selected ? Color.accentColor.opacity(0.85) : Color.white.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .contentShape(Rectangle())
+            Divider()
+            Button { choosingTime = true } label: { Label("Until a time…", systemImage: "clock") }
+                .accessibilityIdentifier("menubar-caffeine-until")
+        } label: {
+            HStack(spacing: 4) {
+                Text(durationLabel).font(.system(size: 12, weight: .medium)).monospacedDigit()
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.white.opacity(0.10), in: Capsule())
+            .contentShape(Capsule())
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(id)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("How long to keep the Mac awake")
+        .accessibilityLabel("Keep awake duration")
+        .accessibilityValue(durationLabel)
+        .accessibilityIdentifier("menubar-caffeine-duration")
+    }
+
+    private var statusLine: String {
+        guard caffeine.isActive else { return "Sleeps as usual" }
+        if caffeine.pausedForLock { return "Paused while locked" }
+        return caffeine.until.map { "Awake until " + $0.formatted(date: .omitted, time: .shortened) } ?? "Awake until you stop it"
     }
 
     private func optionRow(_ symbol: String, _ title: String, _ binding: Binding<Bool>, id: String) -> some View {

@@ -225,43 +225,238 @@ struct MenuBarPanelView: View {
 
 // MARK: Features
 
-private struct FeaturesTab: View {
-    @Binding var query: String
-    let openTool: (String) -> Void
-    @State private var settings = ToolSettings.shared
-    private let caffeine = CaffeineService.shared
-    @FocusState private var searchFocused: Bool
-    @AppStorage(GestureStore.enabledKey) private var gestures = true
-    @AppStorage(CommandTabService.enabledKey) private var commandTab = true
+/// One on/off row on the Features page. `rare` rows fold away under "More" until searched for.
+private struct FeatureSwitch: Identifiable {
+    let id: String
+    let symbol: String
+    let title: String
+    var keywords: [String] = []
+    var rare = false
+    let row: () -> AnyView
 
-    private var tools: [LauncherTool] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        let shown = ToolRegistry.tools.filter(\.hasSettingsPage)
-        guard !needle.isEmpty else { return shown }
-        return shown.filter {
-            $0.title.localizedCaseInsensitiveContains(needle)
-                || $0.keywords.contains { $0.localizedCaseInsensitiveContains(needle) }
-        }
+    func matches(_ needle: String) -> Bool {
+        title.localizedCaseInsensitiveContains(needle) || keywords.contains { $0.localizedCaseInsensitiveContains(needle) }
+    }
+}
+
+/// A switch stored in UserDefaults under `key`, followed by whatever the owning service needs to hear about it.
+private struct DefaultsSwitchRow: View {
+    let symbol: String
+    let title: String
+    let id: String
+    @AppStorage private var isOn: Bool
+    let changed: (() -> Void)?
+
+    init(symbol: String, title: String, id: String, key: String, default fallback: Bool, changed: (() -> Void)? = nil) {
+        self.symbol = symbol; self.title = title; self.id = id; self.changed = changed
+        _isOn = AppStorage(wrappedValue: fallback, key)
     }
 
     var body: some View {
+        FeatureRowChrome(symbol: symbol, title: title, id: id, isOn: $isOn)
+            .onChange(of: isOn) { _, _ in changed?() }
+    }
+}
+
+private struct FeatureRowChrome: View {
+    let symbol: String
+    let title: String
+    let id: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
+            Text(title).lineLimit(1)
+            Spacer(minLength: 8)
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityIdentifier(id)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct NotchSwitchRow: View {
+    @State private var prefs = NotchPreferences.shared
+    var body: some View {
+        FeatureRowChrome(symbol: "rectangle.topthird.inset.filled", title: "Fluence Notch", id: "menubar-switch-notch",
+                         isOn: Binding(get: { prefs.data.enabled }, set: { prefs.data.enabled = $0 }))
+    }
+}
+
+private struct BarberSwitchRow: View {
+    @State private var barber = BarberService.shared
+    var body: some View {
+        FeatureRowChrome(symbol: "scissors", title: "Hide menu bar icons (Barber)", id: "menubar-switch-barber",
+                         isOn: Binding(get: { barber.enabled }, set: { barber.enabled = $0 }))
+    }
+}
+
+private struct SmoothScrollSwitchRow: View {
+    @State private var scroll = SmoothScroll.shared
+    var body: some View {
+        FeatureRowChrome(symbol: "computermouse", title: "Smooth mouse-wheel scrolling", id: "menubar-switch-smoothscroll",
+                         isOn: Binding(get: { scroll.enabled }, set: { scroll.enabled = $0 }))
+    }
+}
+
+private struct FluenceDockSwitchRow: View {
+    @AppStorage(FluenceDockController.enabledKey) private var fluence = false
+    var body: some View {
+        FeatureRowChrome(symbol: "dock.arrow.up.rectangle", title: "Fluence Dock", id: "menubar-switch-fluencedock", isOn: $fluence)
+            .onChange(of: fluence) { _, _ in FluenceDockController.shared.apply() }
+    }
+}
+
+private struct ToolSwitchRow: View {
+    let tool: LauncherTool
+    let id: String
+    @State private var settings = ToolSettings.shared
+    var body: some View {
+        FeatureRowChrome(symbol: tool.symbol, title: tool.title, id: id,
+                         isOn: Binding(get: { settings.isEnabled(tool) }, set: { settings.setEnabled(tool, $0) }))
+    }
+}
+
+private struct FeaturesTab: View {
+    @Binding var query: String
+    let openTool: (String) -> Void
+    @FocusState private var searchFocused: Bool
+    /// Folded away every time the panel opens.
+    @State private var moreOpen = false
+    @Environment(\.openSettingsPane) private var openSettingsPane
+
+    /// Tools people switch on and off now and then keep their place; the rest fold under "More".
+    private static let everyday: Set<String> = [
+        "clipboard", "snippets", "notes", "windows", "screenshot", "text-grab", "shelf", "hop", "jarvis", "ask-ai", "reminders", "timers",
+    ]
+
+    private var toolSwitches: [FeatureSwitch] {
+        ToolRegistry.tools.filter(\.hasSettingsPage).map { tool in
+            // Keep Awake's own card carries the "menubar-toggle-caffeine" id.
+            let id = tool.id == "caffeine" ? "menubar-toggle-caffeine-tool" : "menubar-toggle-" + tool.id
+            return FeatureSwitch(id: "tool-" + tool.id, symbol: tool.symbol, title: tool.title, keywords: tool.keywords,
+                                 rare: !Self.everyday.contains(tool.id)) { AnyView(ToolSwitchRow(tool: tool, id: id)) }
+        }
+    }
+
+    /// Switches for things that work on the whole Mac rather than inside the launcher.
+    private var systemSwitches: [FeatureSwitch] {
+        [
+            FeatureSwitch(id: "gestures", symbol: "scribble.variable", title: "Draw gestures while holding ⌘",
+                          keywords: ["shape", "command key"]) {
+                AnyView(DefaultsSwitchRow(symbol: "scribble.variable", title: "Draw gestures while holding ⌘", id: "menubar-switch-gestures",
+                                          key: GestureStore.enabledKey, default: true) { GestureService.shared.apply() })
+            },
+            FeatureSwitch(id: "commandtab", symbol: "square.on.square", title: "Window switcher on ⌘Tab",
+                          keywords: ["command tab", "app switcher"]) {
+                AnyView(DefaultsSwitchRow(symbol: "square.on.square", title: "Window switcher on ⌘Tab", id: "menubar-switch-commandtab",
+                                          key: CommandTabService.enabledKey, default: true) { CommandTabService.shared.apply() })
+            },
+            FeatureSwitch(id: "notch", symbol: "rectangle.topthird.inset.filled", title: "Fluence Notch",
+                          keywords: ["notch", "media", "calendar", "live activities"]) { AnyView(NotchSwitchRow()) },
+            FeatureSwitch(id: "fluence-dock", symbol: "dock.arrow.up.rectangle", title: "Fluence Dock",
+                          keywords: ["dock", "macos dock"]) { AnyView(FluenceDockSwitchRow()) },
+            FeatureSwitch(id: "barber", symbol: "scissors", title: "Hide menu bar icons (Barber)",
+                          keywords: ["barber", "bartender", "chevron", "menu bar"]) { AnyView(BarberSwitchRow()) },
+            FeatureSwitch(id: "swipe-pad", symbol: "hand.draw", title: "Swipe to type on the trackpad",
+                          keywords: ["swipe pad", "swipe typing", "keyboard"]) {
+                AnyView(DefaultsSwitchRow(symbol: "hand.draw", title: "Swipe to type on the trackpad", id: "menubar-switch-swipepad",
+                                          key: SwipePadService.enabledKey, default: false))
+            },
+            // Rarely changed once set up.
+            FeatureSwitch(id: "radial", symbol: "circle.hexagongrid", title: "Radial menu", keywords: ["ring", "pie menu", "four finger", "flick"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "circle.hexagongrid", title: "Radial menu", id: "menubar-switch-radial",
+                                          key: RadialModel.enabledKey, default: true))
+            },
+            FeatureSwitch(id: "hop-chord", symbol: "command", title: "Start Hop with both ⌘ keys", keywords: ["hop", "chord", "click by typing"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "command", title: "Start Hop with both ⌘ keys", id: "menubar-switch-hop-chord",
+                                          key: HopChord.enabledKey, default: true) { HopChord.shared.apply() })
+            },
+            FeatureSwitch(id: "hyper", symbol: "capslock", title: "Hyper key", keywords: ["caps lock", "hyper"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "capslock", title: "Hyper key", id: "menubar-switch-hyper",
+                                          key: HyperKeyService.enabledKey, default: false) { HyperKeyService.shared.apply() })
+            },
+            FeatureSwitch(id: "edges", symbol: "slider.horizontal.below.rectangle", title: "Trackpad edge sliders", keywords: ["volume", "brightness", "slider"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "slider.horizontal.below.rectangle", title: "Trackpad edge sliders", id: "menubar-switch-edges",
+                                          key: EdgeSliderService.enabledKey, default: true) { EdgeSliderService.shared.apply() })
+            },
+            FeatureSwitch(id: "smooth-scroll", symbol: "computermouse", title: "Smooth mouse-wheel scrolling", keywords: ["mouse wheel", "scrolling"], rare: true) {
+                AnyView(SmoothScrollSwitchRow())
+            },
+            FeatureSwitch(id: "drag-snap", symbol: "rectangle.lefthalf.inset.filled.arrow.left", title: "Drag a window to snap it", keywords: ["snap", "edge", "corner"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "rectangle.lefthalf.inset.filled.arrow.left", title: "Drag a window to snap it", id: "menubar-switch-dragsnap",
+                                          key: DragSnap.enabledKey, default: false) { DragSnap.shared.sync() })
+            },
+            FeatureSwitch(id: "title-swipe", symbol: "hand.point.up.left", title: "Swipe on a title bar to snap", keywords: ["window", "snap", "trackpad"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "hand.point.up.left", title: "Swipe on a title bar to snap", id: "menubar-switch-titleswipe",
+                                          key: TitleBarSwipe.enabledKey, default: true) { TitleBarSwipe.shared.sync() })
+            },
+            FeatureSwitch(id: "green-button", symbol: "arrow.up.left.and.arrow.down.right", title: "Green button maximizes", keywords: ["full screen", "zoom", "window"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "arrow.up.left.and.arrow.down.right", title: "Green button maximizes", id: "menubar-switch-greenbutton",
+                                          key: GreenButtonMaximize.enabledKey, default: true) { GreenButtonMaximize.shared.sync() })
+            },
+            FeatureSwitch(id: "finder-cut", symbol: "scissors.badge.ellipsis", title: "Cut & paste files in Finder", keywords: ["move files", "cut"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "scissors.badge.ellipsis", title: "Cut & paste files in Finder", id: "menubar-switch-findercut",
+                                          key: FinderCutPaste.enabledKey, default: true) { FinderCutPaste.shared.sync() })
+            },
+            FeatureSwitch(id: "quit-on-close", symbol: "xmark.rectangle", title: "Quit apps when their last window closes", keywords: ["last window", "close"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "xmark.rectangle", title: "Quit apps when their last window closes", id: "menubar-switch-quitonclose",
+                                          key: QuitOnLastWindow.enabledKey, default: false) { QuitOnLastWindow.shared.sync() })
+            },
+            FeatureSwitch(id: "dmg-install", symbol: "externaldrive.badge.checkmark", title: "Install apps from disk images", keywords: ["dmg", "installer", "disk image", "eject"], rare: true) {
+                AnyView(DefaultsSwitchRow(symbol: "externaldrive.badge.checkmark", title: "Install apps from disk images", id: "menubar-switch-dmginstall",
+                                          key: DMGAutoInstall.enabledKey, default: true) { DMGAutoInstall.shared.sync() })
+            },
+        ]
+    }
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find a feature", text: $query)
-                    .textFieldStyle(.plain)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier("menubar-search")
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
+            searchField
+            quickActions
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if searching { searchResults } else { browse }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .scrollIndicators(.hidden)
+        }
+        .onAppear { searchFocused = false }
+    }
 
+    // MARK: Pieces
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a feature", text: $query)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .accessibilityIdentifier("menubar-search")
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var quickActions: some View {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
                 quick("Clipboard", symbol: "doc.on.clipboard", id: "clipboard")
                 quick("Snippets", symbol: "text.badge.plus", id: "snippets")
@@ -272,48 +467,86 @@ private struct FeaturesTab: View {
                 quick("To Phone", symbol: "iphone.and.arrow.forward", id: "screenshot-phone")
                 quick("Windows", symbol: "square.on.square", id: "window-switcher")
             }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if query.isEmpty {
-                        CaffeineMenuSection()
-                        Text("SWITCHES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                            .padding(.leading, 6)
-                        VStack(spacing: 0) {
-                            row(symbol: "scribble.variable", tint: .orange, title: "Draw gestures while holding ⌘",
-                                id: "menubar-switch-gestures", isOn: $gestures)
-                            Divider().opacity(0.2).padding(.leading, 48)
-                            row(symbol: "square.on.square", tint: .gray, title: "Window switcher on ⌘Tab",
-                                id: "menubar-switch-commandtab", isOn: $commandTab)
-                        }
-                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .onChange(of: gestures) { GestureService.shared.apply() }
-                        .onChange(of: commandTab) { CommandTabService.shared.apply() }
-                        KeyboardCleaningCard()
-                    }
-                    Text("FEATURES").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                        .padding(.leading, 6)
-                    VStack(spacing: 0) {
-                        ForEach(tools) { tool in
-                            if tool.id != tools.first?.id { Divider().opacity(0.2).padding(.leading, 48) }
-                            row(symbol: tool.symbol, tint: tool.tint, title: tool.title,
-                                id: "menubar-toggle-" + tool.id,
-                                isOn: Binding(
-                                    get: { settings.isEnabled(tool) },
-                                    set: { settings.setEnabled(tool, $0) }
-                                ))
-                        }
-                    }
-                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    if tools.isEmpty {
-                        Text("No feature matches \u{201C}\(query)\u{201D}.")
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 24)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
         }
-        .onAppear { searchFocused = false }
+    }
+
+    /// The page as it opens: Keep Awake, what gets switched on and off often, then everything else folded away.
+    @ViewBuilder
+    private var browse: some View {
+        CaffeineMenuSection()
+        let system = systemSwitches
+        heading("SWITCHES")
+        card(system.filter { !$0.rare })
+        KeyboardCleaningCard()
+        heading("FEATURES")
+        card(toolSwitches.filter { !$0.rare })
+        moreHeader
+        if moreOpen {
+            let rareSystem = system.filter(\.rare)
+            let rareTools = toolSwitches.filter(\.rare)
+            heading("MAC TWEAKS")
+            card(rareSystem)
+            heading("OTHER FEATURES")
+            card(rareTools)
+            Button { openSettingsPane("general") } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape").font(.system(size: 12, weight: .medium))
+                    Text("Every option is in Settings").font(.system(size: 12, weight: .medium))
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("menubar-more-settings")
+        }
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let found = (systemSwitches + toolSwitches).filter { $0.matches(needle) }
+        if found.isEmpty {
+            Text("No feature matches \u{201C}\(needle)\u{201D}.")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 24)
+        } else {
+            card(found)
+        }
+    }
+
+    private var moreHeader: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { moreOpen.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text("MORE").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Rarely changed — tweaks and less-used tools").font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(moreOpen ? 90 : 0))
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("menubar-more")
+        .accessibilityLabel("More: rarely changed switches")
+        .accessibilityValue(moreOpen ? "expanded" : "collapsed")
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 6)
+    }
+
+    private func card(_ items: [FeatureSwitch]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().opacity(0.2).padding(.leading, 48) }
+                item.row()
+            }
+        }
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func quick(_ title: String, symbol: String, id: String) -> some View {
@@ -329,25 +562,6 @@ private struct FeaturesTab: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("menubar-open-" + id)
-    }
-
-    private func row(symbol: String, tint: Color, title: String, id: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .accessibilityHidden(true)
-            Text(title).lineLimit(1)
-            Spacer(minLength: 8)
-            Toggle(title, isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .accessibilityIdentifier(id)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 }
 
