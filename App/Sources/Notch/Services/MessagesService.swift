@@ -110,9 +110,11 @@ final class MessagesService {
         // something changed. The slow timer only catches a watch that lost its file (e.g. after a checkpoint).
         watchFiles()
         let timer = Timer(timeInterval: 30, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                MessagesService.shared.watchFiles()
-                MessagesService.shared.tick()
+            FeatureMeter.shared.time(.notchMessages) {
+                MainActor.assumeIsolated {
+                    MessagesService.shared.watchFiles()
+                    MessagesService.shared.tick()
+                }
             }
         }
         timer.tolerance = 10
@@ -152,7 +154,7 @@ final class MessagesService {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             MainActor.assumeIsolated {
                 self?.tickPending = false
-                if self?.poll != nil { self?.tick() }
+                if self?.poll != nil { FeatureMeter.shared.time(.notchMessages) { self?.tick() } }
             }
         }
     }

@@ -3,6 +3,14 @@ import IOKit.hid
 import Combine
 
 @MainActor final class PeripheralMatrixModel: ObservableObject {
+    private var programmingWindow: QMKProgrammingWindowController?
+    private var programmingVisible = false
+    private var programmingPoll: Task<Void, Never>?
+    private var automaticLoadAttemptID: String?
+    /// The programming window switches the bridge on for itself; that must not become the remembered choice.
+    private var bridgeAutoEnabled = false
+    let editor = QMKEditorModel()
+    @Published var editorConnectionID: String?
     @Published var editingProfiles = false
     @Published var devices: [PeripheralSnapshot] = []
     @Published var layers: [LayerConnection] = []
@@ -10,10 +18,12 @@ import Combine
     @Published var bridgeEnabled = false
     @Published var theme: DockWidgetTheme?
     @Published var error: String?
+    @Published var bluetoothError: String?
     @Published var bridgeTestResult: String?
     @Published var profileNames: [String: [String: String]] = [:]
+    private var editorChanges: AnyCancellable?
     private var context: DockWidgetContext?
-    private let bluetooth = BluetoothBattery()
+    private let bluetooth: any BluetoothBatteryControlling
     private let bridge = LayerBridge()
     private var poll: Task<Void, Never>?
     private let readRegistry: @Sendable () async -> [PeripheralSnapshot]
@@ -26,9 +36,11 @@ import Combine
     private static let bridgeKey = "dockPeripheral.bridgeEnabled"
     private var resumeBluetooth = UserDefaults.standard.bool(forKey: PeripheralMatrixModel.bluetoothKey)
     private var resumeBridge = UserDefaults.standard.bool(forKey: PeripheralMatrixModel.bridgeKey)
-    init(readRegistry: (@Sendable () async -> [PeripheralSnapshot])? = nil) {
+    init(readRegistry: (@Sendable () async -> [PeripheralSnapshot])? = nil, bluetooth: (any BluetoothBatteryControlling)? = nil) {
+        self.bluetooth = bluetooth ?? BluetoothBattery()
         let reader = RegistryReader()
         self.readRegistry = readRegistry ?? { await reader.read() }
+        editorChanges = editor.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
     func waitForRegistryRefresh() async { await registryTask?.value }
     var lowestPeripheral: PeripheralSnapshot? {
@@ -46,7 +58,7 @@ import Combine
         if let data = try? Data(contentsOf: context.dataDirectory.appendingPathComponent("profile-names.json")),
            let names = try? JSONDecoder().decode([String: [String: String]].self, from: data) { profileNames = names }
         bluetooth.onChange = { [weak self] in self?.publish() }
-        bluetooth.onError = { [weak self] in self?.error = $0 }
+        bluetooth.onError = { [weak self] in self?.bluetoothError = $0 }
         bridge.onChange = { [weak self] in self?.publish(layerChanged: true) }
         bridge.onError = { [weak self] in self?.error = $0 }
         refresh()
@@ -70,12 +82,25 @@ import Combine
         guard visible else { return }
         visible = false; poll?.cancel(); poll = nil
         registryTask?.cancel(); registryTask = nil
-        resumeBluetooth = bluetoothEnabled; resumeBridge = bridgeEnabled
-        bluetooth.stop(); bridge.stop(); bluetoothEnabled = false; bridgeEnabled = false
+        resumeBluetooth = bluetoothEnabled; resumeBridge = bridgeEnabled && !bridgeAutoEnabled
+        bluetooth.stop(); bluetoothEnabled = false
+        // The programming window is separate from the popup and keeps the bridge until it closes.
+        if programmingVisible { return }
+        stopBridgeWhenIdle()
+    }
+    private func stopBridgeWhenIdle() {
+        if editor.busy {
+            Task { [weak self] in
+                guard let self else { return }
+                await self.editor.waitForOperation()
+                guard !self.visible && !self.programmingVisible else { return }
+                self.editor.invalidate(); self.bridge.stop(); self.bridgeEnabled = false; self.bridgeAutoEnabled = false
+            }
+        } else { editor.invalidate(); bridge.stop(); bridgeEnabled = false; bridgeAutoEnabled = false }
     }
     func close() { hide() }
     func setBluetooth(_ enabled: Bool) {
-        error = nil
+        error = nil; bluetoothError = nil
         enabled ? bluetooth.start() : bluetooth.stop()
         bluetoothEnabled = bluetooth.enabled; resumeBluetooth = bluetoothEnabled
         UserDefaults.standard.set(resumeBluetooth, forKey: Self.bluetoothKey)
@@ -83,8 +108,10 @@ import Combine
     }
     func setBridge(_ enabled: Bool) {
         error = nil
+        guard !editor.busy else { return }
+        if !enabled { editor.invalidate() }
         enabled ? bridge.start() : bridge.stop()
-        bridgeEnabled = bridge.enabled; resumeBridge = bridgeEnabled
+        bridgeEnabled = bridge.enabled; bridgeAutoEnabled = false; resumeBridge = bridgeEnabled
         UserDefaults.standard.set(resumeBridge, forKey: Self.bridgeKey)
         publish()
     }
@@ -108,7 +135,8 @@ import Combine
                 self.publish()
             }
         }
-        if visible { bluetooth.refresh(); bridge.refresh() }
+        if bluetooth.enabled { bluetooth.refresh(force: forceRegistry) }
+        if visible || programmingVisible { bridge.refresh() }
     }
     private func publish(layerChanged: Bool = false) {
         let updatedDevices = PeripheralInventory.merge(registry, batteries: Array(bluetooth.snapshots.values))
@@ -116,6 +144,10 @@ import Combine
         let updatedLayers = bridge.connections.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if layers.map(\.id) != updatedLayers.map(\.id) { layers = updatedLayers }
         else if layerChanged { objectWillChange.send() }
+        if let editorConnectionID, !updatedLayers.contains(where: { $0.id == editorConnectionID }) {
+            editor.invalidate(); automaticLoadAttemptID = nil
+        }
+        loadConnectedKeyboardIfNeeded()
         if bridgeTestResult != nil {
             let access = CGPreflightListenEventAccess() ? "granted" : "not granted"
             let details = updatedLayers.map { connection in
@@ -125,6 +157,47 @@ import Combine
             let result = "Input Monitoring: \(access).\n" + (details.isEmpty ? "No Raw HID keyboard interface found." : details)
             if bridgeTestResult != result { bridgeTestResult = result }
         }
+    }
+    func openProgramming() {
+        if let programmingWindow { programmingWindow.present(); return }
+        programmingVisible = true
+        if !bridgeEnabled { bridge.start(); bridgeEnabled = bridge.enabled; bridgeAutoEnabled = bridgeEnabled; publish() }
+        loadConnectedKeyboardIfNeeded()
+        programmingPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                self.bridge.refresh()
+            }
+        }
+        let controller = QMKProgrammingWindowController(model: self)
+        controller.onClose = { [weak self] in
+            guard let self else { return }
+            self.programmingVisible = false
+            self.programmingPoll?.cancel(); self.programmingPoll = nil
+            self.programmingWindow = nil
+            if !self.visible { self.stopBridgeWhenIdle() }
+        }
+        programmingWindow = controller
+        controller.present()
+    }
+    private func loadConnectedKeyboardIfNeeded() {
+        guard programmingVisible, !editor.busy, editor.changes.isEmpty,
+              let connection = layers.first(where: { $0.keymapProfile != nil }),
+              automaticLoadAttemptID != connection.id,
+              editor.baseline == nil || editor.needsReload else { return }
+        automaticLoadAttemptID = connection.id
+        loadKeymap(connection)
+    }
+    func loadKeymap(_ connection: LayerConnection) {
+        guard let context, !editor.busy, editor.changes.isEmpty else { return }
+        automaticLoadAttemptID = connection.id
+        editorConnectionID = connection.id
+        editor.load(endpoint: connection, directory: context.dataDirectory)
+    }
+    var editorLayerNames: [String] {
+        guard let connection = layers.first(where: { $0.id == editorConnectionID }) else { return ["Mac", "Mac Fn", "Windows", "Windows Fn"] }
+        return (0..<4).map { name(connection, layer: UInt8($0)) }
     }
     func name(_ connection: LayerConnection, layer: UInt8) -> String {
         let vendor = IOHIDDeviceGetProperty(connection.device, kIOHIDVendorIDKey as CFString) as? NSNumber

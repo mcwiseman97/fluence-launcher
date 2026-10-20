@@ -222,7 +222,7 @@ final class JarvisScheduler {
 
     func start() {
         guard timer == nil else { return }
-        let t = Timer(timeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { JarvisScheduler.shared.tick() } }
+        let t = Timer(timeInterval: 20, repeats: true) { _ in FeatureMeter.shared.time(.jarvis) { MainActor.assumeIsolated { JarvisScheduler.shared.tick() } } }
         t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -346,7 +346,7 @@ final class TimerHUD {
 
     func start() {
         guard poll == nil else { return }
-        let t = Timer(timeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { TimerHUD.shared.sync() } }
+        let t = Timer(timeInterval: 0.5, repeats: true) { _ in FeatureMeter.shared.time(.jarvis) { MainActor.assumeIsolated { TimerHUD.shared.sync() } } }
         t.tolerance = 0.2
         RunLoop.main.add(t, forMode: .common)
         poll = t
@@ -427,7 +427,7 @@ final class JarvisListeningHUD {
 
     func start() {
         guard poll == nil else { return }
-        let t = Timer(timeInterval: 0.15, repeats: true) { _ in MainActor.assumeIsolated { JarvisListeningHUD.shared.sync() } }
+        let t = Timer(timeInterval: 0.15, repeats: true) { _ in FeatureMeter.shared.time(.jarvis) { MainActor.assumeIsolated { JarvisListeningHUD.shared.sync() } } }
         t.tolerance = 0.05
         RunLoop.main.add(t, forMode: .common)
         poll = t
@@ -517,7 +517,7 @@ final class JarvisBubbleHUD {
 
     func start() {
         guard poll == nil else { return }
-        let t = Timer(timeInterval: 0.15, repeats: true) { _ in MainActor.assumeIsolated { JarvisBubbleHUD.shared.sync() } }
+        let t = Timer(timeInterval: 0.15, repeats: true) { _ in FeatureMeter.shared.time(.jarvis) { MainActor.assumeIsolated { JarvisBubbleHUD.shared.sync() } } }
         t.tolerance = 0.05
         RunLoop.main.add(t, forMode: .common)
         poll = t

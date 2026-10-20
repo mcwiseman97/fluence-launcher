@@ -188,6 +188,14 @@ extension LauncherTool {
 
 struct NotesOptions: View {
     @AppStorage(SmartTextView.fontSizeKey) private var fontSize = 14.0
+    @AppStorage(SmartTextView.letteringKey) private var letteringHex = ""
+
+    private var letteringColor: Binding<Color> {
+        Binding(
+            get: { Color(nsColor: NoteLettering.parse(letteringHex) ?? .noteAccent) },
+            set: { if let hex = NoteLettering.hex($0) { letteringHex = hex } }
+        )
+    }
 
     var body: some View {
         Section {
@@ -198,8 +206,18 @@ struct NotesOptions: View {
                 Text("Extra large").tag(18.0)
             }
             .accessibilityIdentifier("note-font-size")
+            LabeledContent("Lettering color") {
+                HStack(spacing: 8) {
+                    ColorPicker("Lettering color", selection: letteringColor, supportsOpacity: false)
+                        .labelsHidden()
+                        .accessibilityIdentifier("note-lettering-color")
+                    Button("Reset") { letteringHex = "" }
+                        .disabled(NoteLettering.parse(letteringHex) == nil)
+                        .accessibilityIdentifier("note-lettering-reset")
+                }
+            }
         } header: { Text("Editor") } footer: {
-            Text("Applies the next time a note is opened.")
+            Text("Text size applies the next time a note is opened. Lettering color is used for math results and note titles, and updates right away.")
         }
 
         Section {

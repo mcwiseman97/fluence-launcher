@@ -35,7 +35,7 @@ final class NotchServicesHub {
         BluetoothPower.shared.refresh()
         refreshMinute()
         let timer = Timer(timeInterval: 60, repeats: true) { _ in
-            MainActor.assumeIsolated { NotchServicesHub.shared.refreshMinute() }
+            FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchServicesHub.shared.refreshMinute() } }
         }
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
@@ -83,7 +83,7 @@ final class NotchServicesHub {
             if WeatherService.shared.hasPlace { WeatherService.shared.start() }
             refreshMinute()
             let timer = Timer(timeInterval: 60, repeats: true) { _ in
-                MainActor.assumeIsolated { NotchServicesHub.shared.refreshMinute() }
+                FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchServicesHub.shared.refreshMinute() } }
             }
             timer.tolerance = 5
             RunLoop.main.add(timer, forMode: .common)

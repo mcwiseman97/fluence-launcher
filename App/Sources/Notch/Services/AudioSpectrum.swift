@@ -76,7 +76,7 @@ final class AudioSpectrum {
     private func startTimer() {
         timer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / rate, repeats: true) { _ in
-            MainActor.assumeIsolated { AudioSpectrum.shared.tick() }
+            FeatureMeter.shared.time(.notchMedia) { MainActor.assumeIsolated { AudioSpectrum.shared.tick() } }
         }
         timer.tolerance = 0.2 / rate
         RunLoop.main.add(timer, forMode: .common)

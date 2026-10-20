@@ -74,7 +74,7 @@ enum PortedDockWidgets {
             detail: { surface(.popup) },
             detailSize: CGSize(width: 520, height: 620),
             fittedSize: {
-                let height = 330 + CGFloat(max(model.devices.count, 1)) * 56 + (model.bridgeEnabled ? 160 + CGFloat(model.layers.count) * 200 : 60)
+                let height = 390 + CGFloat(max(model.devices.count, 1)) * 56 + (model.bridgeEnabled ? 160 + CGFloat(model.layers.count) * 200 : 60)
                 return CGSize(width: 520, height: min(max(height, 380), 620))
             },
             inline: { live(.inline) },

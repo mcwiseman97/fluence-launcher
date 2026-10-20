@@ -55,7 +55,7 @@ final class NotchLiveMonitor {
         let fd = open(dir, O_EVTONLY)
         if fd >= 0 {
             let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .extend], queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { NotchLiveMonitor.shared.checkFocus() } }
+            source.setEventHandler { FeatureMeter.shared.time(.notchLive) { MainActor.assumeIsolated { NotchLiveMonitor.shared.checkFocus() } } }
             source.setCancelHandler { close(fd) }
             source.resume()
             focusWatcher = source
@@ -182,7 +182,7 @@ final class NotchLiveMonitor {
         if let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW),
            let symbol = dlsym(handle, "DisplayServicesRegisterForBrightnessChangeNotifications") {
             let callback: CFNotificationCallback = { _, _, _, _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { NotchLiveMonitor.shared.checkBrightness() } }
+                DispatchQueue.main.async { FeatureMeter.shared.time(.notchLive) { MainActor.assumeIsolated { NotchLiveMonitor.shared.checkBrightness() } } }
             }
             let register = unsafeBitCast(symbol, to: RegisterBrightness.self)
             if register(CGMainDisplayID(), UnsafeRawPointer(bitPattern: 1), callback) == 0 {

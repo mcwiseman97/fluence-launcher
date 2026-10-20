@@ -13,6 +13,10 @@ struct NotchTodoView: View {
     @State private var undo: (id: String, title: String)?
     @State private var message: String?
     @State private var editingID: String?
+    @State private var naming: Naming?
+    @State private var nameText = ""
+
+    enum Naming { case board, column }
 
     enum DueChoice: String, CaseIterable, Identifiable {
         case none, today, tonight, tomorrow
@@ -68,10 +72,18 @@ struct NotchTodoView: View {
 
     /// Where new to-dos go: the list shown, else Reminders' default list.
     private var listID: String {
+        if boardMode, let first = board?.columns.first { return first.id }
         if let shownListID { return shownListID }
         let fallback = reminders.notchDefaultListID
         return reminders.notchLists.contains { $0.id == fallback } ? fallback : (reminders.notchLists.first?.id ?? fallback)
     }
+
+    private var boardMode: Bool { prefs.data.todoBoardMode }
+
+    private var boards: [NotchBoard] { NotchBoard.all(in: reminders.notchLists) }
+
+    /// The board shown: the one chosen, else the first.
+    private var board: NotchBoard? { boards.first { $0.name == prefs.data.todoBoardName } ?? boards.first }
 
     private var items: [ReminderItem] {
         reminders.notchItems
@@ -81,9 +93,14 @@ struct NotchTodoView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if naming != nil {
+                namingRow
+            } else {
             HStack(spacing: 8) {
-                listMenu
-                NotchTextField(prompt: String(localized: "Add a to-do"), text: $newTitle, identifier: "notch-todo-new", onSubmit: add)
+                if boardMode { boardMenu } else { listMenu }
+                NotchTextField(prompt: boardMode ? String(localized: "Add to \(board?.columns.first.map(NotchBoard.columnTitle) ?? String(localized: "Backlog"))")
+                                         : String(localized: "Add a to-do"), text: $newTitle, identifier: "notch-todo-new", onSubmit: add)
+                if !boardMode {
                 Menu {
                     ForEach(DueChoice.allCases) { choice in Button(choice.title) { due = choice } }
                 } label: {
@@ -92,8 +109,13 @@ struct NotchTodoView: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .accessibilityIdentifier("notch-todo-due")
+                }
                 NotchIconButton(symbol: "plus", label: String(localized: "Add To-Do"), size: 30, tint: .orange, filled: true, identifier: "notch-todo-add", action: add)
-                NotchIconButton(symbol: showingTrash ? "list.bullet" : "trash", label: showingTrash ? String(localized: "Show To-Dos") : String(localized: "Show Trash"),
+                NotchIconButton(symbol: boardMode ? "list.bullet" : "rectangle.split.3x1", label: boardMode ? String(localized: "Show List") : String(localized: "Show Board"),
+                                size: 30, identifier: "notch-todo-board-toggle") {
+                    withAnimation(.smooth) { prefs.data.todoBoardMode.toggle(); showingTrash = false }
+                }
+                NotchIconButton(symbol: showingTrash ? (boardMode ? "rectangle.split.3x1" : "list.bullet") : "trash", label: showingTrash ? String(localized: "Show To-Dos") : String(localized: "Show Trash"),
                                 size: 30, identifier: "notch-todo-trash-toggle") {
                     withAnimation(.smooth) { showingTrash.toggle() }
                 }
@@ -103,8 +125,13 @@ struct NotchTodoView: View {
                     }
                 }
             }
-            NotchCard() {
-                if showingTrash { trashList } else { todoList }
+            }
+            if showingTrash {
+                NotchCard() { trashList }
+            } else if boardMode {
+                boardContent
+            } else {
+                NotchCard() { todoList }
             }
         }
         .overlay(alignment: .bottom) {
@@ -133,6 +160,97 @@ struct NotchTodoView: View {
             }
         }
         .task { await reminders.notchRefresh() }
+    }
+
+    // MARK: Board
+
+    private var boardMenu: some View {
+        Menu {
+            ForEach(boards) { entry in
+                Button { prefs.data.todoBoardName = entry.name } label: {
+                    Label(entry.name, systemImage: entry.name == board?.name ? "checkmark" : "rectangle.split.3x1")
+                }
+            }
+            if !boards.isEmpty { Divider() }
+            Button { startNaming(.board) } label: { Label(String(localized: "New Board…"), systemImage: "plus") }
+            if board != nil { Button { startNaming(.column) } label: { Label(String(localized: "Add Column…"), systemImage: "rectangle.badge.plus") } }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(.orange).frame(width: 8, height: 8)
+                Text(board?.name ?? String(localized: "No Board")).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.6)
+            }
+            .padding(.horizontal, 9).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.07)))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .frame(maxWidth: 150)
+        .accessibilityIdentifier("notch-todo-board")
+    }
+
+    @ViewBuilder
+    private var boardContent: some View {
+        if let board {
+            NotchKanbanBoard(board: board, items: reminders.notchItems, done: reminders.notchRecentlyDone, completing: completing,
+                             onComplete: complete, onReopen: { item in move(item.id, to: .list(reminders.notchLists.first { $0.id == item.listID } ?? board.columns[0])) },
+                             onOpen: { item in withAnimation(.smooth) { editingID = item.id } }, onRemove: remove,
+                             onMove: move, onAdd: { title, list in addCard(title, to: list.id) })
+        } else {
+            NotchCard() {
+                NotchEmptyState(symbol: "rectangle.split.3x1", title: "Make your first board",
+                                message: "A board is a set of Reminders lists, one per column, so it stays in sync with your iPhone and iPad.",
+                                actionTitle: String(localized: "Create Board")) { startNaming(.board) }
+            }
+        }
+    }
+
+    private var namingRow: some View {
+        HStack(spacing: 8) {
+            NotchTextField(prompt: naming == .board ? String(localized: "Name the board") : String(localized: "Name the column"),
+                           text: $nameText, identifier: "notch-todo-name", onSubmit: finishNaming)
+            NotchPillButton(title: String(localized: "Create"), tint: .orange, prominent: true, identifier: "notch-todo-name-create", action: finishNaming)
+            NotchPillButton(title: String(localized: "Cancel"), identifier: "notch-todo-name-cancel") { withAnimation(.smooth) { naming = nil } }
+        }
+    }
+
+    private func startNaming(_ kind: Naming) {
+        nameText = ""
+        withAnimation(.smooth) { naming = kind }
+    }
+
+    /// A board is born with Backlog and Doing; Done is not a list, it shows what was finished.
+    private func finishNaming() {
+        let name = NotchBoard.clean(nameText)
+        guard !name.isEmpty, let kind = naming else { return }
+        withAnimation(.smooth) { naming = nil }
+        Task {
+            switch kind {
+            case .board:
+                let problem = await reminders.notchCreateLists([NotchBoard.title(board: name, column: "Backlog"), NotchBoard.title(board: name, column: "Doing")],
+                                                              colors: ["#8E8E93", "#FF9F0A"])
+                if let problem { flash(problem) } else { prefs.data.todoBoardName = name }
+            case .column:
+                guard let board else { return }
+                if let problem = await reminders.notchCreateLists([NotchBoard.title(board: board.name, column: name)], colors: [nil]) { flash(problem) }
+            }
+        }
+    }
+
+    private func move(_ id: String, to target: NotchBoard.Target) {
+        Task {
+            let problem: String?
+            switch target {
+            case .list(let list): problem = await reminders.notchMove(id, toListID: list.id, completed: false)
+            case .done: problem = await reminders.notchMove(id, toListID: nil, completed: true)
+            }
+            if let problem { flash(problem) }
+        }
+    }
+
+    private func addCard(_ title: String, to listID: String) {
+        Task {
+            if let problem = await reminders.notchAdd(title: title, due: nil, hasTime: false, listID: listID) { flash(problem) }
+        }
     }
 
     private var listMenu: some View {

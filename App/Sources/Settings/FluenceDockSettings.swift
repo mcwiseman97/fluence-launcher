@@ -209,6 +209,12 @@ struct FluenceDockSettings: View {
                       : "Or add a Running Apps slot under Tiles to put them anywhere.")
                 .accessibilityIdentifier("fdock-feature-running-placement")
             }
+            Toggle("Adapt contrast to wallpaper", isOn: binding(profile, \.features.adaptContrast))
+                .disabled(profile.glass != .clear)
+                .help(profile.glass == .clear
+                      ? "Labels, glyphs and dots switch between light and dark to suit the wallpaper behind the dock. Dynamic and aerial wallpapers keep the normal look."
+                      : "Only the Clear glass shows the wallpaper through it.")
+                .accessibilityIdentifier("fdock-feature-contrast")
             Toggle("Name label under the pointer", isOn: binding(profile, \.features.hoverLabels))
                 .accessibilityIdentifier("fdock-feature-labels")
             Toggle("Window previews when the pointer rests on a running app", isOn: binding(profile, \.features.windowPreviews))

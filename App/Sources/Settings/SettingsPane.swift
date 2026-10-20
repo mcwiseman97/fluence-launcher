@@ -31,7 +31,7 @@ enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`).
     static var panes: [SettingsPane] {
         let all = [.general, .appearance, .shortcuts, .gestures, .radial, .appsAndSearch, .fluenceDock, .dockBar, .notch, .extensions, .extensionStore]
-            + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.finderCut, .quitOnClose, .smoothScroll, .trackpadEdges]
+            + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.barber, .finderCut, .quitOnClose, .dmgInstall, .smoothScroll, .trackpadEdges, .swipePad]
             + [.scripts, .backup, .performance, .about]
         // Sidebar order: by group, then as listed, so related pages sit together.
         return all.enumerated().sorted {

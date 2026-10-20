@@ -18,6 +18,39 @@ struct PerformanceSettings: View {
         return String(format: "%.0f MB", mega)
     }
 
+    private func featureRow(_ row: FeatureCosts.Row) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: row.feature.symbol).frame(width: 22).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.feature.title)
+                Text(row.isOn ? (row.events > 0 ? "\(rate(row.events)) · \(row.events) in 30 s" : "On, idle") + (row.tapDisables > 0 ? " · input tap was switched off \(row.tapDisables)×" : "") : "Off")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let mem = row.memory, row.isOn {
+                Text(mb(mem))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .help("Memory footprint")
+            }
+            Text(row.isOn ? String(format: "%.2f%%", row.cpu) : "—")
+                .monospacedDigit().foregroundStyle(row.cpu > 2 ? Color.orange : .secondary)
+                .frame(width: 64, alignment: .trailing)
+            Button("Settings") {
+                SettingsNavigator.shared.request = row.feature.settingsPane
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Open settings for \(row.feature.title)")
+        }
+        .accessibilityIdentifier("perf-" + row.feature.rawValue)
+    }
+
+    private func rate(_ events: Int) -> String {
+        let perSecond = Double(events) / 30
+        return perSecond >= 10 ? String(format: "%.0f/s", perSecond) : String(format: "%.1f/s", perSecond)
+    }
+
     var body: some View {
         Form {
             Section {
@@ -103,36 +136,35 @@ struct PerformanceSettings: View {
                 Text("Pauses the notch's message, banner and usage checks, the weather, and slows widget refreshes. Everything resumes when quiet mode ends. The input router watches keys on its own thread so typing never waits on the app; turn it off (then reopen Fluence) to give each feature its own tap again.")
             }
 
-            Section {
-                ForEach(costs.rows) { row in
-                    HStack(spacing: 12) {
-                        Image(systemName: row.feature.symbol).frame(width: 22).foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(row.feature.title)
-                            Text(row.isOn ? (row.events > 0 ? "\(row.events) events in 30 s" : "On, idle") + (row.tapDisables > 0 ? " · input tap was switched off \(row.tapDisables)×" : "") : "Off")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+            ForEach(costs.groups) { group in
+                Section {
+                    ForEach(group.rows) { row in featureRow(row) }
+                } header: {
+                    HStack(spacing: 6) {
+                        Image(systemName: group.group.symbol)
+                        Text(group.group.title)
                         Spacer()
-                        if let mem = row.memory, row.isOn {
-                            Text(mb(mem))
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .help("Estimated memory footprint")
-                        }
-                        Text(row.isOn ? String(format: "%.2f%%", row.cpu) : "—")
-                            .monospacedDigit().foregroundStyle(row.cpu > 2 ? Color.orange : .secondary)
-                            .frame(width: 64, alignment: .trailing)
-                        Button("Settings") {
-                            SettingsNavigator.shared.request = row.feature.settingsPane
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Open settings for \(row.feature.title)")
+                        Text(group.activeCount == 0 ? "All off" : String(format: "%.2f%% of one core", group.cpu))
+                            .monospacedDigit().foregroundStyle(.secondary)
                     }
-                    .accessibilityIdentifier("perf-" + row.feature.rawValue)
                 }
-            } header: { Text("By feature") } footer: {
-                Text(String(format: "Together these used %.2f%% of one core. The rest of the app's %.1f%% is windows, drawing and the launcher itself.",
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.stack.3d.up").frame(width: 22).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Everything else")
+                        Text("Windows, drawing, the launcher and anything not measured above")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(String(format: "%.2f%%", costs.otherCPU)).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 64, alignment: .trailing)
+                }
+                .accessibilityIdentifier("perf-everything-else")
+            } footer: {
+                Text(String(format: "The groups above used %.2f%% of one core in total; the whole app used %.1f%%. Memory is only shown where it can be measured on its own: the helper process and the Fluence Dock. Everything else shares the app's memory.",
                             costs.featuresCPU, costs.appCPU))
             }
         }

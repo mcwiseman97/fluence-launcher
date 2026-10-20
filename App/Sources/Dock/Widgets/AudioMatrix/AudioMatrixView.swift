@@ -3,7 +3,9 @@ import SwiftUI
 struct AudioMatrixView: View {
     let surface: DockWidgetSurface
     @ObservedObject var model: AudioMatrixModel
-    private var tileColor: Color { Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
+    @Environment(\.dockContentScheme) private var dockScheme
+    /// The dock's own pick for the wallpaper wins over the widget's theme, so the tile reads on any wallpaper.
+    private var tileColor: Color { dockScheme != nil ? .primary : Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
     var body: some View {
         Group {
             switch surface {
@@ -29,7 +31,7 @@ struct AudioMatrixView: View {
             }
         }
         .tint(Color(nsColor: model.theme?.primaryTextColor ?? .labelColor))
-        .environment(\.colorScheme, model.theme?.isDark == true ? .dark : .light)
+        .environment(\.colorScheme, dockScheme ?? (model.theme?.isDark == true ? .dark : .light))
     }
     private var popup: some View {
         ScrollView {

@@ -98,6 +98,8 @@ struct DockProfile: Codable, Identifiable, Equatable {
         var autoHide = false
         var keepWindowsClear = true
         var windowPreviews = true
+        /// Labels, glyphs and dots switch between light and dark to suit the wallpaper behind the dock.
+        var adaptContrast = false
 
         init() {}
 
@@ -116,6 +118,7 @@ struct DockProfile: Codable, Identifiable, Equatable {
             autoHide = (try? box.decode(Bool.self, forKey: .autoHide)) ?? base.autoHide
             keepWindowsClear = (try? box.decode(Bool.self, forKey: .keepWindowsClear)) ?? base.keepWindowsClear
             windowPreviews = (try? box.decode(Bool.self, forKey: .windowPreviews)) ?? base.windowPreviews
+            adaptContrast = (try? box.decode(Bool.self, forKey: .adaptContrast)) ?? base.adaptContrast
         }
     }
 

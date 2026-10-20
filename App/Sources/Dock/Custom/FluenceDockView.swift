@@ -55,6 +55,9 @@ struct FluenceDockView: View {
             }
             ZStack(alignment: vertical ? .top : .leading) {
                 outer {
+                    if groups.isEmpty {
+                        emptyPage(metrics: metrics)
+                    }
                     ForEach(groups, id: \.first?.id) { group in
                         groupView(group, metrics: metrics)
                     }
@@ -78,7 +81,9 @@ struct FluenceDockView: View {
         .offset(x: model.tuckedAway ? (profile.edge == .left ? -tuck : (profile.edge == .right ? tuck : 0)) : 0,
                 y: model.tuckedAway && profile.edge == .bottom ? tuck : 0)
         .opacity(model.tuckedAway ? 0 : 1)
-        .environment(\.colorScheme, profile.glass == .clear ? currentScheme : .dark)
+        .environment(\.colorScheme, profile.glass == .clear ? (model.contentScheme ?? currentScheme) : .dark)
+        .environment(\.dockContentScheme, profile.glass == .clear ? model.contentScheme : nil)
+        .animation(.easeInOut(duration: 0.25), value: model.contentScheme)
         .coordinateSpace(name: DockSpace.name)
         .onPreferenceChange(DockTileFramesKey.self) { model.frames = $0 }
         .accessibilityElement(children: .contain)
@@ -86,6 +91,27 @@ struct FluenceDockView: View {
     }
 
     @Environment(\.colorScheme) private var currentScheme
+
+    /// What a page with no tiles shows, so the dock stays visible and can be edited or turned to another page.
+    @ViewBuilder
+    private func emptyPage(metrics: DockMetrics) -> some View {
+        let profile = model.profile
+        let label = VStack(spacing: 2) {
+            Image(systemName: "square.dashed").font(.system(size: 16, weight: .medium))
+            Text("Empty page").font(.system(size: 11, weight: .medium))
+        }
+        .foregroundStyle(.secondary)
+        .frame(width: metrics.vertical ? metrics.thickness : metrics.emptyLength,
+               height: metrics.vertical ? metrics.emptyLength : metrics.thickness)
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("fdock-empty-page")
+        .contextMenu { dockMenu }
+        if profile.style == .islands {
+            label.background { DockSurface(glass: profile.glass, cornerRadius: metrics.thickness * 0.42) }
+        } else {
+            label
+        }
+    }
 
     @ViewBuilder
     private func groupView(_ group: [DockTile], metrics: DockMetrics) -> some View {

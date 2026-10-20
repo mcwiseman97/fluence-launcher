@@ -92,7 +92,7 @@ enum ToolRegistry {
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }

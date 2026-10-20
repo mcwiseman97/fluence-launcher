@@ -136,7 +136,7 @@ final class DisplayControls {
         pendingRevert = (display.id, previous, 10)
         revertTimer?.invalidate()
         revertTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { DisplayControls.shared.tickRevert() }
+            FeatureMeter.shared.time(.displayControls) { MainActor.assumeIsolated { DisplayControls.shared.tickRevert() } }
         }
     }
 

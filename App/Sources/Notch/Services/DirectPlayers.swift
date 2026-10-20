@@ -84,7 +84,7 @@ final class DirectPlayerService {
             MainActor.assumeIsolated { DirectPlayerService.shared.announced() }
         }
         let timer = Timer(timeInterval: 30, repeats: true) { _ in
-            MainActor.assumeIsolated { DirectPlayerService.shared.poll() }
+            FeatureMeter.shared.time(.notchMedia) { MainActor.assumeIsolated { DirectPlayerService.shared.poll() } }
         }
         timer.tolerance = 10
         RunLoop.main.add(timer, forMode: .common)

@@ -52,7 +52,7 @@ final class NotificationHub {
         needsAccessibility = !AXIsProcessTrusted()
         attachObserver()
         let poll = Timer(timeInterval: 10, repeats: true) { _ in
-            MainActor.assumeIsolated { NotificationHub.shared.scan() }
+            FeatureMeter.shared.time(.notchNotifications) { MainActor.assumeIsolated { NotificationHub.shared.scan() } }
         }
         poll.tolerance = 3
         RunLoop.main.add(poll, forMode: .common)
@@ -89,7 +89,7 @@ final class NotificationHub {
         guard AXIsProcessTrusted(), let app = notificationCenterApp, app.processIdentifier != observedPID else { return }
         var created: AXObserver?
         let callback: AXObserverCallback = { _, _, _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { NotificationHub.shared.scan() } }
+            DispatchQueue.main.async { FeatureMeter.shared.time(.notchNotifications) { MainActor.assumeIsolated { NotificationHub.shared.scan() } } }
         }
         guard AXObserverCreate(app.processIdentifier, callback, &created) == .success, let created else { return }
         let root = AXUIElementCreateApplication(app.processIdentifier)

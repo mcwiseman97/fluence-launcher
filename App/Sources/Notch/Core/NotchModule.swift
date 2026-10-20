@@ -3,13 +3,14 @@ import SwiftUI
 /// The pages of the expanded notch. Each one is a module that can be switched off, reordered, and chosen as the page
 /// the notch opens on, per profile.
 enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
-    case dashboard, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis
+    case dashboard, dailyReport, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis
 
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
         case .dashboard: "Dashboard"
+        case .dailyReport: "Daily Report"
         case .media: "Media"
         case .calendar: "Calendar"
         case .todo: "To Do"
@@ -31,6 +32,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
     var plainTitle: String {
         switch self {
         case .dashboard: String(localized: "Dashboard")
+        case .dailyReport: String(localized: "Daily Report")
         case .media: String(localized: "Media")
         case .calendar: String(localized: "Calendar")
         case .todo: String(localized: "To Do")
@@ -52,6 +54,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
     var summary: String {
         switch self {
         case .dashboard: String(localized: "Launcher, quick toggles, widget slots, Shortcuts and Scenes")
+        case .dailyReport: String(localized: "A morning briefing, then an evening recap of the weather, events and reminders")
         case .media: String(localized: "What's playing, with album art, controls and a visualizer")
         case .calendar: String(localized: "Upcoming events, search and a countdown to the next one")
         case .todo: String(localized: "Reminders to add, finish and restore from the trash")
@@ -72,6 +75,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
     var symbol: String {
         switch self {
         case .dashboard: "square.grid.2x2.fill"
+        case .dailyReport: "newspaper.fill"
         case .media: "play.circle.fill"
         case .calendar: "calendar"
         case .todo: "checklist"
@@ -93,6 +97,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
     var tint: Color {
         switch self {
         case .dashboard: .white
+        case .dailyReport: .teal
         case .media: .pink
         case .calendar: .red
         case .todo: .orange

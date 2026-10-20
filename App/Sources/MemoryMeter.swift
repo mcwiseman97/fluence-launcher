@@ -51,6 +51,23 @@ final class FluenceMemory {
         return status == 0 ? usage.ri_phys_footprint : 0
     }
 
+    /// The memory footprint and cumulative CPU time of the helper processes (the clipboard watcher), summed.
+    nonisolated static func helperUsage() -> (footprint: UInt64, cpuNanos: UInt64) {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        var footprint: UInt64 = 0, ticks: UInt64 = 0
+        for pid in helperPIDs() {
+            var usage = rusage_info_v4()
+            let status = withUnsafeMutablePointer(to: &usage) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+            }
+            guard status == 0 else { continue }
+            footprint += usage.ri_phys_footprint
+            ticks &+= usage.ri_user_time &+ usage.ri_system_time
+        }
+        return (footprint, ticks &* UInt64(base.numer) / UInt64(max(base.denom, 1)))
+    }
+
     /// This process, plus every process that runs from inside this app's bundle (its XPC helpers).
     nonisolated private static func read() -> (total: UInt64, app: UInt64) {
         let own = footprint(of: getpid())

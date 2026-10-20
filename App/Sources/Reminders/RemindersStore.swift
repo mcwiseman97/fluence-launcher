@@ -19,6 +19,8 @@ struct ReminderItem: Identifiable, Hashable, Sendable {
     var isCompleted: Bool
     var repeatSummary: String?
     var alerts: [String]
+    /// When it was finished; nil for an open reminder.
+    var completedAt: Date? = nil
 
     var priorityLabel: String? {
         switch priority {
@@ -140,6 +142,8 @@ final class RemindersStore {
     private(set) var access: Access
     private(set) var incomplete: [ReminderItem] = []
     private(set) var lists: [ReminderList] = []
+    /// Reminders finished in the last week, newest first. The notch board's Done column shows these.
+    private(set) var recentlyCompleted: [ReminderItem] = []
     private(set) var loaded = false
     @ObservationIgnored private var refreshing = false
     /// Set when a change arrives while a fetch is running, so that fetch is followed by another instead of the change being lost.
@@ -155,7 +159,9 @@ final class RemindersStore {
             access = .granted
             lists = [ReminderList(id: "work", title: "Work", color: "#FF9500", allowsModifications: true),
                      ReminderList(id: "home", title: "Home", color: "#34C759", allowsModifications: true),
-                     ReminderList(id: "groceries", title: "Groceries", color: "#007AFF", allowsModifications: true)]
+                     ReminderList(id: "groceries", title: "Groceries", color: "#007AFF", allowsModifications: true),
+                     ReminderList(id: "board-backlog", title: "Board · Website · Backlog", color: "#8E8E93", allowsModifications: true),
+                     ReminderList(id: "board-doing", title: "Board · Website · Doing", color: "#FF9F0A", allowsModifications: true)]
             let now = Date()
             func item(_ id: String, _ title: String, _ list: Int, due: TimeInterval?, time: Bool = true, priority: Int = 0, notes: String = "", url: String? = nil, repeats: String? = nil) -> ReminderItem {
                 ReminderItem(id: id, title: title, notes: notes, due: due.map { now.addingTimeInterval($0) }, dueHasTime: time, priority: priority,
@@ -169,7 +175,15 @@ final class RemindersStore {
                 item("f4", "Buy milk and eggs", 2, due: 3600 * 30),
                 item("f5", "Plan the offsite", 0, due: 86_400 * 6, time: false, priority: 9, notes: "Venue shortlist in Notes."),
                 item("f6", "Renew passport", 1, due: nil),
+                item("b1", "Pick a type scale", 3, due: 86_400 * 2, time: false),
+                item("b2", "Audit old landing pages", 3, due: nil, priority: 9),
+                item("b3", "Build the pricing page", 4, due: 3600 * 26, priority: 5),
+                item("b4", "Write hero copy", 4, due: 3600 * 4),
             ]
+            var shipped = item("b5", "Choose the CMS", 4, due: nil)
+            shipped.isCompleted = true
+            shipped.completedAt = now.addingTimeInterval(-1800)
+            recentlyCompleted = [shipped]
             if let index = CommandLine.arguments.firstIndex(of: "--reminders-fake-count"), CommandLine.arguments.indices.contains(index + 1),
                let extra = Int(CommandLine.arguments[index + 1]) {
                 for n in 0..<extra {
@@ -245,8 +259,24 @@ final class RemindersStore {
                 }
             }
             incomplete = items
+            let since = Calendar.current.date(byAdding: .day, value: -7, to: Date())
+            let donePredicate = store.predicateForCompletedReminders(withCompletionDateStarting: since, ending: nil, calendars: calendars)
+            recentlyCompleted = await withCheckedContinuation { continuation in
+                store.fetchReminders(matching: donePredicate) { reminders in
+                    continuation.resume(returning: Self.newestFirst(reminders ?? []))
+                }
+            }
             loaded = true
         } while refreshQueued
+    }
+
+    /// Runs on EventKit's queue, so it must not inherit the store's main-actor isolation.
+    nonisolated private static func newestFirst(_ reminders: [EKReminder]) -> [ReminderItem] {
+        reminders.sorted(by: completedLater).map(snapshot)
+    }
+
+    nonisolated private static func completedLater(_ a: EKReminder, _ b: EKReminder) -> Bool {
+        (a.completionDate ?? .distantPast) > (b.completionDate ?? .distantPast)
     }
 
     nonisolated private static func hex(_ color: CGColor?) -> String? {
@@ -276,7 +306,8 @@ final class RemindersStore {
             url: r.url,
             isCompleted: r.isCompleted,
             repeatSummary: r.recurrenceRules?.first.map(Self.describe),
-            alerts: (r.alarms ?? []).compactMap(Self.describe)
+            alerts: (r.alarms ?? []).compactMap(Self.describe),
+            completedAt: r.completionDate
         )
     }
 
@@ -307,11 +338,62 @@ final class RemindersStore {
     // MARK: Changing
 
     func setCompleted(_ id: String, _ done: Bool) async {
-        if fake { incomplete.removeAll { $0.id == id }; return }
+        if fake { _ = await move(id, toListID: nil, completed: done); return }
         guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { return }
         reminder.isCompleted = done
         try? store.save(reminder, commit: true)
         await refresh()
+    }
+
+    /// Puts a reminder in another list and/or finishes or reopens it, in one save. `listID` nil keeps its list.
+    /// Returns a message when it could not be saved.
+    func move(_ id: String, toListID listID: String?, completed: Bool) async -> String? {
+        if fake {
+            let all = incomplete + recentlyCompleted
+            guard var item = all.first(where: { $0.id == id }) else { return "That reminder is gone." }
+            if let listID, let list = lists.first(where: { $0.id == listID }) { item.listID = list.id; item.listTitle = list.title; item.listColor = list.color }
+            item.isCompleted = completed
+            incomplete.removeAll { $0.id == id }
+            recentlyCompleted.removeAll { $0.id == id }
+            if completed { recentlyCompleted.insert(item, at: 0) } else { incomplete.append(item) }
+            return nil
+        }
+        guard await ensureAccess() else { return "Fluence needs access to Reminders." }
+        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { return "That reminder is gone." }
+        if let listID {
+            guard let calendar = store.calendar(withIdentifier: listID) else { return "That column's list is gone." }
+            guard calendar.allowsContentModifications else { return "That list can't be changed." }
+            reminder.calendar = calendar
+        }
+        reminder.isCompleted = completed
+        do { try store.save(reminder, commit: true) } catch { return "Couldn't move: " + error.localizedDescription }
+        await refresh()
+        return nil
+    }
+
+    /// Creates empty Reminders lists with these titles, next to the ones in the default account.
+    func createLists(_ titles: [String], colors: [String?]) async -> String? {
+        if fake {
+            for (index, title) in titles.enumerated() {
+                lists.append(ReminderList(id: UUID().uuidString, title: title, color: colors[index], allowsModifications: true))
+            }
+            return nil
+        }
+        guard await ensureAccess() else { return "Fluence needs access to Reminders." }
+        guard let source = store.defaultCalendarForNewReminders()?.source else { return "Reminders has no account to put the lists in." }
+        for (index, title) in titles.enumerated() {
+            guard !lists.contains(where: { $0.title == title }) else { continue }
+            let calendar = EKCalendar(for: .reminder, eventStore: store)
+            calendar.title = title
+            calendar.source = source
+            if let hex = colors[index], let value = UInt32(hex.dropFirst(), radix: 16) {
+                calendar.cgColor = CGColor(srgbRed: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255,
+                                           blue: CGFloat(value & 255) / 255, alpha: 1)
+            }
+            do { try store.saveCalendar(calendar, commit: true) } catch { return "Couldn't create the list: " + error.localizedDescription }
+        }
+        await refresh()
+        return nil
     }
 
     func delete(_ id: String) async {

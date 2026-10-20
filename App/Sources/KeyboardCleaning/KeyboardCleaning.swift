@@ -66,7 +66,7 @@ final class KeyboardCleaning {
         secondsLeft = Int(Self.timeLimit)
         panel.show()
         countdown = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
-            MainActor.assumeIsolated { KeyboardCleaning.shared.tick() }
+            FeatureMeter.shared.time(.keyboardCleaning) { MainActor.assumeIsolated { KeyboardCleaning.shared.tick() } }
         }
     }
 

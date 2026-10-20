@@ -36,6 +36,9 @@ struct DockBackdrop: NSViewRepresentable {
             return CALayer()
         }
 
+        private var settings: (blur: CGFloat, saturation: CGFloat, corner: CGFloat)?
+        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
@@ -43,7 +46,47 @@ struct DockBackdrop: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
+        deinit { observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) } }
+
+        /// The window server drops a backdrop layer's capture when the Space changes or the display wakes, which
+        /// leaves the bar clear with only its rim showing. Building the layer afresh brings the frost back.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
+            observers = []
+            guard let window else { return }
+            let workspace = NSWorkspace.shared.notificationCenter
+            for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+                observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.rebuildSoon() }
+                })
+            }
+            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.window?.occlusionState.contains(.visible) == true { self?.rebuild() } }
+            })
+            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rebuildSoon() }
+            })
+        }
+
+        private func rebuildSoon() {
+            rebuild()
+            // The Space animation is still running when the notification arrives, so rebuild once it has settled too.
+            for delay in [0.15, 0.5, 1.2] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.rebuild() }
+            }
+        }
+
+        private func rebuild() {
+            guard let settings, window != nil else { return }
+            layer = makeBackingLayer()
+            wantsLayer = true
+            configure(blurRadius: settings.blur, saturation: settings.saturation, cornerRadius: settings.corner)
+            needsDisplay = true
+        }
+
         func configure(blurRadius: CGFloat, saturation: CGFloat, cornerRadius: CGFloat) {
+            settings = (blurRadius, saturation, cornerRadius)
             guard let layer else { return }
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous

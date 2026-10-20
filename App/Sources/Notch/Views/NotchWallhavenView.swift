@@ -9,6 +9,7 @@ struct NotchWallhavenView: View {
     @State private var text = ""
     @State private var selected: WallhavenWallpaper?
     @State private var started = false
+    @State private var showFavorites = false
 
     private var sorting: WallhavenSorting { WallhavenSorting(rawValue: sortingRaw) ?? .toplist }
     private var query: WallhavenService.Query {
@@ -45,6 +46,11 @@ struct NotchWallhavenView: View {
                     }
                     .accessibilityValue(nsfw ? String(localized: "On") : String(localized: "Off"))
                 }
+                NotchPillButton(title: String(localized: "Favorites"), symbol: showFavorites ? "heart.fill" : "heart", tint: .pink,
+                                prominent: showFavorites, identifier: "notch-wallhaven-favorites") {
+                    withAnimation(FluenceMotion.swap) { showFavorites.toggle(); selected = nil }
+                }
+                .accessibilityValue(showFavorites ? String(localized: "On") : String(localized: "Off"))
                 NotchIconButton(symbol: "arrow.clockwise", label: String(localized: "Refresh"), size: 28, identifier: "notch-wallhaven-refresh") { runSearch() }
             }
             // The grid stays in place (hidden) while a wallpaper is open, so Back returns to the same spot.
@@ -66,12 +72,20 @@ struct NotchWallhavenView: View {
 
     private func runSearch() {
         selected = nil
+        showFavorites = false
         service.search(query)
     }
 
     @ViewBuilder
     private var content: some View {
-        if service.results.isEmpty {
+        if showFavorites {
+            if service.favorites.isEmpty {
+                NotchEmptyState(symbol: "heart", title: "No favorites yet",
+                                message: "Tap the heart on a wallpaper to keep it here.")
+            } else {
+                grid(service.favorites, paged: false)
+            }
+        } else if service.results.isEmpty {
             if service.loading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -80,23 +94,29 @@ struct NotchWallhavenView: View {
                                 actionTitle: String(localized: "Try Again")) { runSearch() }
             }
         } else {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(service.results) { wallpaper in
-                        Button { withAnimation(FluenceMotion.swap) { selected = wallpaper } } label: {
-                            Thumbnail(wallpaper: wallpaper, applied: service.appliedID == wallpaper.id)
-                        }
-                        .buttonStyle(NotchPressStyle())
-                        .accessibilityLabel(String(localized: "Wallpaper \(wallpaper.resolution)"))
-                        .accessibilityIdentifier("notch-wallhaven-item-" + wallpaper.id)
-                            .onAppear { if wallpaper.id == service.results.last?.id { service.loadMore() } }
-                    }
-                }
-                if service.loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(8) }
-            }
-            .scrollIndicators(.never)
-            .accessibilityIdentifier("notch-wallhaven-grid")
+            grid(service.results, paged: true)
         }
+    }
+
+    private func grid(_ items: [WallhavenWallpaper], paged: Bool) -> some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(items) { wallpaper in
+                    Button { withAnimation(FluenceMotion.swap) { selected = wallpaper } } label: {
+                        Thumbnail(wallpaper: wallpaper, applied: service.appliedID == wallpaper.id, saved: service.isSaved(wallpaper),
+                                  favorite: service.isFavorite(wallpaper))
+                    }
+                    .buttonStyle(NotchPressStyle())
+                    .accessibilityLabel(String(localized: "Wallpaper \(wallpaper.resolution)"))
+                    .accessibilityValue(service.isFavorite(wallpaper) ? String(localized: "Favorite") : "")
+                    .accessibilityIdentifier("notch-wallhaven-item-" + wallpaper.id)
+                    .onAppear { if paged, wallpaper.id == service.results.last?.id { service.loadMore() } }
+                }
+            }
+            if paged, service.loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(8) }
+        }
+        .scrollIndicators(.never)
+        .accessibilityIdentifier("notch-wallhaven-grid")
     }
 
     private func detail(_ wallpaper: WallhavenWallpaper) -> some View {
@@ -107,7 +127,13 @@ struct NotchWallhavenView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 8) {
-                    NotchHeading("Wallpaper")
+                    HStack {
+                        NotchHeading("Wallpaper")
+                        Spacer(minLength: 0)
+                        HeartButton(favorite: service.isFavorite(wallpaper), size: 26, identifier: "notch-wallhaven-detail-heart") {
+                            service.toggleFavorite(wallpaper)
+                        }
+                    }
                     Text(wallpaper.resolution).font(.system(size: 15, weight: .semibold))
                     Text(info(wallpaper)).font(.system(size: 11)).foregroundStyle(.primary.opacity(0.6))
                     HStack(spacing: 4) {
@@ -119,15 +145,21 @@ struct NotchWallhavenView: View {
                     Spacer(minLength: 0)
                     if let problem = service.problem {
                         Text(problem).font(.system(size: 10.5)).foregroundStyle(.orange).lineLimit(3)
+                    } else if let notice = service.notice {
+                        Text(notice).font(.system(size: 10.5)).foregroundStyle(.green).lineLimit(2)
                     }
                     HStack(spacing: 6) {
-                        if service.applyingID == wallpaper.id {
+                        if service.applyingID == wallpaper.id || service.savingID == wallpaper.id {
                             ProgressView().controlSize(.small)
                             Text("Downloading…").font(.system(size: 11)).foregroundStyle(.primary.opacity(0.6))
                         } else {
                             NotchPillButton(title: String(localized: "Set Wallpaper"), symbol: "photo.fill", tint: .pink, prominent: true,
                                             identifier: "notch-wallhaven-set") { service.setWallpaper(wallpaper) }
                                 .disabled(service.applyingID != nil)
+                            NotchPillButton(title: service.isSaved(wallpaper) ? String(localized: "Saved") : String(localized: "Download"),
+                                            symbol: service.isSaved(wallpaper) ? "checkmark" : "arrow.down.circle", tint: .primary,
+                                            identifier: "notch-wallhaven-download") { service.download(toLibrary: wallpaper) }
+                                .disabled(service.applyingID != nil || service.savingID != nil)
                         }
                     }
                     HStack(spacing: 6) {
@@ -152,6 +184,8 @@ struct NotchWallhavenView: View {
 private struct Thumbnail: View {
     let wallpaper: WallhavenWallpaper
     let applied: Bool
+    let saved: Bool
+    let favorite: Bool
     @State private var hovering = false
 
     var body: some View {
@@ -169,10 +203,44 @@ private struct Thumbnail: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green).padding(4)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if favorite {
+                    Image(systemName: "heart.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.pink)
+                        .frame(width: 22, height: 22).background(Circle().fill(.black.opacity(0.45))).padding(4)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if saved {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(.white, .black.opacity(0.55))
+                        .padding(4).help(String(localized: "In Pictures/Wallhaven"))
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(hovering ? 0.35 : 0.08), lineWidth: 1))
             .onHover { hovering = $0 }
             .contentShape(Rectangle())
+    }
+}
+
+/// A round heart that fills in pink when the wallpaper is a favorite.
+private struct HeartButton: View {
+    let favorite: Bool
+    let size: CGFloat
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button { withAnimation(FluenceMotion.swap) { action() } } label: {
+            Image(systemName: favorite ? "heart.fill" : "heart")
+                .font(.system(size: size * 0.5, weight: .bold))
+                .foregroundStyle(favorite ? Color.pink : .white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(.black.opacity(0.45)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(NotchPressStyle())
+        .accessibilityLabel(favorite ? String(localized: "Remove from favorites") : String(localized: "Add to favorites"))
+        .accessibilityIdentifier(identifier)
     }
 }
 

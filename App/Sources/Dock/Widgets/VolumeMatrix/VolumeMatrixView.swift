@@ -4,7 +4,9 @@ struct VolumeMatrixView: View {
     let surface: DockWidgetSurface
     @ObservedObject var model: VolumeMatrixModel
     @State private var ejectTarget: DiskVolume?
-    private var tileColor: Color { Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
+    @Environment(\.dockContentScheme) private var dockScheme
+    /// The dock's own pick for the wallpaper wins over the widget's theme, so the tile reads on any wallpaper.
+    private var tileColor: Color { dockScheme != nil ? .primary : Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
     var body: some View {
         Group {
             switch surface {
@@ -30,7 +32,7 @@ struct VolumeMatrixView: View {
             @unknown default: EmptyView()
             }
         }.tint(Color(nsColor: model.theme?.primaryTextColor ?? .labelColor))
-        .environment(\.colorScheme, model.theme?.isDark == true ? .dark : .light)
+        .environment(\.colorScheme, dockScheme ?? (model.theme?.isDark == true ? .dark : .light))
         .alert("Eject \(ejectTarget?.name ?? "disk")?", isPresented: Binding(get: { ejectTarget != nil }, set: { if !$0 { ejectTarget = nil } })) {
             Button("Cancel", role: .cancel) { ejectTarget = nil }
             Button("Eject") { if let target = ejectTarget { model.perform(.eject, on: target) }; ejectTarget = nil }

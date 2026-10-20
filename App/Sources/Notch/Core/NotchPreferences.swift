@@ -99,9 +99,18 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
     var wakeMinutes = 7 * 60
     var bedtimeMinutes = 23 * 60
 
+    // Daily Report
+    /// When the report turns from the morning briefing into the evening recap, in minutes after midnight (4 PM).
+    var reportEveningMinutes = 16 * 60
+    /// Reads each morning's and evening's report aloud the first time the page opens.
+    var reportReadAloud = false
+
     // To do
     var todoTrashDays = 30
     var todoListID = ""
+    /// Whether To Do shows its Kanban board, and which board.
+    var todoBoardMode = false
+    var todoBoardName = ""
 
     // Focus
     /// Shortcuts (from the Shortcuts app) that turn a Focus on and off. macOS lets no app set Focus directly.
@@ -183,8 +192,12 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
         eyeBreakSeconds = c.value(.eyeBreakSeconds, d.eyeBreakSeconds)
         wakeMinutes = c.value(.wakeMinutes, d.wakeMinutes)
         bedtimeMinutes = c.value(.bedtimeMinutes, d.bedtimeMinutes)
+        reportEveningMinutes = c.value(.reportEveningMinutes, d.reportEveningMinutes)
+        reportReadAloud = c.value(.reportReadAloud, d.reportReadAloud)
         todoTrashDays = c.value(.todoTrashDays, d.todoTrashDays)
         todoListID = c.value(.todoListID, d.todoListID)
+        todoBoardMode = c.value(.todoBoardMode, d.todoBoardMode)
+        todoBoardName = c.value(.todoBoardName, d.todoBoardName)
         focusOnShortcut = c.value(.focusOnShortcut, d.focusOnShortcut)
         focusOffShortcut = c.value(.focusOffShortcut, d.focusOffShortcut)
         focusDuringPomodoro = c.value(.focusDuringPomodoro, d.focusDuringPomodoro)
@@ -223,6 +236,7 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
         eyeBreakSeconds = min(max(eyeBreakSeconds, 5), 120)
         wakeMinutes = min(max(wakeMinutes, 0), 24 * 60 - 1)
         bedtimeMinutes = min(max(bedtimeMinutes, 0), 24 * 60 - 1)
+        reportEveningMinutes = min(max(reportEveningMinutes, 60), 23 * 60)
         todoTrashDays = [1, 7, 30, 90].contains(todoTrashDays) ? todoTrashDays : 30
         notificationHistoryLimit = min(max(notificationHistoryLimit, 10), 500)
         gitRepositories = Array(gitRepositories.prefix(30))

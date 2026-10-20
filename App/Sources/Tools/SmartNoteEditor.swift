@@ -93,6 +93,11 @@ final class SmartTextView: NSTextView {
         let saved = UserDefaults.standard.double(forKey: Self.fontSizeKey)
         return saved >= 10 ? CGFloat(saved) : 14
     }
+    /// Chosen under Settings → Quick Notes → Lettering color; the adaptive accent until set.
+    static let letteringKey = "noteLetteringColorHex"
+    private var lettering: NSColor { NoteLettering.color() }
+    private var letteringObserver: NSObjectProtocol?
+    private var lastLettering = NoteLettering.stored()
     private var bodyFont: NSFont { NSFont.systemFont(ofSize: fontSize) }
 
     // MARK: Styling
@@ -110,7 +115,7 @@ final class SmartTextView: NSTextView {
         for line in lines where line.range.length > 0 {
             switch line.role {
             case .header:
-                storage.addAttributes([.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: NSColor.controlAccentColor], range: line.range)
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: lettering], range: line.range)
             case .todo(let done):
                 if done {
                     storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: NSColor.secondaryLabelColor,
@@ -160,6 +165,23 @@ final class SmartTextView: NSTextView {
         }
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            if let letteringObserver { NotificationCenter.default.removeObserver(letteringObserver) }
+            letteringObserver = nil
+            return
+        }
+        guard letteringObserver == nil else { return }
+        letteringObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, NoteLettering.stored() != self.lastLettering else { return }
+                self.lastLettering = NoteLettering.stored()
+                self.restyle()
+            }
+        }
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restyle()
@@ -171,27 +193,114 @@ final class SmartTextView: NSTextView {
         super.draw(dirtyRect)
         LiveMarkdown.draw(markdownDecorations, in: self, color: .labelColor, font: bodyFont)
         drawCheckboxes()
-        guard let layout = layoutManager, let container = textContainer else { return }
         if string.isEmpty {
             let hint = "Start typing. A line that says math, list, to do, sum or average makes the lines below it smart."
             (hint as NSString).draw(in: NSRect(x: textContainerOrigin.x + 5, y: textContainerOrigin.y, width: bounds.width - 30, height: 60),
                                     withAttributes: [.font: bodyFont, .foregroundColor: NSColor.tertiaryLabelColor])
             return
         }
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium), .foregroundColor: NSColor.controlAccentColor,
-        ]
+        for (index, placement) in answerPlacements().enumerated() {
+            let copied = copiedAnswer == index
+            let hovered = hoveredAnswer == index
+            if hovered || copied {
+                NSColor.labelColor.withAlphaComponent(copied ? 0.16 : 0.09).setFill()
+                NSBezierPath(roundedRect: placement.rect.insetBy(dx: -5, dy: -1), xRadius: 5, yRadius: 5).fill()
+            }
+            let text = copied ? "Copied" : placement.text
+            let size = (text as NSString).size(withAttributes: Self.answerAttributes(fontSize, color: lettering))
+            // Keep "Copied" right-aligned with the answer it replaces.
+            (text as NSString).draw(at: NSPoint(x: placement.rect.maxX - size.width, y: placement.rect.minY),
+                                    withAttributes: Self.answerAttributes(fontSize, color: lettering))
+        }
+    }
+
+    // MARK: Copying the answers
+
+    private struct AnswerPlacement { let rect: NSRect; let text: String }
+    private var hoveredAnswer: Int?
+    private var copiedAnswer: Int?
+    private var copiedReset: DispatchWorkItem?
+
+    private static func answerAttributes(_ size: CGFloat, color: NSColor) -> [NSAttributedString.Key: Any] {
+        [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium), .foregroundColor: color]
+    }
+
+    /// Where each answer is drawn; an answer with no room beside its text is omitted.
+    private func answerPlacements() -> [AnswerPlacement] {
+        guard let layout = layoutManager, let container = textContainer, container.size.width > 0, !string.isEmpty else { return [] }
+        let attributes = Self.answerAttributes(fontSize, color: lettering)
+        var placements: [AnswerPlacement] = []
         for line in lines {
             guard let result = line.result else { continue }
             let glyph = layout.glyphIndexForCharacter(at: min(line.range.location, max(0, (string as NSString).length - 1)))
             let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
             let size = (result as NSString).size(withAttributes: attributes)
             let x = bounds.width - textContainerInset.width - size.width - 4
-            // Only draw when it fits beside the text.
-            guard x > textContainerOrigin.x + used.maxX + 16, container.size.width > 0 else { continue }
-            (result as NSString).draw(at: NSPoint(x: x, y: textContainerOrigin.y + used.minY + (used.height - size.height) / 2), withAttributes: attributes)
+            // Only place when it fits beside the text.
+            guard x > textContainerOrigin.x + used.maxX + 16 else { continue }
+            let y = textContainerOrigin.y + used.minY + (used.height - size.height) / 2
+            placements.append(AnswerPlacement(rect: NSRect(x: x, y: y, width: size.width, height: size.height), text: result))
         }
+        return placements
     }
+
+    private func answerIndex(at point: NSPoint, in placements: [AnswerPlacement]) -> Int? {
+        placements.firstIndex { $0.rect.insetBy(dx: -6, dy: -2).contains(point) }
+    }
+
+    private func copyAnswer(_ index: Int) {
+        let placements = answerPlacements()
+        guard placements.indices.contains(index) else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(placements[index].text, forType: .string)
+        copiedAnswer = index
+        copiedReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.copiedAnswer = nil; self?.needsDisplay = true }
+        copiedReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: reset)
+        needsDisplay = true
+        NSAccessibility.post(element: self, notification: .announcementRequested,
+                             userInfo: [.announcement: "Copied \(placements[index].text)", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let placements = answerPlacements()
+        let hit = answerIndex(at: convert(event.locationInWindow, from: nil), in: placements)
+        if hit != hoveredAnswer { hoveredAnswer = hit; needsDisplay = true }
+        if hit != nil { NSCursor.pointingHand.set() } else { NSCursor.iBeam.set() }
+        toolTip = hit == nil ? nil : "Click to copy"
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if hoveredAnswer != nil { hoveredAnswer = nil; needsDisplay = true }
+        toolTip = nil
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        let point = convert(event.locationInWindow, from: nil)
+        let placements = answerPlacements()
+        guard let hit = answerIndex(at: point, in: placements) else { return menu }
+        let result = menu ?? NSMenu()
+        let item = NSMenuItem(title: "Copy Result “\(placements[hit].text)”", action: #selector(copyAnswerFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.tag = hit
+        result.insertItem(item, at: 0)
+        result.insertItem(.separator(), at: 1)
+        return result
+    }
+
+    @objc private func copyAnswerFromMenu(_ sender: NSMenuItem) { copyAnswer(sender.tag) }
 
     // MARK: Markdown checkboxes
 
@@ -215,7 +324,7 @@ final class SmartTextView: NSTextView {
         for box in checkboxes {
             let rect = boxRect(box)
             guard rect.width > 0 else { continue }
-            let tint = box.checked ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.7)
+            let tint = box.checked ? NSColor.noteAccent : NSColor.labelColor.withAlphaComponent(0.7)
             let config = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .regular)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
             guard let image = NSImage(systemSymbolName: box.checked ? "checkmark.square.fill" : "square",
@@ -284,6 +393,11 @@ final class SmartTextView: NSTextView {
     /// Clicking a checkbox toggles it.
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let hit = answerIndex(at: point, in: answerPlacements()) {
+            window?.makeFirstResponder(self)
+            copyAnswer(hit)
+            return
+        }
         if let box = checkboxes.first(where: { hitRect($0).contains(point) }) {
             window?.makeFirstResponder(self)
             let edit = box.toggle
@@ -307,5 +421,37 @@ final class SmartTextView: NSTextView {
     /// The answers in reading order, for VoiceOver and tests.
     var resultsSummary: String {
         lines.enumerated().compactMap { index, line in line.result.map { "line \(index + 1) \($0)" } }.joined(separator: "; ")
+    }
+}
+
+extension NSColor {
+    /// The accent pushed toward the text color (lighter in dark, darker in light appearance)
+    /// so accent-colored note text keeps strong contrast over translucent glass and any wallpaper.
+    static let noteAccent = NSColor(name: nil) { appearance in
+        let base = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .controlAccentColor
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let pole: NSColor = dark ? .white : .black
+        return base.blended(withFraction: dark ? 0.6 : 0.5, of: pole) ?? base
+    }
+}
+
+/// The user's lettering color, stored as `#RRGGBB`. Anything unreadable falls back to the adaptive accent.
+enum NoteLettering {
+    static func stored() -> String? { UserDefaults.standard.string(forKey: SmartTextView.letteringKey) }
+
+    static func color() -> NSColor { parse(stored()) ?? .noteAccent }
+
+    static func parse(_ hex: String?) -> NSColor? {
+        guard var text = hex?.trimmingCharacters(in: .whitespaces), text.hasPrefix("#") else { return nil }
+        text.removeFirst()
+        guard text.count == 6, text.allSatisfy(\.isHexDigit), let value = UInt32(text, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
+    static func hex(_ color: Color) -> String? {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
     }
 }

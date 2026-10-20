@@ -131,10 +131,9 @@ private struct PanelSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.active
         if theme.frosted {
-            // The same frosted material, rim and shadow as the widgets that open from the Dock.
+            // The same frosted material and rim as the widgets that open from the Dock, with no halo around the panel.
             content
                 .background { FrostedSurface(cornerRadius: theme.panelRadius) }
-                .shadow(color: .black.opacity(theme.shadowOpacity), radius: theme.shadowRadius, y: theme.shadowY)
         } else if !theme.opaque {
             content.glassSurface(style, in: shape)
         } else {

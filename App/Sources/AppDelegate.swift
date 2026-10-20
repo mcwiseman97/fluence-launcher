@@ -87,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HopChord.shared.apply()
         BatteryModel.shared.startIfAlertsWanted()
         EdgeSliderService.shared.apply()
+        SwipePadService.shared.seedShortcut()
+        if CommandLine.arguments.contains("--swipepad-sim") { SwipePadSim.run() }
+        if CommandLine.arguments.contains("--swipepad-selftest") { DispatchQueue.global().async { SwipeDecoderSelfTest.run() } }
         if CommandLine.arguments.contains("--edge-selftest") { EdgeSelfTest.run() }
         // Test runs: `--edge-sim` plays a short slide along the top edge, then puts the level back where it was.
         if CommandLine.arguments.contains("--edge-sim") {
@@ -120,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FinderCutPaste.shared.sync()
         TitleBarSwipe.shared.sync()
         QuitOnLastWindow.shared.sync()
+        DMGAutoInstall.shared.sync()
         GreenButtonMaximize.shared.sync()
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
@@ -137,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsBackup.shared.startICloud()
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
+        BarberService.shared.launch()
         NotchController.shared.start()
         // Paper's color scheme is applied once launch has finished: forcing an appearance earlier makes the Bluetooth
         // permission check inside the notch's start-up abort the app.
@@ -294,14 +299,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FileActionsSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
                 exit(0)
             }
             source.resume()
@@ -358,6 +363,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Fluence Notch: open, snooze and move between modules.
             for (id, action) in NotchController.shared.shortcutActions() {
                 if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
+            }
+            // Swipe Pad: enter or leave swipe mode (only while it is switched on in Settings).
+            if SwipePadService.shared.isEnabled {
+                for (id, action) in SwipePadService.shared.shortcutActions() {
+                    if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
+                }
             }
             // Window layouts act on the front window directly; the launcher doesn't open.
             if ToolSettings.shared.isEnabled(.windows) {

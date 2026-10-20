@@ -191,7 +191,7 @@ final class AIUsageMonitor {
         scan()
         // The session folders are watched for writes (batched to one scan every few seconds); the timer is a slow net.
         let timer = Timer(timeInterval: 120, repeats: true) { _ in
-            MainActor.assumeIsolated { AIUsageMonitor.shared.scan() }
+            FeatureMeter.shared.time(.notchAIUsage) { MainActor.assumeIsolated { AIUsageMonitor.shared.scan() } }
         }
         timer.tolerance = 30
         RunLoop.main.add(timer, forMode: .common)
@@ -218,7 +218,7 @@ final class AIUsageMonitor {
         guard !paths.isEmpty else { return }
         var context = FSEventStreamContext()
         let callback: FSEventStreamCallback = { _, _, _, _, _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { AIUsageMonitor.shared.scan() } }
+            DispatchQueue.main.async { FeatureMeter.shared.time(.notchAIUsage) { MainActor.assumeIsolated { AIUsageMonitor.shared.scan() } } }
         }
         guard let created = FSEventStreamCreate(nil, callback, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
                                                 4.0, FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)) else { return }

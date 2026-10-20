@@ -306,6 +306,10 @@ struct NotchSettingsView: View {
                 .padding(.vertical, 4)
             DatePicker(String(localized: "Day starts"), selection: minutesBinding(\.wakeMinutes), displayedComponents: .hourAndMinute)
             DatePicker(String(localized: "Bedtime"), selection: minutesBinding(\.bedtimeMinutes), displayedComponents: .hourAndMinute)
+            DatePicker(String(localized: "Daily Report turns to the evening recap at"), selection: minutesBinding(\.reportEveningMinutes), displayedComponents: .hourAndMinute)
+                .accessibilityIdentifier("notch-settings-report-evening")
+            Toggle(String(localized: "Read the Daily Report aloud when it opens"), isOn: binding(\.reportReadAloud))
+                .accessibilityIdentifier("notch-settings-report-read-aloud")
             Picker(String(localized: "Keep deleted to-dos"), selection: binding(\.todoTrashDays)) {
                 Text("1 day").tag(1)
                 Text("7 days").tag(7)
@@ -315,7 +319,7 @@ struct NotchSettingsView: View {
         } header: {
             Text("Day & To-Dos")
         } footer: {
-            Text("The Day module runs from when your day starts to bedtime. To-dos come from Reminders; ones deleted in the notch can be restored from its trash for the time chosen here.")
+            Text("The Daily Report is a briefing until the time chosen above and a recap after it, built on this Mac from Calendar, Reminders and the weather; reading it aloud once a period uses Jarvis's on-device voice or the Mac's own, never an online one. The Day module runs from when your day starts to bedtime. To-dos come from Reminders; ones deleted in the notch can be restored from its trash for the time chosen here.")
         }
     }
 

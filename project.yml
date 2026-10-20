@@ -92,6 +92,14 @@ targets:
       - path: App/Resources/NowPlaying
         type: folder
         buildPhase: resources
+      # Peripheral Matrix: keyboard layouts for the QMK programming window and the live-layer bridge setup guide.
+      - path: App/Resources/PeripheralMatrix
+        type: folder
+        buildPhase: resources
+      # Swipe Pad's word list: the 20,000 most common English words, most frequent first (from the MIT-licensed google-10000-english project).
+      - path: App/Resources/SwipePad
+        type: folder
+        buildPhase: resources
       # Fluence Notch's screen page: KaTeX and marked (both MIT), run offline to render answers with formulas.
       - path: App/Resources/ScreenMath
         type: folder

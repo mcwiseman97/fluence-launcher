@@ -150,7 +150,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         guard timer == nil else { return }
         refresh()
         let timer = Timer(timeInterval: 20 * 60, repeats: true) { _ in
-            MainActor.assumeIsolated { WeatherService.shared.refresh() }
+            FeatureMeter.shared.time(.notchWeather) { MainActor.assumeIsolated { WeatherService.shared.refresh() } }
         }
         timer.tolerance = 60
         RunLoop.main.add(timer, forMode: .common)

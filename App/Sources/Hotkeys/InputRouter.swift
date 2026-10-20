@@ -43,6 +43,23 @@ final class InputRouter: @unchecked Sendable {
 
     var isActive: Bool { tap != nil }
 
+    /// Mach port of the router thread, read once the thread is running, so its own CPU time can be asked for.
+    private let threadPort = OSAllocatedUnfairLock<mach_port_t>(initialState: 0)
+
+    /// CPU time (user + system) the router thread has used so far, in nanoseconds.
+    func threadCPUNanos() -> UInt64 {
+        let port = threadPort.withLock { $0 }
+        guard port != 0 else { return 0 }
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { thread_info(port, thread_flavor_t(THREAD_BASIC_INFO), $0, &count) }
+        }
+        guard status == KERN_SUCCESS else { return 0 }
+        let micro = UInt64(info.user_time.seconds + info.system_time.seconds) * 1_000_000 + UInt64(info.user_time.microseconds + info.system_time.microseconds)
+        return micro * 1000
+    }
+
     // MARK: Clients
 
     /// Adds (or replaces) a feature. Returns false when the tap could not be made (no Accessibility access).
@@ -101,6 +118,7 @@ final class InputRouter: @unchecked Sendable {
         tap = port
         source = loopSource
         runLoop = loop
+        threadPort.withLock { $0 = pthread_mach_thread_np(pthread_self()) }
         started.signal()
         CFRunLoopRun()
     }
@@ -115,6 +133,7 @@ final class InputRouter: @unchecked Sendable {
         source = nil
         runLoop = nil
         thread = nil
+        threadPort.withLock { $0 = 0 }
     }
 
     /// Runs on the router thread for every key press, key release and click. True lets the event through.
@@ -125,6 +144,7 @@ final class InputRouter: @unchecked Sendable {
             DispatchQueue.main.async { for client in clients { MainActor.assumeIsolated { client.tapWasDisabled() } } }
             return true
         }
+        FeatureMeter.shared.note(.inputRouter)
         let clients = lock.withLock { $0 }
         for client in clients where client.wants(type, event) {
             let verdict = client.inline?(type, event) ?? Self.runOnMain(client, type: type, event: event)

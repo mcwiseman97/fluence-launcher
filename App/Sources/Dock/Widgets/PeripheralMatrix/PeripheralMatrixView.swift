@@ -3,7 +3,9 @@ import SwiftUI
 struct PeripheralMatrixView: View {
     let surface: DockWidgetSurface
     @ObservedObject var model: PeripheralMatrixModel
-    private var tileColor: Color { Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
+    @Environment(\.dockContentScheme) private var dockScheme
+    /// The dock's own pick for the wallpaper wins over the widget's theme, so the tile reads on any wallpaper.
+    private var tileColor: Color { dockScheme != nil ? .primary : Color(nsColor: model.theme?.tileTextColor ?? .labelColor) }
     var body: some View {
         Group {
             switch surface {
@@ -27,7 +29,7 @@ struct PeripheralMatrixView: View {
             @unknown default: EmptyView()
             }
         }.tint(Color(nsColor: model.theme?.primaryTextColor ?? .labelColor))
-        .environment(\.colorScheme, model.theme?.isDark == true ? .dark : .light)
+        .environment(\.colorScheme, dockScheme ?? (model.theme?.isDark == true ? .dark : .light))
     }
     private var popup: some View {
         ScrollView {
@@ -37,6 +39,7 @@ struct PeripheralMatrixView: View {
                     Spacer()
                     Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh).labelStyle(.iconOnly)
                 }
+                if let error = model.bluetoothError { Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
                 if let error = model.error { Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
                 GroupBox("Battery overview") {
                     VStack(alignment: .leading, spacing: 12) {
@@ -59,6 +62,19 @@ struct PeripheralMatrixView: View {
                 Toggle("Discover Bluetooth LE batteries", isOn: Binding(get: { model.bluetoothEnabled }, set: model.setBluetooth))
                 Text("Connects to devices exposing the standard Battery Service. Matching device status and battery readings are combined into one row. Connected headphones show battery readings when macOS reports them.")
                     .font(.caption).foregroundStyle(.secondary)
+                Divider()
+                Button(action: model.openProgramming) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "keyboard.badge.ellipsis")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("QMK Keyboard Programming").font(.headline)
+                            Text("Layers, shortcuts, and key assignments").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.forward").font(.caption)
+                    }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain).accessibilityIdentifier("peripheral.qmk.open")
+                .accessibilityHint("Opens keyboard programming in a larger window.")
                 Divider()
                 HStack {
                     Text("Keymap layers").font(.headline)

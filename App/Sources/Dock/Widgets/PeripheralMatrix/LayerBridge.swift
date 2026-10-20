@@ -1,7 +1,7 @@
 import Foundation
 import IOKit.hid
 
-@MainActor final class LayerConnection: Identifiable {
+@MainActor final class LayerConnection: Identifiable, VIAEndpoint {
     let id: String
     let name: String
     let device: IOHIDDevice
@@ -14,6 +14,17 @@ import IOKit.hid
     // Allocation stays alive until dispatch cancellation drains device callbacks.
     nonisolated(unsafe) private let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: LayerProtocol.size)
     private var opened = false
+    private(set) var editingKeymap = false
+    private var pendingVIA: PendingVIAReply?
+    var keymapProfile: QMKKeyboardProfile? {
+        let vendor = (IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? NSNumber)?.uint32Value
+        let product = (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.uint32Value
+        return QMKKeyboardCatalog.profile(vendor: vendor ?? 0, product: product ?? 0)
+    }
+    var keymapIdentity: String {
+        let serial = IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String ?? ""
+        return "\(keymapProfile?.id ?? "unsupported"):\(serial):\(id)"
+    }
     private var sending = false
     private var handshakeAttempts = 0
     private var testing = false
@@ -44,13 +55,17 @@ import IOKit.hid
                 let connection = Unmanaged<LayerConnection>.fromOpaque(context).takeUnretainedValue()
                 guard connection.opened else { return }
                 connection.reportsReceived += 1; connection.lastReportLength = length
-                if let state = LayerProtocol.decode(Array(UnsafeBufferPointer(start: report, count: length))) {
+                guard length == LayerProtocol.size else { return }
+                let bytes = Array(UnsafeBufferPointer(start: report, count: length))
+                if let pending = connection.pendingVIA, VIAProtocol.matches(bytes, request: pending.packet) {
+                    connection.finishVIA(.success(bytes))
+                } else if let state = LayerProtocol.decode(bytes) {
                     let changed = connection.state != state || connection.pendingLayer != nil
                     connection.state = state; connection.lastResponse = Date(); connection.handshakeAttempts = 0
                     if connection.pendingLayer == state.active { connection.pendingLayer = nil; connection.pendingSince = nil }
                     if changed || connection.testing { connection.onChange?() }
                 } else {
-                    if connection.testing { connection.onChange?() }
+                    if connection.testing && !connection.editingKeymap { connection.onChange?() }
                 }
             }
         }, callbackContext)
@@ -71,10 +86,11 @@ import IOKit.hid
                     connection.sending = false
                     connection.lastSendResult = result
                     if result != kIOReturnSuccess {
+                        connection.finishVIA(.failure(VIAError.message("HID write failed (\(result)). Reload the keymap before retrying.")))
                         connection.onError?("\(connection.name): HID report failed (\(result)). Check device connection and Input Monitoring permission.")
                     }
-                    if connection.testing { connection.onChange?() }
-                    if connection.retryPending {
+                    if connection.testing && !connection.editingKeymap { connection.onChange?() }
+                    if connection.retryPending && !connection.editingKeymap {
                         connection.retryPending = false
                         connection.query()
                     }
@@ -90,6 +106,7 @@ import IOKit.hid
         return result == kIOReturnSuccess
     }
     func query() {
+        guard !editingKeymap else { return }
         if let since = pendingSince, Date().timeIntervalSince(since) > 3 {
             pendingLayer = nil; pendingSince = nil; onError?("\(name) did not confirm the requested layer. The displayed layer remains device-reported.")
         }
@@ -99,10 +116,11 @@ import IOKit.hid
         if send(LayerProtocol.query()), state == nil { handshakeAttempts += 1 }
     }
     func select(_ layer: UInt8) {
-        guard let state, let packet = LayerProtocol.set(layer: layer, count: state.count), pendingLayer == nil else { return }
+        guard !editingKeymap, let state, let packet = LayerProtocol.set(layer: layer, count: state.count), pendingLayer == nil else { return }
         if send(packet) { pendingLayer = layer; pendingSince = Date(); onChange?() }
     }
     func retryHandshake() {
+        guard !editingKeymap else { return }
         testing = true
         state = nil; lastResponse = nil; pendingLayer = nil; pendingSince = nil
         handshakeAttempts = 0
@@ -111,10 +129,50 @@ import IOKit.hid
     }
     func close() {
         guard opened else { return }
-        opened = false
+        opened = false; editingKeymap = false
+        finishVIA(.failure(VIAError.message("Keyboard disconnected. Any applied keys remain on the device; reconnect and reload.")))
         IOHIDDeviceCancel(device)
         IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
         state = nil; pendingLayer = nil; pendingSince = nil; retryPending = false
+    }
+    func beginKeymapSession() async throws {
+        guard opened, keymapProfile != nil, !editingKeymap else { throw VIAError.message("Connect the supported keyboard by USB and finish any active operation.") }
+        editingKeymap = true
+        let deadline = Date().addingTimeInterval(2)
+        do {
+            while sending {
+                try Task.checkCancellation()
+                guard opened, Date() < deadline else { throw VIAError.message("Keyboard busy. Try loading again.") }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        } catch { editingKeymap = false; throw error }
+    }
+    func endKeymapSession() { editingKeymap = false; if opened { query() } }
+    func exchangeVIA(_ packet: [UInt8]) async throws -> [UInt8] {
+        guard opened, editingKeymap, pendingVIA == nil, packet.count == 32, VIAProtocol.commands.contains(packet[0]) else {
+            throw VIAError.message("Invalid or overlapping VIA request.")
+        }
+        let deadline = Date().addingTimeInterval(2)
+        while sending {
+            try Task.checkCancellation()
+            guard opened, Date() < deadline else { throw VIAError.message("Keyboard stopped responding.") }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try Task.checkCancellation()
+        return try await withCheckedThrowingContinuation { continuation in
+            let pending = PendingVIAReply(packet: packet, continuation: continuation)
+            pendingVIA = pending
+            pending.timeout = Task { [weak self, weak pending] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self, let pending, self.pendingVIA === pending else { return }
+                self.finishVIA(.failure(VIAError.message("VIA reply timed out. Reload before retrying.")))
+            }
+            if !send(packet) { finishVIA(.failure(VIAError.message("Could not send the VIA request."))) }
+        }
+    }
+    private func finishVIA(_ result: Result<[UInt8], any Error>) {
+        guard let pending = pendingVIA else { return }
+        pendingVIA = nil; pending.timeout?.cancel(); pending.continuation.resume(with: result)
     }
     deinit { buffer.deallocate() }
 }
@@ -185,4 +243,13 @@ private final class PendingHIDReport {
         self.connection = connection
     }
     deinit { bytes.deallocate() }
+}
+
+@MainActor private final class PendingVIAReply {
+    let packet: [UInt8]
+    let continuation: CheckedContinuation<[UInt8], any Error>
+    var timeout: Task<Void, Never>?
+    init(packet: [UInt8], continuation: CheckedContinuation<[UInt8], any Error>) {
+        self.packet = packet; self.continuation = continuation
+    }
 }

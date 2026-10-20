@@ -49,7 +49,7 @@ final class WellnessStore {
         guard timer == nil else { return }
         lastTick = Date()
         let timer = Timer(timeInterval: 10, repeats: true) { _ in
-            MainActor.assumeIsolated { WellnessStore.shared.tick() }
+            FeatureMeter.shared.time(.notchWellness) { MainActor.assumeIsolated { WellnessStore.shared.tick() } }
         }
         timer.tolerance = 2
         RunLoop.main.add(timer, forMode: .common)

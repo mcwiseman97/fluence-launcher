@@ -26,7 +26,7 @@ final class GestureService {
             let handler: (NSEvent) -> Void = { [weak self] event in
                 let type = event.type
                 let flags = event.modifierFlags
-                MainActor.assumeIsolated { self?.handle(type, flags) }
+                FeatureMeter.shared.time(.gestures) { MainActor.assumeIsolated { self?.handle(type, flags) } }
             }
             let mask: NSEvent.EventTypeMask = [.flagsChanged, .mouseMoved, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                                                .leftMouseDragged, .scrollWheel]

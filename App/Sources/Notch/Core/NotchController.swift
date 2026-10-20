@@ -330,7 +330,7 @@ final class NotchController {
     private func installMonitors() {
         guard monitors.isEmpty else { updateMoveTracking(); return }
         if let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { _ in
-            MainActor.assumeIsolated { NotchController.shared.clickedElsewhere() }
+            FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchController.shared.clickedElsewhere() } }
         }) { monitors.append(clicks) }
         if let localClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { event in
             MainActor.assumeIsolated {
@@ -354,10 +354,10 @@ final class NotchController {
         guard moveMonitors.isEmpty else { return }
         let moved: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: moved, handler: { _ in
-            MainActor.assumeIsolated { NotchController.shared.pointerMoved() }
+            FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchController.shared.pointerMoved() } }
         }) { moveMonitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: moved, handler: { event in
-            MainActor.assumeIsolated { NotchController.shared.pointerMoved() }
+            FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchController.shared.pointerMoved() } }
             return event
         }) { moveMonitors.append(local) }
     }

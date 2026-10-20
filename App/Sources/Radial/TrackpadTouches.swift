@@ -40,6 +40,24 @@ final class TrackpadTouches: @unchecked Sendable {
     /// (0…1 across from the left, 0…1 up from the bottom).
     var onFrame: (@Sendable (_ fingers: Int, _ x: Float, _ y: Float) -> Void)?
 
+    /// Further listeners for the same frames (the Swipe Pad), alongside `onFrame`. Keyed so each can remove itself.
+    private var observers: [Int: @Sendable (_ fingers: Int, _ x: Float, _ y: Float) -> Void] = [:]
+    private var nextObserver = 0
+
+    func addObserver(_ handler: @escaping @Sendable (_ fingers: Int, _ x: Float, _ y: Float) -> Void) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        nextObserver += 1
+        observers[nextObserver] = handler
+        return nextObserver
+    }
+
+    func removeObserver(_ token: Int) { lock.lock(); observers[token] = nil; lock.unlock() }
+
+    fileprivate func dispatchObservers(_ fingers: Int, _ x: Float, _ y: Float) {
+        lock.lock(); let all = Array(observers.values); lock.unlock()
+        for handler in all { handler(fingers, x, y) }
+    }
+
     fileprivate func update(_ value: Int) {
         lock.lock(); count = value; lock.unlock()
     }
@@ -60,15 +78,14 @@ final class TrackpadTouches: @unchecked Sendable {
         guard let array = createList()?.takeRetainedValue() else { return false }
         let callback: Callback = { _, contacts, touches, _, _ in
             TrackpadTouches.shared.update(Int(touches))
-            if let handler = TrackpadTouches.shared.onFrame {
-                // Each contact is a fixed record; its position, as a fraction of the surface, sits 32 bytes in.
-                var x: Float = 0, y: Float = 0
-                if touches > 0, let contacts {
-                    x = contacts.load(fromByteOffset: 32, as: Float.self)
-                    y = contacts.load(fromByteOffset: 36, as: Float.self)
-                }
-                handler(Int(touches), x, y)
+            // Each contact is a fixed record; its position, as a fraction of the surface, sits 32 bytes in.
+            var x: Float = 0, y: Float = 0
+            if touches > 0, let contacts {
+                x = contacts.load(fromByteOffset: 32, as: Float.self)
+                y = contacts.load(fromByteOffset: 36, as: Float.self)
             }
+            TrackpadTouches.shared.onFrame?(Int(touches), x, y)
+            TrackpadTouches.shared.dispatchObservers(Int(touches), x, y)
             return 0
         }
         for index in 0..<CFArrayGetCount(array) {

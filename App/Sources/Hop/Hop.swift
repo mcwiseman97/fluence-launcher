@@ -365,7 +365,7 @@ final class HopChord {
         if isEnabled, monitors.isEmpty {
             let handler: (NSEvent) -> Void = { [weak self] event in
                 let raw = event.modifierFlags.rawValue
-                MainActor.assumeIsolated { self?.flags(raw) }
+                FeatureMeter.shared.time(.hop) { MainActor.assumeIsolated { self?.flags(raw) } }
             }
             if let global = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: handler) { monitors.append(global) }
             if let local = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { event in handler(event); return event }) { monitors.append(local) }

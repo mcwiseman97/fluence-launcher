@@ -180,7 +180,7 @@ final class EdgeSliderService {
         feed.setBand(Float(band))
         if wanted, !isRunning {
             feed.handler = { [weak self] event in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(event) } }
+                DispatchQueue.main.async { FeatureMeter.shared.time(.edgeSliders) { MainActor.assumeIsolated { self?.handle(event) } } }
             }
             isAvailable = feed.start()
             isRunning = isAvailable
@@ -200,6 +200,8 @@ final class EdgeSliderService {
     func handle(_ event: EdgeSlideTracker.Event) {
         switch event {
         case .began(let edge):
+            // Swipe Pad owns the pointer and the trackpad while it is on.
+            guard !SwipePadService.shared.isActive else { action = .none; return }
             let wanted = edge == .top ? topAction : bottomAction
             guard wanted != .none, let level = SystemLevels.level(for: wanted) else { action = .none; return }
             action = wanted

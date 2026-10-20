@@ -171,7 +171,7 @@ final class NotchProfileStore {
         guard timer == nil else { return }
         evaluateSchedule()
         let timer = Timer(timeInterval: 30, repeats: true) { _ in
-            MainActor.assumeIsolated { NotchProfileStore.shared.evaluateSchedule() }
+            FeatureMeter.shared.time(.notchCore) { MainActor.assumeIsolated { NotchProfileStore.shared.evaluateSchedule() } }
         }
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)

@@ -180,7 +180,7 @@ final class CaffeineService {
         saveSession()
         heartbeat?.invalidate()
         heartbeat = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-            MainActor.assumeIsolated { CaffeineService.shared.saveSession() }
+            FeatureMeter.shared.time(.caffeine) { MainActor.assumeIsolated { CaffeineService.shared.saveSession() } }
         }
         heartbeat?.tolerance = 6
     }
@@ -273,7 +273,7 @@ final class CaffeineService {
         if automationEnabled {
             if automationTimer == nil {
                 automationTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
-                    MainActor.assumeIsolated { CaffeineService.shared.evaluateAutomation() }
+                    FeatureMeter.shared.time(.caffeine) { MainActor.assumeIsolated { CaffeineService.shared.evaluateAutomation() } }
                 }
                 automationTimer?.tolerance = 0.6
             }
@@ -314,7 +314,7 @@ final class CaffeineService {
         let wanted = isActive && movePointer
         if wanted, nudgeTimer == nil {
             nudgeTimer = Timer.scheduledTimer(withTimeInterval: 50, repeats: true) { _ in
-                MainActor.assumeIsolated { CaffeineService.shared.nudge() }
+                FeatureMeter.shared.time(.caffeine) { MainActor.assumeIsolated { CaffeineService.shared.nudge() } }
             }
             nudgeTimer?.tolerance = 10
         } else if !wanted {

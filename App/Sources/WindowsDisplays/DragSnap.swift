@@ -28,13 +28,13 @@ final class DragSnap {
 
     private func install() {
         let down = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
-            MainActor.assumeIsolated { self?.mouseDown() }
+            FeatureMeter.shared.time(.dragSnap) { MainActor.assumeIsolated { self?.mouseDown() } }
         }
         let drag = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in
-            MainActor.assumeIsolated { self?.mouseDragged() }
+            FeatureMeter.shared.time(.dragSnap) { MainActor.assumeIsolated { self?.mouseDragged() } }
         }
         let up = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
-            MainActor.assumeIsolated { self?.mouseUp() }
+            FeatureMeter.shared.time(.dragSnap) { MainActor.assumeIsolated { self?.mouseUp() } }
         }
         monitors = [down, drag, up].compactMap { $0 }
     }

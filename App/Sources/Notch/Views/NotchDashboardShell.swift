@@ -121,6 +121,7 @@ struct NotchDashboardShell: View {
     private func moduleView(_ module: NotchModuleID) -> some View {
         switch module {
         case .dashboard: NotchHomeView()
+        case .dailyReport: NotchDailyReportView()
         case .media: NotchMediaView()
         case .calendar: NotchCalendarView()
         case .todo: NotchTodoView()

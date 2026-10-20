@@ -36,11 +36,17 @@ struct NotchTrashedReminder: Codable, Identifiable, Equatable, Sendable {
     var notchAccess: NotchAccess { get }
     var notchItems: [ReminderItem] { get }
     var notchLists: [ReminderList] { get }
+    /// Reminders finished in the last week, newest first.
+    var notchRecentlyDone: [ReminderItem] { get }
     var notchDefaultListID: String { get }
     func notchRequestAccess() async -> Bool
     func notchRefresh() async
     func notchAdd(title: String, due: Date?, hasTime: Bool, listID: String) async -> String?
     func notchSetCompleted(_ id: String, _ done: Bool) async
+    /// Moves a reminder to another list (nil keeps its list) and finishes or reopens it; returns a message when it could not be saved.
+    func notchMove(_ id: String, toListID: String?, completed: Bool) async -> String?
+    /// Creates empty lists; returns a message when one could not be created.
+    func notchCreateLists(_ titles: [String], colors: [String?]) async -> String?
     /// Every editable field of an existing reminder.
     func notchDraft(for id: String) -> ReminderDraft?
     /// Writes the draft over the reminder `id`; returns a message when it could not be saved.
@@ -156,6 +162,7 @@ extension RemindersStore: NotchReminderSource {
     }
     var notchItems: [ReminderItem] { incomplete }
     var notchLists: [ReminderList] { lists }
+    var notchRecentlyDone: [ReminderItem] { recentlyCompleted }
     var notchDefaultListID: String { defaultListID }
     func notchRequestAccess() async -> Bool { await ensureAccess() }
     func notchRefresh() async { await refresh() }
@@ -169,6 +176,8 @@ extension RemindersStore: NotchReminderSource {
     }
 
     func notchSetCompleted(_ id: String, _ done: Bool) async { await setCompleted(id, done) }
+    func notchMove(_ id: String, toListID: String?, completed: Bool) async -> String? { await move(id, toListID: toListID, completed: completed) }
+    func notchCreateLists(_ titles: [String], colors: [String?]) async -> String? { await createLists(titles, colors: colors) }
     func notchDraft(for id: String) -> ReminderDraft? { draft(for: id) }
     func notchSave(_ draft: ReminderDraft, editing id: String) async -> String? { await save(draft, editing: id) }
 

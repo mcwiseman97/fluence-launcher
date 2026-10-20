@@ -214,8 +214,9 @@ final class ExternalDockWidgetHost {
         badges[key] = badge
 
         func surface(_ surface: VehlaDockWidgetSurface, phase: VehlaDockWidgetVisibilityPhase) -> AnyView {
-            AnyView(PluginSurface(plugin: plugin, widgetID: id, surface: surface, context: context, phase: phase)
-                .environment(\.colorScheme, DockWidgetTheme.current().isDark ? .dark : .light))
+            AnyView(DockSchemeOverride(fallback: DockWidgetTheme.current().isDark ? .dark : .light) {
+                PluginSurface(plugin: plugin, widgetID: id, surface: surface, context: context, phase: phase)
+            })
         }
         var widget = DockWidget(
             id: key, title: descriptor.title, symbol: descriptor.systemImage,

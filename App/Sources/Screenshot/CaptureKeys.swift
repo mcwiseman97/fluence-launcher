@@ -38,7 +38,7 @@ final class CaptureKeys {
         let callback: CGEventTapCallBack = { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let keys = Unmanaged<CaptureKeys>.fromOpaque(info).takeUnretainedValue()
-            let swallow = MainActor.assumeIsolated { keys.handle(type: type, event: event) }
+            let swallow = FeatureMeter.shared.time(.screenshot) { MainActor.assumeIsolated { keys.handle(type: type, event: event) } }
             return swallow ? nil : Unmanaged.passUnretained(event)
         }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,

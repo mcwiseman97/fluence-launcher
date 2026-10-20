@@ -89,7 +89,7 @@ final class ScreenRecorder: NSObject {
         fileURL = url
         started = Date()
         tick()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in FeatureMeter.shared.time(.recorder) { MainActor.assumeIsolated { self?.tick() } } }
     }
 
     /// Ends the recording and opens the editor.

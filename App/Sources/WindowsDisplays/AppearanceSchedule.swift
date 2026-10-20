@@ -33,7 +33,7 @@ final class AppearanceSchedule {
         guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
         evaluate()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-            MainActor.assumeIsolated { AppearanceSchedule.shared.evaluate() }
+            FeatureMeter.shared.time(.appearanceSchedule) { MainActor.assumeIsolated { AppearanceSchedule.shared.evaluate() } }
         }
     }
 

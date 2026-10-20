@@ -30,6 +30,7 @@ final class SystemStats {
     private(set) var uploadHistory: [Double] = []
 
     @ObservationIgnored private var timer: Timer?
+    var isSampling: Bool { timer != nil }
     @ObservationIgnored private var users = 0
     @ObservationIgnored private var lastTicks: (user: UInt32, system: UInt32, idle: UInt32, nice: UInt32)?
     @ObservationIgnored private var lastNetwork: (received: UInt64, sent: UInt64, time: Date)?
@@ -41,7 +42,7 @@ final class SystemStats {
         guard timer == nil else { return }
         sample()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sample() }
+            FeatureMeter.shared.time(.systemStats) { MainActor.assumeIsolated { self?.sample() } }
         }
         timer?.tolerance = 0.2
     }

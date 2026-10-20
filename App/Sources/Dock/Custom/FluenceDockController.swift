@@ -57,7 +57,11 @@ struct DockMetrics {
         group.map(length).reduce(0, +) + CGFloat(max(0, group.count - 1)) * spacing + 2 * Self.pad
     }
 
+    /// A page with nothing on it keeps a slim bar, so there is still a dock to right-click and edit.
+    var emptyLength: CGFloat { max(tile * 3, 150) }
+
     func total(_ tiles: [DockTile]) -> CGFloat {
+        if tiles.isEmpty { return emptyLength }
         let groups = groups(tiles)
         return groups.map(groupLength).reduce(0, +) + CGFloat(max(0, groups.count - 1)) * Self.groupGap
     }
@@ -104,6 +108,8 @@ final class FluenceDockModel {
     var pageDirection = 1
     /// The length of the dock's glass along its edge, which eases to a new length as pages of different widths swap.
     var barLength: CGFloat = 0
+    /// The scheme the dock's content takes to suit the wallpaper behind it; nil keeps the system's.
+    var contentScheme: ColorScheme?
     @ObservationIgnored var scrollTotal: CGFloat = 0
     @ObservationIgnored var scrollFired = false
     @ObservationIgnored var lastNotch = Date.distantPast
@@ -491,6 +497,13 @@ final class FluenceDockController {
                 }
                 instance.screenFrame = screen.frame
                 instance.visibleFrame = visible
+                if profile.features.adaptContrast, profile.glass == .clear {
+                    DockContrast.shared.resolve(displayID: display.id, screen: screen, dockFrame: frame) { [weak model] scheme in
+                        if model?.contentScheme != scheme { model?.contentScheme = scheme }
+                    }
+                } else if model.contentScheme != nil {
+                    model.contentScheme = nil
+                }
                 if !turningPage, panel.frame != frame { panel.setFrame(frame, display: true) }
                 panel.ignoresMouseEvents = model.tuckedAway
                 panel.orderFrontRegardless()

@@ -36,7 +36,7 @@ enum WallhavenSorting: String, CaseIterable, Identifiable {
     }
 }
 
-struct WallhavenWallpaper: Identifiable, Hashable, Sendable {
+struct WallhavenWallpaper: Identifiable, Hashable, Sendable, Codable {
     let id: String
     let pageURL: URL
     let fullURL: URL
@@ -48,7 +48,7 @@ struct WallhavenWallpaper: Identifiable, Hashable, Sendable {
 }
 
 enum WallhavenError: LocalizedError {
-    case keyRejected, rateLimited, offline(String), badResponse, tooLarge, unsafeSource, notAnImage, noScreens
+    case keyRejected, rateLimited, offline(String), badResponse, tooLarge, unsafeSource, notAnImage, noScreens, saveFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -60,6 +60,7 @@ enum WallhavenError: LocalizedError {
         case .unsafeSource: String(localized: "The wallpaper's address isn't one Wallhaven serves from, so it was not downloaded.")
         case .notAnImage: String(localized: "The download wasn't an image.")
         case .noScreens: String(localized: "There is no display to set a wallpaper on.")
+        case .saveFailed(let detail): String(localized: "Couldn't save to Pictures/Wallhaven. \(detail)")
         }
     }
 }
@@ -81,6 +82,12 @@ final class WallhavenService {
     private(set) var applyingID: String?
     private(set) var appliedID: String?
     private(set) var cacheBytes: Int64 = 0
+    /// Wallpapers the person hearted, newest first. Kept in Application Support.
+    private(set) var favorites: [WallhavenWallpaper] = []
+    /// Ids already in ~/Pictures/Wallhaven.
+    private(set) var savedIDs: Set<String> = []
+    private(set) var savingID: String?
+    private(set) var notice: String?
 
     @ObservationIgnored private var page = 1
     @ObservationIgnored private var seed: String?
@@ -105,6 +112,8 @@ final class WallhavenService {
         configuration.timeoutIntervalForRequest = 30
         configuration.httpAdditionalHeaders = ["User-Agent": "FluenceLauncher/1.0"]
         session = URLSession(configuration: configuration)
+        favorites = Self.loadFavorites()
+        refreshSaved()
     }
 
     // MARK: Key
@@ -257,6 +266,7 @@ final class WallhavenService {
         guard applyingID == nil else { return }
         applyingID = wallpaper.id
         problem = nil
+        notice = nil
         Task {
             defer { applyingID = nil }
             do {
@@ -267,6 +277,7 @@ final class WallhavenService {
                 }
                 appliedID = wallpaper.id
                 trimCache(keeping: file)
+                do { try exportToLibrary(file, id: wallpaper.id) } catch { problem = error.localizedDescription }
             } catch {
                 problem = error.localizedDescription
             }
@@ -304,6 +315,117 @@ final class WallhavenService {
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: temporary, to: destination)
         return destination
+    }
+
+    // MARK: Favorites
+
+    private static var favoritesFile: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Fluence Launcher/wallhaven-favorites.json")
+    }
+
+    private static func loadFavorites() -> [WallhavenWallpaper] {
+        guard let data = try? Data(contentsOf: favoritesFile), data.count < 8_000_000,
+              let list = try? JSONDecoder().decode([WallhavenWallpaper].self, from: data) else { return [] }
+        // The file is plain JSON on disk, so every entry is checked again before it can be fetched.
+        var seen = Set<String>()
+        return list.filter {
+            $0.id.range(of: #"^[A-Za-z0-9]{1,16}$"#, options: .regularExpression) != nil
+                && isWallhavenHost($0.fullURL) && isWallhavenHost($0.thumbURL) && isWallhavenHost($0.pageURL)
+                && seen.insert($0.id).inserted
+        }
+    }
+
+    func isFavorite(_ wallpaper: WallhavenWallpaper) -> Bool { favorites.contains { $0.id == wallpaper.id } }
+
+    func toggleFavorite(_ wallpaper: WallhavenWallpaper) {
+        if let index = favorites.firstIndex(where: { $0.id == wallpaper.id }) {
+            favorites.remove(at: index)
+        } else {
+            favorites.insert(wallpaper, at: 0)
+        }
+        persistFavorites()
+    }
+
+    private func persistFavorites() {
+        let snapshot = favorites
+        let file = Self.favoritesFile
+        Task.detached(priority: .utility) {
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(snapshot).write(to: file, options: .atomic)
+            } catch {}
+        }
+    }
+
+    // MARK: Pictures/Wallhaven
+
+    nonisolated static var libraryFolder: URL {
+        FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("Wallhaven", isDirectory: true)
+    }
+
+    func isSaved(_ wallpaper: WallhavenWallpaper) -> Bool { savedIDs.contains(wallpaper.id) }
+
+    func refreshSaved() {
+        Task.detached(priority: .utility) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.libraryFolder.path)) ?? []
+            let ids = Set(names.compactMap { name -> String? in
+                guard name.hasPrefix("wallhaven-"), let dot = name.lastIndex(of: ".") else { return nil }
+                let id = String(name[name.index(name.startIndex, offsetBy: 10)..<dot])
+                return id.range(of: #"^[A-Za-z0-9]{1,16}$"#, options: .regularExpression) != nil ? id : nil
+            })
+            await WallhavenService.shared.setSavedIDs(ids)
+        }
+    }
+
+    private func setSavedIDs(_ ids: Set<String>) { savedIDs = ids }
+
+    /// The explicit Download action: fetches the full file (or reuses the cached one) and keeps a copy in Pictures.
+    func download(toLibrary wallpaper: WallhavenWallpaper) {
+        guard savingID == nil, applyingID == nil else { return }
+        if isSaved(wallpaper) { notice = String(localized: "Already in Pictures/Wallhaven."); return }
+        savingID = wallpaper.id
+        problem = nil
+        notice = nil
+        Task {
+            defer { savingID = nil }
+            do {
+                let file = try await download(wallpaper)
+                try exportToLibrary(file, id: wallpaper.id)
+                notice = String(localized: "Saved to Pictures/Wallhaven.")
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    /// Copies a cached file into ~/Pictures/Wallhaven. A file that is already there is left alone. The copy is made
+    /// under a temporary name and renamed into place, so a half-written file never carries the final name.
+    private func exportToLibrary(_ source: URL, id: String) throws {
+        guard id.range(of: #"^[A-Za-z0-9]{1,16}$"#, options: .regularExpression) != nil else { throw WallhavenError.unsafeSource }
+        let ext = source.pathExtension.lowercased()
+        let name = "wallhaven-\(id).\(["jpg", "jpeg", "png"].contains(ext) ? ext : "jpg")"
+        let fm = FileManager.default
+        let folder = Self.libraryFolder
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let destination = folder.appendingPathComponent(name)
+            guard destination.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { throw WallhavenError.unsafeSource }
+            if fm.fileExists(atPath: destination.path) { savedIDs.insert(id); return }
+            let partial = folder.appendingPathComponent(".\(name).\(UUID().uuidString).partial")
+            do {
+                try fm.copyItem(at: source, to: partial)
+                try fm.moveItem(at: partial, to: destination)
+            } catch {
+                try? fm.removeItem(at: partial)
+                throw error
+            }
+            savedIDs.insert(id)
+        } catch let error as WallhavenError {
+            throw error
+        } catch {
+            throw WallhavenError.saveFailed((error as NSError).localizedDescription)
+        }
     }
 
     // MARK: Cache

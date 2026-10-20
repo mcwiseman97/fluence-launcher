@@ -54,7 +54,7 @@ final class BatteryModel {
     func start() {
         guard timer == nil else { return }
         refresh()
-        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in FeatureMeter.shared.time(.systemStats) { MainActor.assumeIsolated { self?.refresh() } } }
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
