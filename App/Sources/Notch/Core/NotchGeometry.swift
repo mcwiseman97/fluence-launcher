@@ -10,6 +10,12 @@ struct NotchMetrics: Equatable {
     var displayID: CGDirectDisplayID
     /// Moves everything sideways from the screen's center, from the alignment settings.
     var centerOffset: CGFloat = 0
+    /// A display with no camera housing gets a floating pill instead of a drawn notch.
+    var isPill = false
+    /// How far below the top edge of the screen the pill floats (always 0 for a notch).
+    var topOffset: CGFloat = 0
+    /// Identifies the display across reconnects, for the per-display alignment settings.
+    var displayKey = ""
 
     var centerX: CGFloat { screenFrame.midX + centerOffset }
 
@@ -26,7 +32,7 @@ struct NotchMetrics: Equatable {
     static let peekHeight: CGFloat = 54
 
     var notchRectOnScreen: CGRect {
-        CGRect(x: centerX - notchSize.width / 2, y: screenFrame.maxY - notchSize.height,
+        CGRect(x: centerX - notchSize.width / 2, y: screenFrame.maxY - topOffset - notchSize.height,
                width: notchSize.width, height: notchSize.height)
     }
 
@@ -38,18 +44,36 @@ struct NotchMetrics: Equatable {
 
     /// A rectangle of `size` hanging from the top center of the screen.
     func topCenteredRect(_ size: CGSize) -> CGRect {
-        CGRect(x: centerX - size.width / 2, y: screenFrame.maxY - size.height, width: size.width, height: size.height)
+        CGRect(x: centerX - size.width / 2, y: screenFrame.maxY - topOffset - size.height, width: size.width, height: size.height)
     }
 
     /// The measured notch with the alignment settings applied.
     @MainActor
     static func measure(_ screen: NSScreen) -> NotchMetrics {
         var metrics = measureRaw(screen)
-        let prefs = NotchPreferences.shared.data
-        metrics.notchSize.width = max((metrics.notchSize.width + prefs.notchWidthAdjust).rounded(), 60)
-        metrics.notchSize.height = max((metrics.notchSize.height + prefs.notchHeightAdjust).rounded(), 16)
-        metrics.centerOffset = prefs.notchCenterOffset.rounded()
+        let prefs = NotchPreferences.shared
+        metrics.isPill = !metrics.hasHardwareNotch && prefs.data.pillOnFlatDisplays
+        metrics.displayKey = displayKey(for: metrics.displayID)
+        let alignment = prefs.alignment(forDisplay: metrics.displayKey, isPill: metrics.isPill)
+        if metrics.isPill {
+            // A small floating capsule: a clock's width, a little shorter than the menu bar.
+            metrics.notchSize = CGSize(width: pillRestingWidth, height: max(min(metrics.notchSize.height - 2, 30), 22))
+            metrics.topOffset = alignment.vertical.rounded()
+        }
+        metrics.notchSize.width = max((metrics.notchSize.width + alignment.width).rounded(), 60)
+        metrics.notchSize.height = max((metrics.notchSize.height + alignment.height).rounded(), 16)
+        metrics.centerOffset = alignment.center.rounded()
         return metrics
+    }
+
+    /// The pill's resting width, before the alignment setting.
+    static let pillRestingWidth: CGFloat = 92
+
+    /// A stable name for a display, so its alignment survives reconnecting it.
+    static func displayKey(for id: CGDirectDisplayID) -> String {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue(),
+              let string = CFUUIDCreateString(nil, uuid) as String? else { return String(id) }
+        return string
     }
 
     @MainActor

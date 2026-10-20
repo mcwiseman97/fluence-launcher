@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TextActionsController.shared.sync()
         CaffeineService.shared.launch()
         BarberService.shared.launch()
-        NotchController.shared.start()
+        NotchDisplays.start()
         // Paper's color scheme is applied once launch has finished: forcing an appearance earlier makes the Bluetooth
         // permission check inside the notch's start-up abort the app.
         DispatchQueue.main.async { MainActor.assumeIsolated { ThemeAppearance.apply() } }
@@ -361,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             // Fluence Notch: open, snooze and move between modules.
-            for (id, action) in NotchController.shared.shortcutActions() {
+            for (id, action) in NotchDisplays.shortcutActions() {
                 if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
             }
             // Swipe Pad: enter or leave swipe mode (only while it is switched on in Settings).

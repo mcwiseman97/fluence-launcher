@@ -35,6 +35,33 @@ enum NotchTemperatureUnit: String, Codable, CaseIterable, Identifiable, Sendable
     var id: String { rawValue }
 }
 
+/// How one display's resting notch or pill is fine-tuned, in points.
+struct NotchAlignment: Codable, Equatable, Sendable {
+    var width: Double = 0
+    var height: Double = 0
+    var center: Double = 0
+    /// Pills only: how far the pill floats below the top edge of the screen.
+    var vertical: Double = 5
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = NotchAlignment()
+        width = c.value(.width, d.width)
+        height = c.value(.height, d.height)
+        center = c.value(.center, d.center)
+        vertical = c.value(.vertical, d.vertical)
+    }
+
+    mutating func clamp() {
+        width = min(max(width, -100), 100)
+        height = min(max(height, -12), 12)
+        center = min(max(center, -200), 200)
+        vertical = min(max(vertical, 0), 40)
+    }
+}
+
 /// Everything about the notch that is the same whichever profile is active. Saved as one JSON value in the defaults.
 struct NotchSettingsData: Codable, Equatable, Sendable {
     // Presentation
@@ -55,6 +82,11 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
     var notchWidthAdjust: Double = 0
     var notchHeightAdjust: Double = 0
     var notchCenterOffset: Double = 0
+    /// Experimental: displays without a camera housing get a floating pill instead of a drawn notch.
+    var pillOnFlatDisplays = false
+    /// Alignment per display (keyed by the display's UUID). Displays with a camera housing keep using the three
+    /// fields above until they are given an entry of their own.
+    var displayAlignments: [String: NotchAlignment] = [:]
 
     // Look
     var theme = NotchTheme.liquidGlass
@@ -164,6 +196,8 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
         notchWidthAdjust = c.value(.notchWidthAdjust, d.notchWidthAdjust)
         notchHeightAdjust = c.value(.notchHeightAdjust, d.notchHeightAdjust)
         notchCenterOffset = c.value(.notchCenterOffset, d.notchCenterOffset)
+        pillOnFlatDisplays = c.value(.pillOnFlatDisplays, d.pillOnFlatDisplays)
+        displayAlignments = c.value(.displayAlignments, d.displayAlignments)
         theme = c.value(.theme, d.theme)
         glassTint = c.value(.glassTint, d.glassTint)
         mediaSource = c.value(.mediaSource, d.mediaSource)
@@ -223,6 +257,7 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
         notchWidthAdjust = min(max(notchWidthAdjust, -100), 100)
         notchHeightAdjust = min(max(notchHeightAdjust, -12), 12)
         notchCenterOffset = min(max(notchCenterOffset, -200), 200)
+        for key in displayAlignments.keys { displayAlignments[key]?.clamp() }
         snoozeMinutes = min(max(snoozeMinutes, 1), 24 * 60)
         pomodoroWorkMinutes = min(max(pomodoroWorkMinutes, 1), 180)
         pomodoroShortBreakMinutes = min(max(pomodoroShortBreakMinutes, 1), 60)
@@ -259,7 +294,7 @@ final class NotchPreferences {
             clamped.clamp()
             if clamped != data { data = clamped; return }
             save()
-            NotchController.shared.preferencesChanged(from: oldValue)
+            NotchDisplays.preferencesChanged(from: oldValue)
         }
     }
 
@@ -276,9 +311,26 @@ final class NotchPreferences {
 
     func reset() { data = NotchSettingsData() }
 
+    /// The alignment in force for a display. A display with a camera housing and no entry of its own uses the
+    /// original three global fields, so nothing moves for anyone who never opens the pill setting.
+    func alignment(forDisplay key: String, isPill: Bool) -> NotchAlignment {
+        if let own = data.displayAlignments[key] { return own }
+        var result = NotchAlignment()
+        if !isPill {
+            result.width = data.notchWidthAdjust
+            result.height = data.notchHeightAdjust
+            result.center = data.notchCenterOffset
+        }
+        return result
+    }
+
+    func setAlignment(_ alignment: NotchAlignment, forDisplay key: String) {
+        data.displayAlignments[key] = alignment
+    }
+
     /// Whether the notch's windows are left out of screen capture. `--notch-capturable` lets a test run photograph them.
     var excludesFromCapture: Bool {
         // A pinned dashboard is one the user is deliberately showing, so it can always be screenshotted.
-        data.hideFromScreenCapture && !NotchController.shared.pinned && !CommandLine.arguments.contains("--notch-capturable")
+        data.hideFromScreenCapture && !NotchDisplays.anyPinned && !CommandLine.arguments.contains("--notch-capturable")
     }
 }

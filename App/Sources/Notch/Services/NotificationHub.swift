@@ -201,7 +201,7 @@ final class NotificationHub {
         if items.count > limit { items.removeLast(items.count - limit) }
         // Texts have their own page and live activity once Messages can be read.
         if item.source == .system, item.app == "Messages", MessagesService.shared.access == .ready { return }
-        if NotchController.shared.presentation != .expanded || NotchController.shared.module != .notifications { unread += 1 }
+        if !NotchDisplays.isShowing(module: .notifications) { unread += 1 }
         NotchActivityCenter.shared.flash(symbol: item.symbol ?? "bell.badge.fill", text: item.title.isEmpty ? item.app : item.title,
                                          tint: .blue, duration: 3.5, icon: item.source == .system ? appIcon(for: item) : nil)
     }

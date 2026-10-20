@@ -234,7 +234,7 @@ final class MessagesService {
         }
         newestSeenRowID = max(newestSeenRowID, snapshot.newestRowID)
 
-        let isViewing = NotchController.shared.presentation == .expanded && NotchController.shared.module == .messages
+        let isViewing = NotchDisplays.isShowing(module: .messages)
         for arrival in arrivals.sorted(by: { $0.message.id < $1.message.id }) {
             let viewing = isViewing && selectedChatID == arrival.chat
             let isMuted = snapshot.conversations.first { $0.id == arrival.chat }.map { muted.contains($0.guid) } ?? false

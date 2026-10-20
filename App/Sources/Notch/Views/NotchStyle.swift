@@ -28,6 +28,37 @@ struct NotchShape: Shape {
     }
 }
 
+/// A pill's outline: four round corners and no flare at the top. Only `bottomRadius` is used, so the same two animated
+/// radii the notch shape takes drive both.
+struct PillShape: Shape {
+    var radius: CGFloat
+
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: min(radius, rect.height / 2, rect.width / 2), style: .continuous)
+    }
+}
+
+/// The notch shape on a display with a camera housing, the pill shape on one without.
+struct NotchOutline: Shape {
+    var topRadius: CGFloat
+    var bottomRadius: CGFloat
+    var isPill = false
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(topRadius, bottomRadius) }
+        set { topRadius = newValue.first; bottomRadius = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        isPill ? PillShape(radius: bottomRadius).path(in: rect) : NotchShape(topRadius: topRadius, bottomRadius: bottomRadius).path(in: rect)
+    }
+}
+
 /// The one set of measurements every part of the open notch is laid out with, so spacing is the same everywhere.
 enum NotchLayout {
     /// The open notch's top corner radius: the curved shoulders the side walls start after.

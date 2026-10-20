@@ -15,12 +15,36 @@ enum NotchPresentation: Equatable {
     case expanded
 }
 
-/// Runs Fluence Notch: the window, what size it is, which module shows, the pointer and keyboard, snoozing, and
-/// the global shortcuts. Everything the views draw comes from here or from the module services.
+/// Everything the displays share: which module is showing, the open Dock widget, snoozing and the alignment outline.
+/// The per-display state (window, size, presentation, pointer) lives in `NotchController`.
+@MainActor
+@Observable
+final class NotchShared {
+    static let shared = NotchShared()
+
+    var module = NotchModuleID.dashboard
+    var openWidgetID: String?
+    var snoozedUntil: Date?
+    /// True while an alignment slider in Settings is being moved: resting notches show their outline to line up by.
+    var alignmentPreview = false
+    @ObservationIgnored var snoozeTask: Task<Void, Never>?
+    @ObservationIgnored var lastModuleByProfile: [UUID: NotchModuleID] = {
+        let raw = UserDefaults.standard.dictionary(forKey: "notchLastModuleByProfile") as? [String: String] ?? [:]
+        return raw.reduce(into: [:]) { result, pair in
+            if let id = UUID(uuidString: pair.key), let module = NotchModuleID(rawValue: pair.value) { result[id] = module }
+        }
+    }()
+}
+
+/// Runs Fluence Notch on one display: its window, what size it is, the pointer, the keyboard and its edge trigger.
+/// With the pill setting off there is one of these; with it on there is one per display, and `NotchController.shared`
+/// is whichever the pointer is on. What is shared between displays (module, profile, activities, services) is in
+/// `NotchShared` and the module services.
 @MainActor
 @Observable
 final class NotchController {
-    static let shared = NotchController()
+    /// The controller for the display the pointer is on. Shortcuts and calls from anywhere in the app act on it.
+    static var shared: NotchController { NotchDisplays.active }
 
     static let toggleShortcutID = "notch:toggle"
     static let snoozeShortcutID = "notch:snooze"
@@ -31,12 +55,20 @@ final class NotchController {
          nextShortcutID: String(localized: "Notch: Next module"), previousShortcutID: String(localized: "Notch: Previous module")]
     }
 
+    /// The display this controller owns. `nil` follows the pointer (the Pointer display choice) or the setting's choice.
+    let assignedDisplay: CGDirectDisplayID?
+
     private(set) var presentation = NotchPresentation.hidden
-    private(set) var module = NotchModuleID.dashboard
     private(set) var metrics: NotchMetrics?
-    private(set) var snoozedUntil: Date?
+    @ObservationIgnored private let sharedState = NotchShared.shared
+
+    var module: NotchModuleID { sharedState.module }
+    var snoozedUntil: Date? { sharedState.snoozedUntil }
     /// A Dock widget opened from a dashboard slot, shown in place of the module until closed.
-    var openWidgetID: String?
+    var openWidgetID: String? {
+        get { sharedState.openWidgetID }
+        set { sharedState.openWidgetID = newValue }
+    }
     /// Keeps the dashboard open when the pointer leaves.
     var pinned = false {
         didSet { if pinned != oldValue { panel?.sharingType = NotchPreferences.shared.excludesFromCapture ? .none : .readOnly } }
@@ -45,8 +77,10 @@ final class NotchController {
     var holdCount = 0
     /// Whether the dashboard must stay open however the pointer or clicks move.
     var keepsOpen: Bool { pinned || holdCount > 0 }
-    /// True while an alignment slider in Settings is being moved: the resting notch shows its outline to line up by.
-    var alignmentPreview = false
+    var alignmentPreview: Bool {
+        get { sharedState.alignmentPreview }
+        set { sharedState.alignmentPreview = newValue }
+    }
     /// True while a text field in the notch is being typed in, so the dashboard doesn't close under the cursor.
     var isEditing = false
 
@@ -60,15 +94,6 @@ final class NotchController {
     private var usesEdgeTrigger: Bool { UserDefaults.standard.object(forKey: Self.edgeTriggerKey) as? Bool ?? true }
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
     @ObservationIgnored private var leaveTask: Task<Void, Never>?
-    @ObservationIgnored private var snoozeTask: Task<Void, Never>?
-    @ObservationIgnored private var screenObserver: NSObjectProtocol?
-    @ObservationIgnored private var started = false
-    @ObservationIgnored private var lastModuleByProfile: [UUID: NotchModuleID] = {
-        let raw = UserDefaults.standard.dictionary(forKey: "notchLastModuleByProfile") as? [String: String] ?? [:]
-        return raw.reduce(into: [:]) { result, pair in
-            if let id = UUID(uuidString: pair.key), let module = NotchModuleID(rawValue: pair.value) { result[id] = module }
-        }
-    }()
     /// The pointer has been over the open dashboard since it opened. Until then, moving it elsewhere doesn't close a
     /// dashboard opened from the keyboard.
     @ObservationIgnored private var pointerVisitedDashboard = false
@@ -77,6 +102,8 @@ final class NotchController {
     @ObservationIgnored private var menuObservers: [NSObjectProtocol] = []
     /// The two-finger trackpad swipe in progress over the open dashboard.
     @ObservationIgnored private var swipe = NotchSwipe()
+
+    init(assignedDisplay: CGDirectDisplayID? = nil) { self.assignedDisplay = assignedDisplay }
 
     private var prefs: NotchSettingsData { NotchPreferences.shared.data }
     private var profile: NotchProfile { NotchProfileStore.shared.active }
@@ -87,43 +114,7 @@ final class NotchController {
 
     // MARK: Lifecycle
 
-    /// Called once at launch. Starts the services the strip needs and shows the notch if it is switched on.
-    func start() {
-        guard !started else { return }
-        started = true
-        seedShortcuts()
-        NotchProfileStore.shared.start()
-        module = profile.rememberLastModule ? (lastModuleByProfile[profile.id] ?? profile.defaultModule) : profile.defaultModule
-        if !profile.visibleModules.contains(module) { module = profile.visibleModules.first ?? .dashboard }
-        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                                object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { NotchController.shared.reposition() }
-        }
-        apply()
-        // Test runs: `--notch-call-test` rings a made-up FaceTime call for a few seconds.
-        if CommandLine.arguments.contains("--notch-call-test") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                MainActor.assumeIsolated { NotchActivityCenter.shared.setCall(NotchCall(id: "test-call", caller: "Alex Rivera", app: "FaceTime")) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
-                MainActor.assumeIsolated { NotchActivityCenter.shared.setCall(nil) }
-            }
-        }
-        // Test runs: `--notch-pomodoro-overlay-test` shows the end-of-session overlay a moment after launch.
-        if CommandLine.arguments.contains("--notch-pomodoro-overlay-test") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                MainActor.assumeIsolated { PomodoroOverlay.shared.show(finished: .work, next: .shortBreak) }
-            }
-        }
-        if let index = CommandLine.arguments.firstIndex(of: "--notch-open"), CommandLine.arguments.indices.contains(index + 1) {
-            let target = NotchModuleID(rawValue: CommandLine.arguments[index + 1]) ?? .dashboard
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                MainActor.assumeIsolated { NotchController.shared.expand(to: target, takeKeyboard: false) }
-            }
-        }
-    }
-
-    /// Shows, hides and starts services to match the settings.
+    /// Shows or hides this display's notch to match the settings. `NotchDisplays` decides which displays have one.
     func apply() {
         let wanted = prefs.enabled  // Snoozing quiets the notch; it never removes it.
         if wanted {
@@ -136,11 +127,16 @@ final class NotchController {
             updateAppearance()
             panel?.orderFrontRegardless()
         } else {
-            removeMonitors()
-            presentation = .hidden
-            panel?.orderOut(nil)
-            if !prefs.enabled { NotchServicesHub.shared.stop() }
+            tearDown()
         }
+    }
+
+    /// Removes this display's window and pointer tracking.
+    func tearDown() {
+        removeMonitors()
+        presentation = .hidden
+        pinned = false
+        panel?.orderOut(nil)
     }
 
     /// Widgets and system controls inside the notch resolve their colors from the window's appearance, so it follows the
@@ -151,26 +147,15 @@ final class NotchController {
         if panel?.appearance?.name != name { panel?.appearance = NSAppearance(named: name) }
     }
 
-    func preferencesChanged(from old: NotchSettingsData) {
-        let new = prefs
-        if new.theme != old.theme { updateAppearance() }
-        if new.notchWidthAdjust != old.notchWidthAdjust || new.notchHeightAdjust != old.notchHeightAdjust
-            || new.notchCenterOffset != old.notchCenterOffset { reposition() }
-        if new.enabled != old.enabled || new.display != old.display || new.hideFromScreenCapture != old.hideFromScreenCapture
-            || new.idlePillOnFlatDisplays != old.idlePillOnFlatDisplays {
-            apply()
+    private func screen() -> NSScreen? {
+        if let assignedDisplay {
+            return NSScreen.screens.first { ScreenGrabber.displayID(of: $0) == assignedDisplay }
         }
-        NotchServicesHub.shared.preferencesChanged(from: old, to: new)
-    }
-
-    func profileDidChange() {
-        openWidgetID = nil
-        let target = profile.rememberLastModule ? (lastModuleByProfile[profile.id] ?? profile.defaultModule) : profile.defaultModule
-        module = profile.visibleModules.contains(target) ? target : (profile.visibleModules.first ?? .dashboard)
+        return NotchMetrics.screen(for: prefs.display)
     }
 
     private func buildPanel() {
-        let panel = NotchPanel(rootView: NotchRootView().environment(\.colorScheme, .dark))
+        let panel = NotchPanel(rootView: NotchRootView().environment(\.notchController, self).environment(\.colorScheme, .dark))
         panel.onEscape = { [weak self] in self?.handleEscape() }
         panel.onKey = { [weak self] event in self?.handleKey(event) ?? false }
         self.panel = panel
@@ -178,7 +163,7 @@ final class NotchController {
 
     /// Puts the window over the notch of the chosen screen.
     func reposition() {
-        guard let panel, let screen = NotchMetrics.screen(for: prefs.display) else { return }
+        guard let panel, let screen = screen() else { return }
         let measured = NotchMetrics.measure(screen)
         if measured != metrics { metrics = measured }
         if panel.frame != measured.canvasFrame { panel.setFrame(measured.canvasFrame, display: true) }
@@ -191,6 +176,18 @@ final class NotchController {
     func shapeSize(for presentation: NotchPresentation) -> CGSize {
         guard let metrics else { return .zero }
         let base = metrics.notchSize
+        if metrics.isPill {
+            switch presentation {
+            case .hidden: return .zero
+            case .collapsed:
+                let banner = NotchPill.banner != nil && !isSnoozed
+                let width = banner ? NotchPill.bannerWidth + (base.width - NotchMetrics.pillRestingWidth)
+                                   : NotchPill.restingWidth(base: base.width, items: NotchPill.items(isSnoozed: isSnoozed))
+                return CGSize(width: width, height: base.height)
+            case .peek: return CGSize(width: 360, height: base.height + NotchMetrics.peekHeight)
+            case .expanded: return NotchMetrics.expandedSize
+            }
+        }
         switch presentation {
         case .hidden:
             return .zero
@@ -210,7 +207,7 @@ final class NotchController {
     /// drawn notch shows only when there is something live, unless the idle pill is switched on.
     var collapsedShapeVisible: Bool {
         guard let metrics else { return false }
-        if metrics.hasHardwareNotch || alignmentPreview || isSnoozed { return true }
+        if metrics.hasHardwareNotch || metrics.isPill || alignmentPreview || isSnoozed { return true }
         return prefs.idlePillOnFlatDisplays || (prefs.showActivitiesInStrip && NotchActivityCenter.shared.primary != nil)
     }
 
@@ -279,9 +276,9 @@ final class NotchController {
     func select(_ target: NotchModuleID) {
         guard visibleModules.contains(target) else { return }
         openWidgetID = nil
-        withAnimation(FluenceMotion.swap) { module = target }
-        lastModuleByProfile[profile.id] = target
-        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: lastModuleByProfile.map { ($0.key.uuidString, $0.value.rawValue) }), forKey: "notchLastModuleByProfile")
+        withAnimation(FluenceMotion.swap) { sharedState.module = target }
+        sharedState.lastModuleByProfile[profile.id] = target
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: sharedState.lastModuleByProfile.map { ($0.key.uuidString, $0.value.rawValue) }), forKey: "notchLastModuleByProfile")
     }
 
     func step(_ offset: Int) {
@@ -303,27 +300,15 @@ final class NotchController {
 
     // MARK: Snooze
 
-    func snooze(minutes: Int? = nil) {
-        let length = minutes ?? prefs.snoozeMinutes
-        snoozedUntil = Date().addingTimeInterval(TimeInterval(length * 60))
+    func snooze(minutes: Int? = nil) { NotchDisplays.snooze(minutes: minutes) }
+    func unsnooze() { NotchDisplays.unsnooze() }
+    func toggleSnooze() { if isSnoozed { unsnooze() } else { snooze() } }
+
+    /// Folds this display's notch up for a snooze.
+    func quietForSnooze() {
         collapse(force: true)
         setPresentation(.collapsed)
-        apply()
-        snoozeTask?.cancel()
-        snoozeTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(length * 60))
-            guard !Task.isCancelled else { return }
-            self?.unsnooze()
-        }
     }
-
-    func unsnooze() {
-        snoozeTask?.cancel()
-        snoozedUntil = nil
-        apply()
-    }
-
-    func toggleSnooze() { if isSnoozed { unsnooze() } else { snooze() } }
 
     // MARK: Pointer
 
@@ -386,7 +371,8 @@ final class NotchController {
             if edgeTrigger == nil {
                 edgeTrigger = EdgeTrigger(onEnter: { [weak self] in self?.edgeTriggered() }, onClick: { NotchController.shared.edgeClicked() })
             }
-            let widest = CGSize(width: metrics.notchSize.width + NotchMetrics.wingWidth * 2, height: metrics.notchSize.height)
+            let widest = metrics.isPill ? shapeSize(for: .collapsed)
+                : CGSize(width: metrics.notchSize.width + NotchMetrics.wingWidth * 2, height: metrics.notchSize.height)
             edgeTrigger?.show(over: metrics.topCenteredRect(widest).insetBy(dx: -4, dy: -4), level: panel?.level ?? .statusBar)
         }
     }
@@ -422,7 +408,10 @@ final class NotchController {
         if presentation == .collapsed { size.width = max(size.width, metrics.notchSize.width) }
         // The open notch's navigation pill floats below it and belongs to it.
         if presentation == .expanded { size.height += NotchMetrics.pillGap + NotchMetrics.pillHeight }
-        return metrics.topCenteredRect(size).insetBy(dx: -margin, dy: -margin)
+        var rect = metrics.topCenteredRect(size).insetBy(dx: -margin, dy: -margin)
+        // The pill floats below the top edge; the gap above it still counts, so reaching for the edge finds it.
+        if metrics.isPill, metrics.topOffset > 0 { rect.size.height += metrics.topOffset }
+        return rect
     }
 
     private func pointerMoved() {
@@ -584,27 +573,6 @@ final class NotchController {
 
     // MARK: Shortcuts
 
-    /// The shortcuts registered in AppDelegate's hot key sync.
-    func shortcutActions() -> [String: () -> Void] {
-        [Self.toggleShortcutID: { NotchController.shared.toggle() },
-         Self.snoozeShortcutID: { NotchController.shared.toggleSnooze() },
-         Self.nextShortcutID: { NotchController.shared.step(1) },
-         Self.previousShortcutID: { NotchController.shared.step(-1) }]
-    }
-
-    /// Gives the toggle and snooze shortcuts a starting combination the first time, when nothing else uses it.
-    private func seedShortcuts() {
-        let key = "notchShortcutsSeeded"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        let store = ShortcutStore.shared
-        if store.map.bindings[Self.toggleShortcutID] == nil {
-            store.set(Shortcut(keyCode: 45, modifiers: [.control, .option]), for: Self.toggleShortcutID)    // ⌃⌥N
-        }
-        if store.map.bindings[Self.snoozeShortcutID] == nil {
-            store.set(Shortcut(keyCode: 46, modifiers: [.control, .option]), for: Self.snoozeShortcutID)    // ⌃⌥M
-        }
-    }
 }
 
 /// The running totals of one two-finger swipe over the open notch.

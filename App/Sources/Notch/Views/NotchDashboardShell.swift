@@ -3,16 +3,19 @@ import SwiftUI
 /// The open notch: a header in the black band beside the camera housing, the module tabs, and the chosen module.
 struct NotchDashboardShell: View {
     let notchHeight: CGFloat
-    private let controller = NotchController.shared
+    /// A pill has no camera housing, so its header has no gap in the middle and sits a little taller.
+    var isPill = false
+    @Environment(\.notchController) private var injected
+    private var controller: NotchController { injected ?? NotchController.shared }
     private let profiles = NotchProfileStore.shared
 
     /// The black band at the top of the open notch. At least as tall as the notch, so the housing disappears into it.
-    static func headerHeight(notchHeight: CGFloat) -> CGFloat { max(notchHeight, 32) + 4 }
+    static func headerHeight(notchHeight: CGFloat, isPill: Bool = false) -> CGFloat { isPill ? 46 : max(notchHeight, 32) + 4 }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-                .frame(height: Self.headerHeight(notchHeight: notchHeight))
+                .frame(height: Self.headerHeight(notchHeight: notchHeight, isPill: isPill))
             VStack(spacing: 0) {
                 ZStack {
                     if let widgetID = controller.openWidgetID,
@@ -40,12 +43,14 @@ struct NotchDashboardShell: View {
 
     private var header: some View {
         // The middle of the band is the notch itself, so nothing is placed there.
-        let notchWidth = (controller.metrics?.notchSize.width ?? 190) + NotchLayout.gap * 2
+        let notchWidth = isPill ? 0 : (controller.metrics?.notchSize.width ?? 190) + NotchLayout.gap * 2
         return HStack(spacing: 0) {
             profileMenu
             Spacer(minLength: 0)
-            Color.clear.frame(width: notchWidth, height: 1)
-            Spacer(minLength: 0)
+            if !isPill {
+                Color.clear.frame(width: notchWidth, height: 1)
+                Spacer(minLength: 0)
+            }
             HStack(spacing: 4) {
                 if FocusBridge.shared.isOn || FocusBridge.shared.systemFocusName != nil {
                     Image(systemName: "moon.fill")
@@ -247,7 +252,8 @@ private struct NotchWidgetDetail: View {
 
 /// The navigation: one long, clear Liquid Glass pill floating just under the open notch, its tabs spread evenly along it.
 struct NotchNavigationPill: View {
-    private let controller = NotchController.shared
+    @Environment(\.notchController) private var injected
+    private var controller: NotchController { injected ?? NotchController.shared }
     @Namespace private var tabSelection
 
     var body: some View {

@@ -107,7 +107,7 @@ final class NotchActivityCenter {
     func setCall(_ new: NotchCall?) {
         guard new != call else { return }
         withAnimation(FluenceMotion.pop) { call = new }
-        NotchController.shared.callChanged()
+        NotchDisplays.callChanged()
     }
 
     /// The upcoming event that starts within the next 15 minutes or is under way, for the countdown.

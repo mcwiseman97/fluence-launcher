@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Everything inside the notch window: the black shape at its current size, and the strip, peek or dashboard in it.
 struct NotchRootView: View {
-    private let controller = NotchController.shared
+    @Environment(\.notchController) private var injected
+    private var controller: NotchController { injected ?? NotchController.shared }
     private let activities = NotchActivityCenter.shared
     private let prefs = NotchPreferences.shared
     @State private var shelfTargeted = false
@@ -17,11 +18,15 @@ struct NotchRootView: View {
         let visible = presentation != .hidden && (presentation != .collapsed || controller.collapsedShapeVisible)
         let theme = prefs.data.theme
         let scheme = theme.contentScheme(system: NotchSystemAppearance.shared.scheme)
-        let topRadius: CGFloat = expanded ? NotchLayout.shoulder : (presentation == .peek ? 10 : 6)
-        let bottomRadius: CGFloat = expanded ? NotchLayout.cardRadius + NotchLayout.edge : (presentation == .peek ? 22 : 12)
+        let isPill = controller.metrics?.isPill ?? false
+        let topOffset = controller.metrics?.topOffset ?? 0
+        let topRadius: CGFloat = isPill ? 0 : (expanded ? NotchLayout.shoulder : (presentation == .peek ? 10 : 6))
+        let bottomRadius: CGFloat = isPill ? (expanded ? 30 : (presentation == .peek ? 24 : size.height / 2))
+                                           : (expanded ? NotchLayout.cardRadius + NotchLayout.edge : (presentation == .peek ? 22 : 12))
+        let outline = NotchOutline(topRadius: topRadius, bottomRadius: bottomRadius, isPill: isPill)
         // The black band: the whole strip when resting, the strip row in a peek, the header when open.
         let band: CGFloat = switch presentation {
-        case .expanded: NotchDashboardShell.headerHeight(notchHeight: notchHeight)
+        case .expanded: NotchDashboardShell.headerHeight(notchHeight: notchHeight, isPill: isPill)
         case .peek: notchHeight
         default: size.height
         }
@@ -32,22 +37,22 @@ struct NotchRootView: View {
                 NotchSurface(theme: theme, tint: prefs.data.glassTint, scheme: scheme,
                              topRadius: topRadius, bottomRadius: bottomRadius, bandHeight: band, size: size,
                              blackCover: presentation == .collapsed ? 1 : 0,
-                             dockGlass: appTheme == ThemeID.dockGlass.rawValue)
+                             dockGlass: appTheme == ThemeID.dockGlass.rawValue, isPill: isPill)
                     .shadow(color: .black.opacity(presentation == .collapsed ? 0 : (expanded ? 0.5 : 0.25)),
                             radius: presentation == .collapsed ? 0 : (expanded ? 24 : 6), y: expanded ? 12 : (presentation == .collapsed ? 0 : 2))
-                content(presentation, notchHeight: notchHeight)
+                content(presentation, notchHeight: notchHeight, isPill: isPill)
                     .shadow(color: Self.textLift, radius: 1.5, y: 0.5)
                     .frame(width: size.width, height: size.height, alignment: .top)
-                    .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
+                    .clipShape(outline)
                 if controller.alignmentPreview, presentation == .collapsed {
-                    NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+                    outline
                         .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                         .allowsHitTesting(false)
                 }
             }
             .frame(width: size.width, height: size.height)
             .opacity(visible ? 1 : 0)
-            .contentShape(NotchShape(topRadius: 6, bottomRadius: 12))
+            .contentShape(isPill ? NotchOutline(topRadius: 0, bottomRadius: 14, isPill: true) : NotchOutline(topRadius: 6, bottomRadius: 12))
             .onTapGesture { if presentation != .expanded { controller.expand(takeKeyboard: true) } }
             // Files dropped on the notch go on the Shelf, the same one the Dock widget and shake-to-open use.
             .onDrop(of: [.fileURL], isTargeted: $shelfTargeted) { providers in
@@ -56,7 +61,7 @@ struct NotchRootView: View {
             }
             .overlay {
                 if shelfTargeted {
-                    NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+                    outline
                         .stroke(Color.accentColor, lineWidth: 2)
                         .allowsHitTesting(false)
                 }
@@ -64,9 +69,10 @@ struct NotchRootView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("notch-shape")
             .accessibilityLabel(Text("Fluence Notch"))
+            .padding(.top, topOffset)
             if expanded {
                 NotchNavigationPill()
-                    .offset(y: size.height + NotchMetrics.pillGap)
+                    .offset(y: topOffset + size.height + NotchMetrics.pillGap)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -14)).animation(FluenceMotion.open.delay(0.06)),
                                             removal: .opacity.animation(FluenceMotion.exit)))
             }
@@ -81,19 +87,25 @@ struct NotchRootView: View {
     private static let textLift = Color.black.opacity(0.4)
 
     @ViewBuilder
-    private func content(_ presentation: NotchPresentation, notchHeight: CGFloat) -> some View {
+    private func content(_ presentation: NotchPresentation, notchHeight: CGFloat, isPill: Bool) -> some View {
         switch presentation {
         case .hidden:
             EmptyView()
         case .collapsed:
-            NotchStripView(notchHeight: notchHeight)
+            Group {
+                if isPill { NotchPillView(pillHeight: notchHeight) } else { NotchStripView(notchHeight: notchHeight) }
+            }
                 // Gone at once when the notch opens, so the wings never sit on top of the open dashboard.
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(FluenceMotion.exit)))
         case .peek:
             VStack(spacing: 0) {
                 // The peek's own row already shows the call, the build or the track in full, so the compact wings
                 // step aside instead of repeating it in miniature above.
-                NotchStripView(notchHeight: notchHeight, showsActivity: !NotchPeekView.showsLiveContent)
+                if isPill {
+                    NotchPillView(pillHeight: notchHeight).frame(height: notchHeight)
+                } else {
+                    NotchStripView(notchHeight: notchHeight, showsActivity: !NotchPeekView.showsLiveContent)
+                }
                 NotchPeekView()
                     .frame(height: NotchMetrics.peekHeight)
                     .notchContent()
@@ -101,7 +113,7 @@ struct NotchRootView: View {
             .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)),
                                     removal: .opacity.animation(FluenceMotion.exit)))
         case .expanded:
-            NotchDashboardShell(notchHeight: notchHeight)
+            NotchDashboardShell(notchHeight: notchHeight, isPill: isPill)
                 .transition(.asymmetric(insertion: .opacity.animation(FluenceMotion.enter), removal: .opacity.animation(FluenceMotion.exit)))
         }
     }
@@ -114,7 +126,8 @@ struct NotchStripView: View {
     let notchHeight: CGFloat
     var showsActivity = true
     private let center = NotchActivityCenter.shared
-    private let controller = NotchController.shared
+    @Environment(\.notchController) private var injected
+    private var controller: NotchController { injected ?? NotchController.shared }
 
     var body: some View {
         let snoozed = controller.isSnoozed

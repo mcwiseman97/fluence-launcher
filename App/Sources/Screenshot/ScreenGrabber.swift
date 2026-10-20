@@ -18,10 +18,10 @@ enum ScreenGrabber {
     static func chromeWindowIDs() -> Set<CGWindowID> {
         // A pinned notch is one the user is deliberately showing, so ordinary captures include it (Jarvis page,
         // documentation screenshots); resting and unpinned, it is left out like the other overlays.
-        let keepNotch = NotchController.shared.pinned && !assistantCaptureInProgress
-        return Set(NSApp.windows.filter {
-            $0.identifier == chromeIdentifier && $0.windowNumber > 0 && $0.isVisible
-                && !(keepNotch && $0 === NotchController.shared.panel)
+        let keepNotch = NotchDisplays.anyPinned && !assistantCaptureInProgress
+        return Set(NSApp.windows.filter { window in
+            window.identifier == chromeIdentifier && window.windowNumber > 0 && window.isVisible
+                && !(keepNotch && NotchDisplays.panels.contains { $0 === window })
         }.map { CGWindowID($0.windowNumber) })
     }
 

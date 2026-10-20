@@ -375,12 +375,12 @@ final class FeatureCosts {
         case .dragSnap: DragSnap.shared.isEnabled
         case .displayControls: DisplayControls.shared.pendingRevert != nil
         case .appearanceSchedule: UserDefaults.standard.bool(forKey: AppearanceSchedule.enabledKey)
-        case .notchCore, .notchMedia, .notchWellness: NotchController.shared.isEnabled
-        case .notchLive: NotchController.shared.isEnabled && NotchPreferences.shared.data.showActivitiesInStrip
-        case .notchNotifications: NotchController.shared.isEnabled && NotchPreferences.shared.data.captureSystemNotifications
-        case .notchMessages: NotchController.shared.isEnabled && NotchPreferences.shared.data.messagesEnabled
-        case .notchAIUsage: NotchController.shared.isEnabled && NotchPreferences.shared.data.showAIUsageWhileBuilding
-        case .notchWeather: NotchController.shared.isEnabled && WeatherService.shared.hasPlace
+        case .notchCore, .notchMedia, .notchWellness: NotchDisplays.isEnabled
+        case .notchLive: NotchDisplays.isEnabled && NotchPreferences.shared.data.showActivitiesInStrip
+        case .notchNotifications: NotchDisplays.isEnabled && NotchPreferences.shared.data.captureSystemNotifications
+        case .notchMessages: NotchDisplays.isEnabled && NotchPreferences.shared.data.messagesEnabled
+        case .notchAIUsage: NotchDisplays.isEnabled && NotchPreferences.shared.data.showAIUsageWhileBuilding
+        case .notchWeather: NotchDisplays.isEnabled && WeatherService.shared.hasPlace
         case .jarvis: ToolSettings.shared.isEnabled(.jarvis)
         case .screenshot: ToolSettings.shared.isEnabled(.screenshot)
         case .recorder: ScreenRecorder.shared.isActive

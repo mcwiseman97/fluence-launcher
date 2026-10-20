@@ -250,7 +250,7 @@ final class NotchProfileStore {
             // After the scene's apps have had a moment to open.
             DispatchQueue.main.asyncAfter(deadline: .now() + (profile.sceneID == nil ? 0.2 : 2.5)) { WindowLayoutStore.shared.apply(layoutID) }
         }
-        NotchController.shared.profileDidChange()
+        NotchDisplays.profileDidChange()
         NotchActivityCenter.shared.flash(symbol: profile.symbol, text: profile.name, tint: .white)
     }
 

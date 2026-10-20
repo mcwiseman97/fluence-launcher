@@ -116,9 +116,10 @@ struct NotchSurface: View {
     var blackCover: Double = 0
     /// Dock Glass is the chosen app theme: the body is the Dock's dark translucent glass, fading up into the black band.
     var dockGlass = false
+    var isPill = false
 
     var body: some View {
-        let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+        let shape = NotchOutline(topRadius: topRadius, bottomRadius: bottomRadius, isPill: isPill)
         ZStack {
             if dockGlass {
                 // The panels' smoked glass: frosted, deeply shaded, with a lifted top and a bright lower rim.

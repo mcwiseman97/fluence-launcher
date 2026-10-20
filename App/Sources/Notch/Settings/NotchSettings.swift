@@ -16,6 +16,7 @@ struct NotchSettingsView: View {
     @State private var profiles = NotchProfileStore.shared
     @AppStorage("notchSettingsTab") private var tab = NotchSettingsTab.lookAndFeel
     @State private var editingProfileID: UUID?
+    @State private var alignDisplayKey = ""
 
     private var editingProfile: UUID {
         let id = editingProfileID ?? profiles.activeID
@@ -92,7 +93,13 @@ struct NotchSettingsView: View {
                 } picture: { NotchDisplaySketch(choice: $0) }
                 .accessibilityIdentifier("notch-settings-display")
             }
-            Toggle(String(localized: "Show a small notch on displays without one"), isOn: binding(\.idlePillOnFlatDisplays))
+            Toggle(String(localized: "Pill on displays without a camera housing"), isOn: binding(\.pillOnFlatDisplays))
+                .accessibilityIdentifier("notch-settings-pill")
+            Text("Experimental. Displays without a camera housing get a small floating pill with a clock, music, your next meeting and other live things, instead of a drawn notch. A display with a housing keeps its notch, and the display under the pointer is the one that opens.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !prefs.data.pillOnFlatDisplays {
+                Toggle(String(localized: "Show a small notch on displays without one"), isOn: binding(\.idlePillOnFlatDisplays))
+            }
             Toggle(String(localized: "Open when the pointer rests on the notch"), isOn: binding(\.openOnHover))
             if prefs.data.openOnHover {
                 LabeledContent(String(localized: "Delay")) {
@@ -151,39 +158,84 @@ struct NotchSettingsView: View {
         }
     }
 
+    /// The connected displays, for the per-display alignment.
+    private var alignmentDisplays: [(key: String, name: String, hasNotch: Bool)] {
+        NSScreen.screens.compactMap { screen in
+            guard let id = ScreenGrabber.displayID(of: screen) else { return nil }
+            return (NotchMetrics.displayKey(for: id), screen.localizedName, screen.safeAreaInsets.top > 0)
+        }
+    }
+
+    private var selectedDisplayKey: String {
+        let displays = alignmentDisplays
+        if let chosen = displays.first(where: { $0.key == alignDisplayKey }) { return chosen.key }
+        return (displays.first(where: { $0.hasNotch }) ?? displays.first)?.key ?? ""
+    }
+
+    private var selectedIsPill: Bool {
+        guard let display = alignmentDisplays.first(where: { $0.key == selectedDisplayKey }) else { return false }
+        return !display.hasNotch && prefs.data.pillOnFlatDisplays
+    }
+
+    private func alignmentBinding(_ keyPath: WritableKeyPath<NotchAlignment, Double>) -> Binding<Double> {
+        let key = selectedDisplayKey
+        let isPill = selectedIsPill
+        return Binding(get: { prefs.alignment(forDisplay: key, isPill: isPill)[keyPath: keyPath] },
+                       set: {
+                           var value = prefs.alignment(forDisplay: key, isPill: isPill)
+                           value[keyPath: keyPath] = $0
+                           prefs.setAlignment(value, forDisplay: key)
+                       })
+    }
+
     private var alignment: some View {
-        Section {
-            alignmentSlider(String(localized: "Width"), \.notchWidthAdjust, range: -100...100, id: "width")
-            alignmentSlider(String(localized: "Height"), \.notchHeightAdjust, range: -12...12, step: 0.5, id: "height")
-            alignmentSlider(String(localized: "Center"), \.notchCenterOffset, range: -200...200, id: "center")
+        let key = selectedDisplayKey
+        let isPill = selectedIsPill
+        let current = prefs.alignment(forDisplay: key, isPill: isPill)
+        return Section {
+            if alignmentDisplays.count > 1 {
+                Picker(String(localized: "Display"), selection: Binding(get: { key }, set: { alignDisplayKey = $0 })) {
+                    ForEach(alignmentDisplays, id: \.key) { display in Text(display.name).tag(display.key) }
+                }
+                .accessibilityIdentifier("notch-settings-align-display")
+            }
+            alignmentSlider(String(localized: "Width"), \.width, range: -100...100, id: "width")
+            alignmentSlider(String(localized: "Height"), \.height, range: -12...12, step: 0.5, id: "height")
+            alignmentSlider(String(localized: "Center"), \.center, range: -200...200, id: "center")
+            if isPill {
+                alignmentSlider(String(localized: "Distance from top"), \.vertical, range: 0...40, id: "vertical")
+            }
             HStack {
-                if let metrics = controller.metrics {
-                    Text("Resting notch: \(Int(metrics.notchSize.width)) × \(Int(metrics.notchSize.height)) pt, \(metrics.hasHardwareNotch ? String(localized: "over the camera housing") : String(localized: "drawn by Fluence"))")
+                if let metrics = NotchDisplays.metrics(forDisplay: key) ?? controller.metrics {
+                    Text("Resting \(metrics.isPill ? String(localized: "pill") : String(localized: "notch")): \(Int(metrics.notchSize.width)) × \(Int(metrics.notchSize.height)) pt, \(metrics.hasHardwareNotch ? String(localized: "over the camera housing") : String(localized: "drawn by Fluence"))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(String(localized: "Reset Alignment")) {
-                    prefs.data.notchWidthAdjust = 0
-                    prefs.data.notchHeightAdjust = 0
-                    prefs.data.notchCenterOffset = 0
+                    prefs.setAlignment(NotchAlignment(), forDisplay: key)
+                    if !isPill {
+                        prefs.data.notchWidthAdjust = 0
+                        prefs.data.notchHeightAdjust = 0
+                        prefs.data.notchCenterOffset = 0
+                    }
                 }
-                .disabled(prefs.data.notchWidthAdjust == 0 && prefs.data.notchHeightAdjust == 0 && prefs.data.notchCenterOffset == 0)
+                .disabled(current == NotchAlignment())
                 .accessibilityIdentifier("notch-settings-alignment-reset")
             }
         } header: {
             Text("Alignment")
         } footer: {
-            Text("Fine-tunes the resting notch so it lines up exactly with the camera housing or the top of the screen. While you drag a slider, the notch shows a dashed outline to line it up by. Arrow keys move a selected slider one step at a time.")
+            Text("Fine-tunes the resting notch or pill so it lines up exactly with the camera housing or the top of the screen. Each display remembers its own. While you drag a slider, the notch shows a dashed outline to line it up by. Arrow keys move a selected slider one step at a time.")
         }
     }
 
-    private func alignmentSlider(_ title: String, _ keyPath: WritableKeyPath<NotchSettingsData, Double>, range: ClosedRange<Double>,
+    private func alignmentSlider(_ title: String, _ keyPath: WritableKeyPath<NotchAlignment, Double>, range: ClosedRange<Double>,
                                  step: Double = 1, id: String) -> some View {
-        LabeledContent(title) {
+        let value = alignmentBinding(keyPath)
+        return LabeledContent(title) {
             HStack(spacing: 10) {
                 // Continuous (no tick marks), rounded to the step as it moves.
-                Slider(value: Binding(get: { prefs.data[keyPath: keyPath] },
-                                      set: { prefs.data[keyPath: keyPath] = ($0 / step).rounded() * step }),
+                Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = ($0 / step).rounded() * step }),
                        in: range) { Text(title) } onEditingChanged: { editing in
                     controller.alignmentPreview = editing
                     if !editing {
@@ -195,8 +247,8 @@ struct NotchSettingsView: View {
                 .labelsHidden()
                 .frame(width: 240)
                 .accessibilityIdentifier("notch-settings-align-" + id)
-                Stepper(title, value: binding(keyPath), in: range, step: step).labelsHidden()
-                Text(prefs.data[keyPath: keyPath] == 0 ? "0 pt" : String(format: "%+.1f pt", prefs.data[keyPath: keyPath]))
+                Stepper(title, value: value, in: range, step: step).labelsHidden()
+                Text(value.wrappedValue == 0 ? "0 pt" : String(format: "%+.1f pt", value.wrappedValue))
                     .monospacedDigit().foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
             }
         }
