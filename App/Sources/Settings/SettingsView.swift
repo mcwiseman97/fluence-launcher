@@ -23,6 +23,8 @@ struct SettingsView: View {
             $0.title.localizedCaseInsensitiveContains(needle)
                 || ($0.subtitle ?? "").localizedCaseInsensitiveContains(needle)
                 || ($0.group ?? "").localizedCaseInsensitiveContains(needle)
+                || Self.summary(of: $0.group).localizedCaseInsensitiveContains(needle)
+                || $0.keywords.contains { $0.localizedCaseInsensitiveContains(needle) }
         }
         for pane in panes {
             if let index = result.firstIndex(where: { $0.title == pane.group }), result.last?.title == pane.group {
@@ -90,10 +92,12 @@ struct SettingsView: View {
                 sidebarHeader
                 // Offsets, not titles, identify sections: two of them have no title.
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                    Section(section.title ?? "") {
+                    Section {
                         ForEach(section.panes) { pane in
                             row(for: pane)
                         }
+                    } header: {
+                        Text(section.title ?? "").help(Self.summary(of: section.title))
                     }
                 }
             }
@@ -115,6 +119,7 @@ struct SettingsView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(theme.inkSecondary)
                             .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 2)
+                            .help(Self.summary(of: title))
                             .accessibilityAddTraits(.isHeader)
                     }
                     ForEach(section.panes) { pane in
@@ -144,6 +149,11 @@ struct SettingsView: View {
         .focusEffectDisabled()
         .onKeyPress(.downArrow) { move(1, in: visible) }
         .onKeyPress(.upArrow) { move(-1, in: visible) }
+    }
+
+    /// What a sidebar section is for, shown as its tooltip.
+    private static func summary(of title: String?) -> String {
+        SettingsRegistry.groups.first { $0.title == title }?.summary ?? ""
     }
 
     private func move(_ offset: Int, in visible: [SettingsPane]) -> KeyPress.Result {

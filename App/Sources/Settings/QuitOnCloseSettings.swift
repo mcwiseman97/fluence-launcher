@@ -114,7 +114,7 @@ struct QuitOnCloseSettings: View {
 extension SettingsPane {
     @MainActor static let quitOnClose = SettingsPane(
         id: "quit-on-close", title: "Quit on Last Window", symbol: "xmark.rectangle", tint: .red,
-        group: "Mac & Windows", subtitle: "Quit an app automatically when you close its last window.",
+        subtitle: "Quit an app automatically when you close its last window.",
         content: { AnyView(QuitOnCloseSettings()) }
     )
 }

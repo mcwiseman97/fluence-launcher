@@ -65,7 +65,7 @@ struct BackupSettings: View {
 extension SettingsPane {
     @MainActor static let backup = SettingsPane(
         id: "backup", title: "Backup & Sync", symbol: "icloud.and.arrow.up", tint: .gray,
-        group: "About", subtitle: "Export your setup, or keep a copy in iCloud Drive for another Mac.",
+        subtitle: "Export your setup, or keep a copy in iCloud Drive for another Mac.",
         content: { AnyView(BackupSettings()) }
     )
 }

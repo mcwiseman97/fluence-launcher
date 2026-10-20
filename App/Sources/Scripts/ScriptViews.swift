@@ -168,7 +168,7 @@ struct ScriptSettings: View {
 extension SettingsPane {
     @MainActor static let scripts = SettingsPane(
         id: "scripts", title: "Script Commands", symbol: "terminal", tint: .gray,
-        group: "Mac & Windows", subtitle: "Turn your own scripts into launcher commands.",
+        subtitle: "Turn your own scripts into launcher commands.",
         content: { AnyView(ScriptSettings()) }
     )
 }

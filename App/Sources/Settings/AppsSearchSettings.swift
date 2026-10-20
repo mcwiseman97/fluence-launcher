@@ -176,7 +176,7 @@ struct AppsSearchSettings: View {
 extension SettingsPane {
     @MainActor static let appsAndSearch = SettingsPane(
         id: "apps", title: "Apps & Search", symbol: "magnifyingglass", tint: .orange,
-        group: "Launcher", subtitle: "Which apps and results the launcher lists, and how it ranks them.",
+        subtitle: "Which apps and results the launcher lists, and how it ranks them.",
         content: { AnyView(AppsSearchSettings()) }
     )
 }

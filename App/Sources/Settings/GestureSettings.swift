@@ -312,7 +312,7 @@ struct GestureSettings: View {
 extension SettingsPane {
     @MainActor static let gestures = SettingsPane(
         id: "gestures", title: "Gestures", symbol: "scribble.variable", tint: .orange,
-        group: "Launcher", subtitle: "Hold ⌘ and draw a shape to open an app, run a tool or flip a switch.",
+        subtitle: "Hold ⌘ and draw a shape to open an app, run a tool or flip a switch.",
         content: { AnyView(GestureSettings()) }
     )
 }

@@ -68,7 +68,7 @@ struct FinderCutSettings: View {
 extension SettingsPane {
     @MainActor static let finderCut = SettingsPane(
         id: "finder-cut-paste", title: "Finder Cut & Paste", symbol: "scissors", tint: .teal,
-        group: "Mac & Windows", subtitle: "Move files and folders in Finder with ⌘X and ⌘V.",
+        subtitle: "Move files and folders in Finder with ⌘X and ⌘V.",
         content: { AnyView(FinderCutSettings()) }
     )
 }

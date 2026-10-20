@@ -422,7 +422,7 @@ struct EdgeSliderSettings: View {
 extension SettingsPane {
     @MainActor static let trackpadEdges = SettingsPane(
         id: "trackpad-edges", title: "Trackpad Edges", symbol: "rectangle.and.hand.point.up.left", tint: .blue,
-        group: "Mac & Windows", subtitle: "Slide along the top or bottom edge of the trackpad for volume and brightness.",
+        subtitle: "Slide along the top or bottom edge of the trackpad for volume and brightness.",
         content: { AnyView(EdgeSliderSettings()) }
     )
 }
