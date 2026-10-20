@@ -262,6 +262,7 @@ final class FluenceDockController {
                 runMergeSelfTestIfAsked()
                 runDragSelfTestIfAsked()
                 runPageSelfTestIfAsked()
+                runFolderDropSelfTestIfAsked()
                 if fullScreenTimer == nil {
                     let timer = Timer(timeInterval: 1.6, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkFullScreen() } }
                     timer.tolerance = 0.5

@@ -493,8 +493,10 @@ private struct DockAppDropModifier: ViewModifier {
                 .brightness(targeted ? -0.2 : 0)
                 .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
                     FileDrop.urls(from: providers) { urls in
-                        // Apps dropped on an app are added to the dock beside it; anything else opens in that app.
-                        if FluenceDockController.containsApps(urls) {
+                        // Apps, and folders (unless Option is held), dropped on an app are added to the dock beside
+                        // it; anything else opens in that app.
+                        let folders = FluenceDockController.isOnlyFolders(urls) && !NSEvent.modifierFlags.contains(.option)
+                        if FluenceDockController.containsApps(urls) || folders {
                             FluenceDockController.shared.addApps(urls, after: item.id, in: model)
                         } else {
                             DockAppsModel.shared.open(urls, with: item)

@@ -255,15 +255,33 @@ extension FluenceDockController {
 
     static func containsApps(_ urls: [URL]) -> Bool { !appItems(in: urls).isEmpty }
 
-    /// Adds dropped apps to the dock: at the slot nearest `point` (in the dock's coordinate space), or after the
-    /// tile `after`. Apps already on the dock, or in one of its folders, are left where they are.
+    /// True when everything dropped is a folder (or an alias to one), so the drop means "put these on the dock".
+    static func isOnlyFolders(_ urls: [URL]) -> Bool {
+        !urls.isEmpty && urls.allSatisfy { DockBarController.folderURL(from: $0) != nil }
+    }
+
+    /// Dock items for the folders among dropped files. Each is registered as a folder widget, the same kind as the
+    /// Downloads item, so it shows, opens and is set up exactly like it. A folder already registered keeps its path.
+    @MainActor
+    private static func folderItems(in urls: [URL]) -> [DockItem] {
+        urls.compactMap { DockBarController.shared.registerFolder($0) }.map { .widget($0) }
+    }
+
+    /// Adds dropped apps and folders to the dock: at the slot nearest `point` (in the dock's coordinate space), or
+    /// after the tile `after`. Apps and folders already on the dock, or apps in one of its folders, stay where they
+    /// are. Anything else dropped is ignored.
     func addApps(_ urls: [URL], near point: CGPoint? = nil, after tile: UUID? = nil, in model: FluenceDockModel) {
-        let fresh = Self.appItems(in: urls)
+        let fresh = Self.appItems(in: urls) + Self.folderItems(in: urls)
         guard !fresh.isEmpty else { return }
         withAnimation(FluenceMotion.resize) {
             DockProfileStore.shared.update(model.profile.id) { profile in
-                var known = Set(profile.items.flatMap { $0.kind == .folder ? $0.children ?? [] : [$0] }.filter { $0.kind == .app }.map(\.ref))
-                let added = fresh.filter { known.insert($0.ref).inserted }
+                var known = Set<String>()
+                for item in profile.allItems {
+                    for entry in item.kind == .folder ? item.children ?? [] : [item] where entry.kind == .app || entry.kind == .widget {
+                        known.insert(entry.kind.rawValue + ":" + entry.ref)
+                    }
+                }
+                let added = fresh.filter { known.insert($0.kind.rawValue + ":" + $0.ref).inserted }
                 guard !added.isEmpty else { return }
                 var slot = profile.items.count
                 if let tile, let index = profile.items.firstIndex(where: { $0.id == tile }) {
@@ -364,6 +382,42 @@ extension FluenceDockController {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
                 if let model = firstDockModel { step(delta, in: model) }
             }
+        }
+    }
+}
+
+extension FluenceDockController {
+    /// `--dock-folder-selftest <report> <scratch folder>` drops a folder, a symlink and an alias to it, a plain file
+    /// and a repeat of the folder on the dock through the drop handler, then writes what the dock holds to the report.
+    func runFolderDropSelfTestIfAsked() {
+        let args = CommandLine.arguments
+        guard let flag = args.firstIndex(of: "--dock-folder-selftest"), args.indices.contains(flag + 2) else { return }
+        let report = URL(fileURLWithPath: args[flag + 1]), scratch = URL(fileURLWithPath: args[flag + 2])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [self] in
+            guard let model = firstDockModel else { return }
+            let fm = FileManager.default
+            let folder = scratch.appendingPathComponent("Dropped Folder"), link = scratch.appendingPathComponent("link-to-folder")
+            let alias = scratch.appendingPathComponent("alias-to-folder"), file = scratch.appendingPathComponent("note.txt")
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? "hello".write(to: folder.appendingPathComponent("inside.txt"), atomically: true, encoding: .utf8)
+            try? "x".write(to: file, atomically: true, encoding: .utf8)
+            try? fm.createSymbolicLink(at: link, withDestinationURL: folder)
+            if let data = try? folder.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil) {
+                try? URL.writeBookmarkData(data, to: alias)
+            }
+            var lines: [String] = []
+            @MainActor func snapshot(_ label: String) {
+                let items = DockProfileStore.shared.profiles.first { $0.id == model.profile.id }?.allItems ?? []
+                lines.append(label + ": " + items.filter { $0.ref.hasPrefix("folder:") }.map(\.ref).joined(separator: " | "))
+            }
+            snapshot("before")
+            addApps([file], in: model); snapshot("file only")
+            addApps([folder, file], in: model); snapshot("folder+file")
+            addApps([folder], in: model); snapshot("repeat folder")
+            addApps([link, alias], in: model); snapshot("symlink+alias")
+            lines.append("only folders: \(Self.isOnlyFolders([folder, link, alias])), with file: \(Self.isOnlyFolders([folder, file]))")
+            lines.append("registered: " + DockBarController.shared.folders().map(\.path).joined(separator: " | "))
+            try? lines.joined(separator: "\n").write(to: report, atomically: true, encoding: .utf8)
         }
     }
 }
