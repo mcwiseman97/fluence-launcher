@@ -737,7 +737,11 @@ final class InlineTextView: NSTextView {
         needsDisplay = true
     }
 
+    private let boxAnimator = NoteCheckboxAnimator()
+
     private func toggle(_ box: NoteCheckbox) {
+        boxAnimator.redraw = { [weak self] in self?.needsDisplay = true }
+        boxAnimator.toggled(at: box.marker.location, wasChecked: box.checked)
         let edit = box.toggle
         guard shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
@@ -772,21 +776,8 @@ final class InlineTextView: NSTextView {
         for box in checkboxes {
             let rect = boxRect(for: box)
             guard rect.width > 0 else { continue }
-            let color = box.checked ? NSColor.controlAccentColor : baseColor.withAlphaComponent(0.7)
-            let name = box.checked ? "checkmark.square.fill" : "square"
-            let config = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .regular)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-            guard let image = NSImage(systemSymbolName: name, accessibilityDescription: box.checked ? "Checked" : "Unchecked")?
-                .withSymbolConfiguration(config)
-            else { continue }
-            let size = image.size
-            let target = NSRect(
-                x: rect.minX,
-                y: rect.midY - size.height / 2,
-                width: size.width,
-                height: size.height
-            )
-            image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NoteCheckboxArt.draw(in: rect, value: boxAnimator.value(at: box.marker.location, checked: box.checked),
+                                 tint: .controlAccentColor, ink: baseColor)
         }
     }
 

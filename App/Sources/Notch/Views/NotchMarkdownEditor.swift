@@ -86,6 +86,7 @@ final class NotchMarkdownTextView: NSTextView {
     private var tokens: [MarkdownToken] = []
     private var decorations: [MarkdownDecoration] = []
     private var checkboxes: [NoteCheckbox] = []
+    private let boxAnimator = NoteCheckboxAnimator()
     private var reveal: [Int] = []
     private var styling = false
     private let bodyFont = NSFont.systemFont(ofSize: 13)
@@ -193,6 +194,8 @@ final class NotchMarkdownTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let box = checkboxes.first(where: { hitRect($0).contains(point) }) {
             window?.makeFirstResponder(self)
+            boxAnimator.redraw = { [weak self] in self?.needsDisplay = true }
+            boxAnimator.toggled(at: box.marker.location, wasChecked: box.checked)
             let edit = box.toggle
             if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
                 textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
@@ -210,14 +213,8 @@ final class NotchMarkdownTextView: NSTextView {
         for box in checkboxes {
             let rect = boxRect(box)
             guard rect.width > 0 else { continue }
-            let tint = box.checked ? NSColor.controlAccentColor : color.withAlphaComponent(0.7)
-            let config = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .regular)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
-            guard let image = NSImage(systemSymbolName: box.checked ? "checkmark.square.fill" : "square",
-                                      accessibilityDescription: box.checked ? "Checked" : "Unchecked")?
-                .withSymbolConfiguration(config) else { continue }
-            image.draw(in: NSRect(x: rect.minX, y: rect.midY - image.size.height / 2, width: image.size.width, height: image.size.height),
-                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NoteCheckboxArt.draw(in: rect, value: boxAnimator.value(at: box.marker.location, checked: box.checked),
+                                 tint: .controlAccentColor, ink: color)
         }
     }
 
