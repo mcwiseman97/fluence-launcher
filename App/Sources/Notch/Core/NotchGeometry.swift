@@ -57,8 +57,11 @@ struct NotchMetrics: Equatable {
         let alignment = prefs.alignment(forDisplay: metrics.displayKey, isPill: metrics.isPill)
         if metrics.isPill {
             // A small floating capsule: a clock's width, a little shorter than the menu bar.
-            metrics.notchSize = CGSize(width: pillRestingWidth, height: max(min(metrics.notchSize.height - 2, 30), 22))
-            metrics.topOffset = alignment.vertical.rounded()
+            let band = metrics.notchSize.height
+            let pillHeight = max(min(band - 2, 30), 22)
+            metrics.notchSize = CGSize(width: pillRestingWidth, height: pillHeight)
+            // Unless the user chose a distance, the pill sits centered in the menu bar band, clear of window content.
+            metrics.topOffset = (alignment.vertical ?? max((band - pillHeight) / 2, 0)).rounded()
         }
         metrics.notchSize.width = max((metrics.notchSize.width + alignment.width).rounded(), 60)
         metrics.notchSize.height = max((metrics.notchSize.height + alignment.height).rounded(), 16)

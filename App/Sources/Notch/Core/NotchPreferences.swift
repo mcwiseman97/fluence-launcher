@@ -40,8 +40,8 @@ struct NotchAlignment: Codable, Equatable, Sendable {
     var width: Double = 0
     var height: Double = 0
     var center: Double = 0
-    /// Pills only: how far the pill floats below the top edge of the screen.
-    var vertical: Double = 5
+    /// Pills only: how far the pill floats below the top edge of the screen. Unset centers it in the menu bar band.
+    var vertical: Double?
 
     init() {}
 
@@ -51,14 +51,14 @@ struct NotchAlignment: Codable, Equatable, Sendable {
         width = c.value(.width, d.width)
         height = c.value(.height, d.height)
         center = c.value(.center, d.center)
-        vertical = c.value(.vertical, d.vertical)
+        vertical = (try? c.decodeIfPresent(Double.self, forKey: .vertical)) ?? nil
     }
 
     mutating func clamp() {
         width = min(max(width, -100), 100)
         height = min(max(height, -12), 12)
         center = min(max(center, -200), 200)
-        vertical = min(max(vertical, 0), 40)
+        vertical = vertical.map { min(max($0, 0), 80) }
     }
 }
 
@@ -82,8 +82,8 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
     var notchWidthAdjust: Double = 0
     var notchHeightAdjust: Double = 0
     var notchCenterOffset: Double = 0
-    /// Experimental: displays without a camera housing get a floating pill instead of a drawn notch.
-    var pillOnFlatDisplays = false
+    /// Displays without a camera housing get a floating pill instead of a drawn notch.
+    var pillOnFlatDisplays = true
     /// Alignment per display (keyed by the display's UUID). Displays with a camera housing keep using the three
     /// fields above until they are given an entry of their own.
     var displayAlignments: [String: NotchAlignment] = [:]

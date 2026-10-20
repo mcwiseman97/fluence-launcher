@@ -95,7 +95,7 @@ struct NotchSettingsView: View {
             }
             Toggle(String(localized: "Pill on displays without a camera housing"), isOn: binding(\.pillOnFlatDisplays))
                 .accessibilityIdentifier("notch-settings-pill")
-            Text("Experimental. Displays without a camera housing get a small floating pill with a clock, music, your next meeting and other live things, instead of a drawn notch. A display with a housing keeps its notch, and the display under the pointer is the one that opens.")
+            Text("Displays without a camera housing get a small floating pill with a clock, music, your next meeting and other live things, instead of a drawn notch. A display with a housing keeps its notch, and the display under the pointer is the one that opens.")
                 .font(.caption).foregroundStyle(.secondary)
             if !prefs.data.pillOnFlatDisplays {
                 Toggle(String(localized: "Show a small notch on displays without one"), isOn: binding(\.idlePillOnFlatDisplays))
@@ -199,11 +199,11 @@ struct NotchSettingsView: View {
                 }
                 .accessibilityIdentifier("notch-settings-align-display")
             }
-            alignmentSlider(String(localized: "Width"), \.width, range: -100...100, id: "width")
-            alignmentSlider(String(localized: "Height"), \.height, range: -12...12, step: 0.5, id: "height")
-            alignmentSlider(String(localized: "Center"), \.center, range: -200...200, id: "center")
+            alignmentSlider(String(localized: "Width"), alignmentBinding(\.width), range: -100...100, id: "width")
+            alignmentSlider(String(localized: "Height"), alignmentBinding(\.height), range: -12...12, step: 0.5, id: "height")
+            alignmentSlider(String(localized: "Center"), alignmentBinding(\.center), range: -200...200, id: "center")
             if isPill {
-                alignmentSlider(String(localized: "Distance from top"), \.vertical, range: 0...40, id: "vertical")
+                alignmentSlider(String(localized: "Distance from top"), verticalBinding, range: 0...80, id: "vertical")
             }
             HStack {
                 if let metrics = NotchDisplays.metrics(forDisplay: key) ?? controller.metrics {
@@ -225,13 +225,23 @@ struct NotchSettingsView: View {
         } header: {
             Text("Alignment")
         } footer: {
-            Text("Fine-tunes the resting notch or pill so it lines up exactly with the camera housing or the top of the screen. Each display remembers its own. While you drag a slider, the notch shows a dashed outline to line it up by. Arrow keys move a selected slider one step at a time.")
+            Text("Fine-tunes the resting notch or pill so it lines up exactly with the camera housing or the top of the screen. Each display remembers its own, and a pill's distance from the top starts centered in the menu bar (0 is flush with the top edge; raise it to clear window content). While you drag a slider, the notch shows a dashed outline to line it up by. Arrow keys move a selected slider one step at a time.")
         }
     }
 
-    private func alignmentSlider(_ title: String, _ keyPath: WritableKeyPath<NotchAlignment, Double>, range: ClosedRange<Double>,
+    /// The pill's distance from the top: what is set, else where it sits now (centered in the menu bar band).
+    private var verticalBinding: Binding<Double> {
+        let key = selectedDisplayKey
+        return Binding(get: { prefs.data.displayAlignments[key]?.vertical ?? NotchDisplays.metrics(forDisplay: key)?.topOffset ?? 0 },
+                       set: {
+                           var value = prefs.alignment(forDisplay: key, isPill: true)
+                           value.vertical = $0
+                           prefs.setAlignment(value, forDisplay: key)
+                       })
+    }
+
+    private func alignmentSlider(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>,
                                  step: Double = 1, id: String) -> some View {
-        let value = alignmentBinding(keyPath)
         return LabeledContent(title) {
             HStack(spacing: 10) {
                 // Continuous (no tick marks), rounded to the step as it moves.
