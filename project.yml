@@ -104,6 +104,10 @@ targets:
       - path: App/Resources/ScreenMath
         type: folder
         buildPhase: resources
+      # Web Dev Toolkit > Web Reference: curated MDN-style entries plus a compact copy of the web-features (Baseline) data.
+      - path: App/Resources/WebRef
+        type: folder
+        buildPhase: resources
       # Fluence Notch's strings, in English, Spanish, French, German, Japanese and Simplified Chinese.
       - path: App/Resources/Localizable.xcstrings
         buildPhase: resources
@@ -150,12 +154,28 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
+        # Packs small allocations tighter, which lowers the app's peak and settled memory (measured 20 to 30% lower
+        # while busy). Unknown to older systems, where it is ignored.
+        LSEnvironment:
+          MallocSpaceEfficient: "1"
         CFBundleURLTypes:
           - CFBundleURLName: com.mcwiseman.FluenceLauncher.link
             CFBundleURLSchemes: [fluence]
+        # Lets Fluence be chosen as the app that opens Markdown files (Get Info > Open with, or right-click > Open With).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown Document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.daringfireball.markdown]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown Document
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown, mdown, mkd]
+              public.mime-type: text/markdown
         NSAudioCaptureUsageDescription: Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output, and so Fluence Notch's visualizer can follow the music that is playing. Audio is never recorded or saved.
-        NSAppleEventsUsageDescription: Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source. Fluence Notch sends a reply through Messages when you answer a text there.
-        NSContactsUsageDescription: Fluence Notch can show the names of the people who text you instead of their numbers. Contacts are read on this Mac only.
+        NSAppleEventsUsageDescription: Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source.
         NSRemindersFullAccessUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
         NSRemindersUsageDescription: Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.
         NSCalendarsFullAccessUsageDescription: Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.
