@@ -3,7 +3,7 @@ import SwiftUI
 /// The pages of the expanded notch. Each one is a module that can be switched off, reordered, and chosen as the page
 /// the notch opens on, per profile.
 enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
-    case dashboard, dailyReport, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis
+    case dashboard, dailyReport, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis, canvas
 
     var id: String { rawValue }
 
@@ -25,6 +25,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .developer: "Developer"
         case .wallhaven: "Wallhaven"
         case .jarvis: "Jarvis"
+        case .canvas: "Canvas"
         }
     }
 
@@ -47,6 +48,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .developer: String(localized: "Developer")
         case .wallhaven: String(localized: "Wallhaven")
         case .jarvis: String(localized: "Jarvis")
+        case .canvas: String(localized: "Canvas")
         }
     }
 
@@ -69,6 +71,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .developer: String(localized: "Git, Bitbucket, translation and an AI code helper")
         case .wallhaven: String(localized: "Browse Wallhaven and set a wallpaper on every display")
         case .jarvis: String(localized: "Ask Jarvis about the screen or window in front, by typing or speaking")
+        case .canvas: String(localized: "Your next deadline, what is due today and anything missing, from your saved Canvas data")
         }
     }
 
@@ -90,6 +93,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .developer: "hammer.fill"
         case .wallhaven: "photo.on.rectangle.angled"
         case .jarvis: "sparkle.magnifyingglass"
+        case .canvas: "graduationcap.fill"
         }
     }
 
@@ -112,8 +116,22 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .developer: .mint
         case .wallhaven: .pink
         case .jarvis: .purple
+        case .canvas: .orange
         }
     }
+
+    /// Pages that were taken out of the notch. The cases stay so profiles saved with them still decode; they are never
+    /// listed, shown or counted.
+    static let retired: Set<NotchModuleID> = [.notifications, .messages]
+
+    /// Every page that exists today.
+    static var allCases: [NotchModuleID] {
+        [.dashboard, .dailyReport, .media, .calendar, .todo, .notes, .pomodoro, .dayProgress, .screenTime, .health, .weather,
+         .developer, .wallhaven, .jarvis, .canvas]
+    }
+
+    /// Pages that start switched off in a profile until someone turns them on.
+    static let offByDefault: Set<NotchModuleID> = [.canvas]
 
     /// The order a fresh profile starts with.
     static let defaultOrder: [NotchModuleID] = allCases

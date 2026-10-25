@@ -12,7 +12,6 @@ struct NotchActivity: Identifiable, Equatable {
         /// A phone ringing: the glyph with rings pulsing out of it.
         case ringing(String)
         /// Usage: the ring is the week's share used, the number inside is the share of the current window used.
-        case usageRing(week: Double?, window: Double?)
     }
 
     enum Trailing: Equatable {
@@ -114,9 +113,16 @@ final class NotchActivityCenter {
     var imminentEvent: CalendarEvent? {
         _ = clock
         let now = Date()
+        guard isPageEnabled(.calendar) else { return nil }
         return NotchServicesHub.shared.todayEvents.first { event in
             !event.isAllDay && ((event.start > now && event.start.timeIntervalSince(now) <= 15 * 60) || (event.start <= now && event.end > now && now.timeIntervalSince(event.start) < 5 * 60))
         }
+    }
+
+    /// Whether a page is switched on in the active profile. A live activity belongs to its page, so it only shows while
+    /// that page does.
+    func isPageEnabled(_ module: NotchModuleID) -> Bool {
+        NotchProfileStore.shared.active.visibleModules.contains(module)
     }
 
     /// Everything live, most important first.
@@ -129,13 +135,13 @@ final class NotchActivityCenter {
         }
         if let flashActivity { result.append(flashActivity) }
         let pomodoro = PomodoroEngine.shared
-        if pomodoro.isRunning || pomodoro.isPaused {
+        if isPageEnabled(.pomodoro), pomodoro.isRunning || pomodoro.isPaused {
             result.append(NotchActivity(id: "pomodoro", leading: .ring(progress: pomodoro.progress, symbol: pomodoro.phase.symbol),
                                         trailing: pomodoro.isRunning ? .countdown(pomodoro.endsAt ?? Date()) : .text(NotchFormat.clock(pomodoro.remaining)),
                                         tint: pomodoro.phase == .work ? .tomato : .green, module: .pomodoro,
                                         accessibilityText: pomodoro.phase.title + " " + NotchFormat.clock(pomodoro.remaining)))
         }
-        if WellnessStore.shared.isMindful, let ends = WellnessStore.shared.mindfulEndsAt {
+        if isPageEnabled(.health), WellnessStore.shared.isMindful, let ends = WellnessStore.shared.mindfulEndsAt {
             result.append(NotchActivity(id: "mindful", leading: .symbol("wind"), trailing: .countdown(ends), tint: .mint, module: .health,
                                         accessibilityText: String(localized: "Breathing")))
         }
@@ -149,37 +155,11 @@ final class NotchActivityCenter {
             result.append(NotchActivity(id: "event-" + event.id, leading: .symbol("calendar"), trailing: .text(text), tint: tint,
                                         module: .calendar, accessibilityText: event.title + " " + text))
         }
+        if isPageEnabled(.canvas), let canvas = CanvasNotchSummary.activity() { result.append(canvas) }
         let media = NowPlayingService.shared
-        let ai = NotchPreferences.shared.data.showAIUsageWhileBuilding ? AIUsageMonitor.shared.building : []
-        if let current = ai.max(by: { ($0.provider.lastActivity ?? .distantPast) < ($1.provider.lastActivity ?? .distantPast) }) {
-            // While something is being built the usage ring takes the left wing; music keeps the right one.
-            let monitor = AIUsageMonitor.shared
-            let window = monitor.fraction(for: current.name), week = monitor.weekFraction(for: current.name)
-            let tint: Color = current.name == "Claude" ? .orange : .green
-            let trailing: NotchActivity.Trailing
-            if media.isPlaying, NotchPreferences.shared.data.visualizer != .off {
-                trailing = .visualizer
-            } else if let ends = (current.name == "Claude" ? current.provider.blockEnds : current.provider.shortWindowResets), ends > Date() {
-                trailing = .text(NotchFormat.durationShort(ends.timeIntervalSinceNow))
-            } else {
-                trailing = .text(AIUsageFormat.tokens(current.provider.blockTokens > 0 ? current.provider.blockTokens : current.provider.tokensToday))
-            }
-            let spoken = window.map { "\(AIUsageFormat.percent($0))%" } ?? AIUsageFormat.tokens(current.provider.blockTokens)
-            result.append(NotchActivity(id: "ai-" + current.name, leading: .usageRing(week: week, window: window),
-                                        trailing: trailing, tint: tint, module: .developer,
-                                        accessibilityText: String(localized: "\(current.name) usage \(spoken)")))
-        } else if media.isPlaying {
+        if media.isPlaying, isPageEnabled(.media) {
             result.append(NotchActivity(id: "media", leading: .artwork, trailing: NotchPreferences.shared.data.visualizer == .off ? .none : .visualizer,
                                         tint: media.palette.accent, module: .media, accessibilityText: media.track?.title ?? ""))
-        }
-        let texts = MessagesService.shared.totalUnread
-        if texts > 0, NotchPreferences.shared.data.messagesEnabled {
-            result.append(NotchActivity(id: "messages", leading: .symbol("message.fill"), trailing: .text("\(texts)"),
-                                        tint: .green, module: .messages, accessibilityText: String(localized: "\(texts) unread texts")))
-        }
-        if NotificationHub.shared.unread > 0, NotchProfileStore.shared.active.visibleModules.contains(.notifications) {
-            result.append(NotchActivity(id: "notifications", leading: .symbol("bell.badge.fill"), trailing: .text("\(NotificationHub.shared.unread)"),
-                                        tint: .blue, module: .notifications, accessibilityText: String(localized: "\(NotificationHub.shared.unread) notifications")))
         }
         // Keep Awake has no live activity: the menu bar icon already shows it. Its toggle stays on the dashboard.
         return result

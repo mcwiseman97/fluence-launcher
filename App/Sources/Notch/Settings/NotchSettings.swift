@@ -58,9 +58,6 @@ struct NotchSettingsView: View {
                 wellness
                 day
                 focus
-                notifications
-                messages
-                aiUsage
                 NotchDeveloperSettingsSection()
                 NotchWallhavenSettingsSection()
                 NotchJarvisSettingsSection()
@@ -411,103 +408,6 @@ struct NotchSettingsView: View {
         }
     }
 
-    private var aiUsage: some View {
-        Section {
-            Toggle(String(localized: "Show Claude and ChatGPT usage while building"), isOn: binding(\.showAIUsageWhileBuilding))
-                .accessibilityIdentifier("notch-settings-ai-usage")
-            LabeledContent(String(localized: "Claude 5-hour budget")) {
-                HStack {
-                    TextField("", value: binding(\.claudeBlockBudget), format: .number, prompt: Text("0 = no bar"))
-                        .multilineTextAlignment(.trailing).frame(width: 130)
-                        .accessibilityIdentifier("notch-settings-claude-budget")
-                    Text("tokens").foregroundStyle(.secondary)
-                }
-            }
-            let monitor = AIUsageMonitor.shared
-            DisclosureGroup(String(localized: "Sync with Claude's usage panel")) {
-                ClaudeSyncForm().padding(.vertical, 6)
-            }
-            LabeledContent(String(localized: "Claude weekly budget")) {
-                HStack {
-                    TextField("", value: binding(\.claudeWeekBudget), format: .number, prompt: Text("0 = auto"))
-                        .multilineTextAlignment(.trailing).frame(width: 130)
-                        .accessibilityIdentifier("notch-settings-claude-week-budget")
-                    Text("tokens").foregroundStyle(.secondary)
-                }
-            }
-            LabeledContent(String(localized: "Measured from your limits")) {
-                let monitor = AIUsageMonitor.shared
-                Text(monitor.calibratedBlock > 0 || monitor.calibratedWeek > 0
-                     ? String(localized: "5 hours ≈ \(AIUsageFormat.tokens(monitor.calibratedBlock)), week ≈ \(monitor.calibratedWeek > 0 ? AIUsageFormat.tokens(monitor.calibratedWeek) : "–")")
-                     : String(localized: "Not yet, set a budget or hit a limit"))
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent(String(localized: "Claude Code")) {
-                Text(monitor.claude.lastActivity.map { String(localized: "Last active \($0.formatted(.relative(presentation: .named)))") } ?? String(localized: "No sessions found"))
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent(String(localized: "ChatGPT Codex")) {
-                Text(monitor.codex.lastActivity.map { String(localized: "Last active \($0.formatted(.relative(presentation: .named)))") } ?? String(localized: "No sessions found"))
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("AI Usage")
-        } footer: {
-            Text("While Claude Code or the Codex CLI is working, a ring appears beside the notch: the ring is the share of the week used, the number inside is the share of the current 5-hour window. ChatGPT reports both for your plan. Claude doesn't report plan usage on this Mac, so its percentages use the budgets above, or what your last limit hit measured. Read from session files already on this Mac; nothing leaves it.")
-        }
-    }
-
-    private var messages: some View {
-        let service = MessagesService.shared
-        return Section {
-            Toggle(String(localized: "Show texts in the notch"), isOn: binding(\.messagesEnabled))
-                .accessibilityIdentifier("notch-settings-messages")
-            Toggle(String(localized: "Flash new texts beside the notch"), isOn: binding(\.messagesLiveActivity))
-                .disabled(!prefs.data.messagesEnabled)
-                .accessibilityIdentifier("notch-settings-messages-live")
-            if prefs.data.messagesEnabled {
-                LabeledContent(String(localized: "Full Disk Access")) {
-                    HStack {
-                        Text(service.access == .ready ? String(localized: "Allowed") : String(localized: "Needed")).foregroundStyle(.secondary)
-                        if service.access != .ready {
-                            Button(String(localized: "Open Settings")) { MessagesService.openFullDiskAccess() }
-                            Button(String(localized: "Check Again")) { service.recheck() }
-                        }
-                    }
-                }
-                LabeledContent(String(localized: "Contact names")) {
-                    HStack {
-                        Text(service.contactsStatus == .authorized ? String(localized: "Allowed") : String(localized: "Optional")).foregroundStyle(.secondary)
-                        if service.contactsStatus != .authorized {
-                            Button(String(localized: "Allow Contacts")) { service.requestContacts() }
-                        }
-                    }
-                }
-                Button(String(localized: "Automation Settings for Messages")) { MessagesService.openAutomation() }
-            }
-        } header: {
-            Text("Messages")
-        } footer: {
-            Text("Fluence reads texts from the Messages database on this Mac, read-only, with Full Disk Access. Replies go through the Messages app (macOS asks once to let Fluence control it). Contacts is optional and only turns numbers into names. Nothing is saved or sent anywhere else, and message text is never logged. After granting Full Disk Access, quit and reopen Fluence.")
-        }
-    }
-
-    private var notifications: some View {
-        Section {
-            Toggle(String(localized: "Gather notifications in the notch"), isOn: binding(\.captureSystemNotifications))
-                .accessibilityIdentifier("notch-settings-notifications")
-            Stepper(value: binding(\.notificationHistoryLimit), in: 10...500, step: 10) {
-                LabeledContent(String(localized: "Keep the last"), value: "\(prefs.data.notificationHistoryLimit)")
-            }
-            if NotificationHub.shared.needsAccessibility {
-                Button(String(localized: "Open Accessibility Settings")) { WindowManager.requestAccess(); WindowManager.openAccessibilitySettings() }
-            }
-        } header: {
-            Text("Notifications")
-        } footer: {
-            Text("The notch reads the banners macOS shows, through the Accessibility permission, and can close them or reply while they're on screen. The list is kept in memory only and is gone when Fluence quits.")
-        }
-    }
 }
 
 /// Picks a shortcut from the Shortcuts app by name.

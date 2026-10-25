@@ -162,7 +162,28 @@ final class NowPlayingService {
 
     // MARK: Bridge
 
+    /// The notch and the Fluence Dock's now-playing tile read the same service; it runs while either wants it.
+    @ObservationIgnored private var notchWants = false
+    @ObservationIgnored private var dockWants = false
+
     func start() {
+        notchWants = true
+        begin()
+    }
+
+    func stop() {
+        notchWants = false
+        if !dockWants { end() }
+    }
+
+    /// The dock holds the service open while a now-playing tile is on a dock.
+    func setDockLease(_ on: Bool) {
+        guard dockWants != on else { return }
+        dockWants = on
+        if on { begin() } else if !notchWants { end() }
+    }
+
+    private func begin() {
         guard !running else { return }
         running = true
         applySource()
@@ -179,7 +200,7 @@ final class NowPlayingService {
         }
     }
 
-    func stop() {
+    private func end() {
         running = false
         if let terminationObserver { NSWorkspace.shared.notificationCenter.removeObserver(terminationObserver) }
         terminationObserver = nil
@@ -369,8 +390,19 @@ final class NowPlayingService {
         systemTrack = NowPlayingTrack(title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming", duration: 243,
                                       elapsedAtStamp: 61, stamp: Date(), rate: 1, isPlaying: true, bundleID: "com.apple.Music",
                                       pid: 0, artworkID: "fake", source: .system)
-        let size = NSSize(width: 300, height: 300)
+        // `--notch-fake-wide` makes the cover a letterboxed 16:9 thumbnail, as a video site supplies.
+        let wide = CommandLine.arguments.contains("--notch-fake-wide")
+        let size = wide ? NSSize(width: 640, height: 360) : NSSize(width: 300, height: 300)
         let image = NSImage(size: size, flipped: false) { rect in
+            if wide {
+                NSColor.black.setFill(); rect.fill()
+                let band = rect.insetBy(dx: 0, dy: 48)
+                NSGradient(colors: [NSColor(red: 0.95, green: 0.35, blue: 0.55, alpha: 1), NSColor(red: 0.25, green: 0.2, blue: 0.75, alpha: 1)])?
+                    .draw(in: band, angle: -45)
+                NSAttributedString(string: "not even close", attributes: [.font: NSFont.boldSystemFont(ofSize: 40), .foregroundColor: NSColor.white])
+                    .draw(at: NSPoint(x: 40, y: 250))
+                return true
+            }
             NSGradient(colors: [NSColor(red: 0.95, green: 0.35, blue: 0.55, alpha: 1), NSColor(red: 0.25, green: 0.2, blue: 0.75, alpha: 1)])?
                 .draw(in: rect, angle: -45)
             return true

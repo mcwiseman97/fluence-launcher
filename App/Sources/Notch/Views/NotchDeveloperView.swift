@@ -4,11 +4,10 @@ import SwiftUI
 /// Developer tools: Git repositories, Bitbucket pull requests, translation, an AI coding helper, and Bluetooth.
 struct NotchDeveloperView: View {
     enum Tool: String, CaseIterable, Identifiable {
-        case usage, git, bitbucket, translate, ai
+        case git, bitbucket, translate, ai
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .usage: String(localized: "AI Usage")
             case .git: "Git"
             case .bitbucket: "Bitbucket"
             case .translate: String(localized: "Translate")
@@ -17,7 +16,6 @@ struct NotchDeveloperView: View {
         }
         var symbol: String {
             switch self {
-            case .usage: "gauge.with.dots.needle.67percent"
             case .git: "arrow.triangle.branch"
             case .bitbucket: "shippingbox.fill"
             case .translate: "character.bubble.fill"
@@ -26,7 +24,7 @@ struct NotchDeveloperView: View {
         }
     }
 
-    @AppStorage("notchDeveloperTool") private var tool = Tool.usage
+    @AppStorage("notchDeveloperTool") private var tool = Tool.git
     private let bluetooth = BluetoothPower.shared
 
     var body: some View {
@@ -47,7 +45,6 @@ struct NotchDeveloperView: View {
             }
             Group {
                 switch tool {
-                case .usage: NotchAIUsagePanel()
                 case .git: NotchGitPanel()
                 case .bitbucket: NotchBitbucketPanel()
                 case .translate: NotchTranslatePanel()

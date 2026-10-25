@@ -93,7 +93,7 @@ enum NotchPill {
         var result: [NotchPillItem] = []
         let center = NotchActivityCenter.shared
         let media = NowPlayingService.shared
-        if !isSnoozed, media.isPlaying { result.append(.media) }
+        if !isSnoozed, media.isPlaying, center.isPageEnabled(.media) { result.append(.media) }
         if !isSnoozed, let event = center.imminentEvent {
             let text = event.start > Date() ? NotchFormat.relativeShort(to: event.start) : String(localized: "Now")
             result.append(.meeting(id: event.id, text: text, tint: event.colorHex.flatMap(Color.init(notchHex:)) ?? .red))
@@ -248,7 +248,6 @@ struct NotchPillView: View {
                         Image(systemName: symbol).font(.system(size: 7, weight: .bold)).foregroundStyle(activity.tint)
                     }
                 case .image(let image): Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                case .usageRing(let week, let window): NotchUsageRing(week: week, window: window, tint: activity.tint)
                 case .ringing(let symbol): NotchRingingGlyph(symbol: symbol, tint: activity.tint)
                 }
             }

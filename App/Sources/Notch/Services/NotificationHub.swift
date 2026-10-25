@@ -46,7 +46,28 @@ final class NotificationHub {
     @ObservationIgnored private var poll: Timer?
     @ObservationIgnored private var seen: Set<String> = []
 
+    /// The notch and the Fluence Dock's notifications tile read the same hub; it scans while either wants it.
+    @ObservationIgnored private var notchWants = false
+    @ObservationIgnored private var dockWants = false
+
     func start() {
+        notchWants = true
+        begin()
+    }
+
+    func stop() {
+        notchWants = false
+        if !dockWants || !NotchPreferences.shared.data.captureSystemNotifications { end() }
+    }
+
+    /// The dock holds the hub open while a notifications tile is on a dock.
+    func setDockLease(_ on: Bool) {
+        guard dockWants != on else { return }
+        dockWants = on
+        if on { begin() } else if !notchWants { end() }
+    }
+
+    private func begin() {
         guard poll == nil else { return }
         guard NotchPreferences.shared.data.captureSystemNotifications else { return }
         needsAccessibility = !AXIsProcessTrusted()
@@ -60,7 +81,7 @@ final class NotificationHub {
         scan()
     }
 
-    func stop() {
+    private func end() {
         poll?.invalidate()
         poll = nil
         if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
@@ -199,11 +220,7 @@ final class NotificationHub {
         items.insert(item, at: 0)
         let limit = NotchPreferences.shared.data.notificationHistoryLimit
         if items.count > limit { items.removeLast(items.count - limit) }
-        // Texts have their own page and live activity once Messages can be read.
-        if item.source == .system, item.app == "Messages", MessagesService.shared.access == .ready { return }
-        if !NotchDisplays.isShowing(module: .notifications) { unread += 1 }
-        NotchActivityCenter.shared.flash(symbol: item.symbol ?? "bell.badge.fill", text: item.title.isEmpty ? item.app : item.title,
-                                         tint: .blue, duration: 3.5, icon: item.source == .system ? appIcon(for: item) : nil)
+        unread += 1
     }
 
     // MARK: Acting

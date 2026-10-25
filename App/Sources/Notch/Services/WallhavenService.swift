@@ -498,6 +498,7 @@ final class WallhavenThumbnails {
 
     func image(for url: URL) async -> NSImage? {
         guard WallhavenService.isWallhavenHost(url) else { return nil }
+        IdleOffloader.shared.touch("wallhavenImages")
         if let hit = cache.object(forKey: url as NSURL) { return hit }
         guard let (data, response) = try? await session.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
               data.count < 4_000_000, let image = NSImage(data: data) else { return nil }

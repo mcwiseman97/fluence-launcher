@@ -125,7 +125,7 @@ final class NotchScreenAssistant {
 
     var ready: Bool { jarvis.notchJarvisReady }
     var state: JarvisState { jarvis.notchJarvisState }
-    var busy: Bool { capturing || state == .thinking || state == .acting }
+    var busy: Bool { capturing || state == .thinking || state == .acting || state == .speaking }
     var confirmation: JarvisConfirmation? { jarvis.notchJarvisConfirmation }
     var lines: [JarvisLine] {
         let all = jarvis.notchJarvisLines

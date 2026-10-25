@@ -139,11 +139,11 @@ struct NotchDashboardShell: View {
         case .screenTime: NotchScreenTimeView()
         case .health: NotchHealthView()
         case .weather: NotchWeatherView()
-        case .notifications: NotchNotificationsView()
-        case .messages: NotchMessagesView()
+        case .notifications, .messages: EmptyView()   // retired pages
         case .developer: NotchDeveloperView()
         case .wallhaven: NotchWallhavenView()
         case .jarvis: NotchJarvisView()
+        case .canvas: NotchCanvasView()
         }
     }
 }
@@ -192,11 +192,6 @@ private struct NotchTab: View {
                                               : AnyShapeStyle(Color.primary.opacity(hovering ? 0.95 : 0.75)))
                     .shadow(color: .black.opacity(0.5), radius: 1.5, y: 0.5)
                     .frame(width: 16)
-                    .overlay(alignment: .topTrailing) {
-                        if module == .notifications, NotificationHub.shared.unread > 0, NotchProfileStore.shared.active.visibleModules.contains(.notifications) {
-                            Circle().fill(.red).frame(width: 6, height: 6).offset(x: 3, y: -2)
-                        }
-                    }
                 if selected {
                     Text(module.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).fixedSize()
                         .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
@@ -264,7 +259,6 @@ struct NotchNavigationPill: View {
             ForEach(controller.visibleModules) { module in
                 NotchTab(module: module, selected: module == controller.module && controller.openWidgetID == nil, namespace: tabSelection) {
                     withAnimation(FluenceMotion.open) { controller.select(module) }
-                    if module == .notifications { NotificationHub.shared.markRead() }
                 }
                 .frame(maxWidth: .infinity)
             }

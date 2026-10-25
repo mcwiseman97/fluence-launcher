@@ -65,7 +65,7 @@ struct NotchProfile: Codable, Identifiable, Equatable, Sendable {
     var name: String
     var symbol = "person.crop.circle"
     var modules: [NotchModuleID] = NotchModuleID.defaultOrder
-    var hiddenModules: Set<NotchModuleID> = []
+    var hiddenModules: Set<NotchModuleID> = NotchModuleID.offByDefault
     var defaultModule = NotchModuleID.dashboard
     var rememberLastModule = true
     /// Dock widget ids for the four dashboard slots; empty strings are empty slots.
@@ -113,8 +113,12 @@ struct NotchProfile: Codable, Identifiable, Equatable, Sendable {
     /// Every module appears exactly once in the order, new modules join at the end, and there are four slots.
     mutating func normalize() {
         var seen = Set<NotchModuleID>()
-        modules = modules.filter { seen.insert($0).inserted }
-        modules += NotchModuleID.allCases.filter { !seen.contains($0) }
+        modules = modules.filter { !NotchModuleID.retired.contains($0) && seen.insert($0).inserted }
+        hiddenModules.subtract(NotchModuleID.retired)
+        // A page added in an update joins at the end, and stays off if it is one that starts off.
+        let added = NotchModuleID.allCases.filter { !seen.contains($0) }
+        modules += added
+        hiddenModules.formUnion(added.filter { NotchModuleID.offByDefault.contains($0) })
         if visibleModules.isEmpty { hiddenModules.remove(.dashboard) }
         if !visibleModules.contains(defaultModule) { defaultModule = visibleModules.first ?? .dashboard }
         widgetSlots = Array((widgetSlots + Array(repeating: "", count: 4)).prefix(4))

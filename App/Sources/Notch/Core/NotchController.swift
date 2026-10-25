@@ -531,7 +531,6 @@ final class NotchController {
             return
         }
         withAnimation(FluenceMotion.open) { select(modules[target]) }
-        if modules[target] == .notifications { NotificationHub.shared.markRead() }
         if prefs.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
     }
 

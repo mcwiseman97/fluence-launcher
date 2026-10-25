@@ -57,6 +57,10 @@ final class AudioSpectrum {
     /// Ticks per second: full rate only for the live analysis, half for the made-up animation, and a crawl when silent.
     @ObservationIgnored private var rate: Double = 30
     @ObservationIgnored private var failedBundles: Set<String> = []
+    /// Audio processes the open tap listens to, and how long the live analysis has been silent while media plays.
+    @ObservationIgnored private var tappedProcesses: [AudioObjectID] = []
+    @ObservationIgnored private var silentFor: Double = 0
+    @ObservationIgnored private var ticks = 0
 
     /// Views that draw the visualizer register while they are on screen, so nothing runs when nobody is looking.
     func attach() {
@@ -88,21 +92,41 @@ final class AudioSpectrum {
         let prefs = NotchPreferences.shared.data
         let playing = media.isPlaying
         let bundle = media.track?.source == .system ? media.track?.bundleID : nil
+        ticks += 1
         if prefs.liveAudioVisualizer, playing, let bundle {
-            if tappedBundle != bundle, !failedBundles.contains(bundle) { startTap(for: bundle) }
+            if tappedBundle != bundle, !failedBundles.contains(bundle) {
+                startTap(for: bundle)
+            } else if tappedBundle == bundle, ticks % max(Int(rate), 1) == 0, Self.audioProcesses(for: bundle) != tappedProcesses {
+                // Browsers play from helper processes that come and go with tabs; follow them.
+                startTap(for: bundle)
+            }
         } else if tap != 0 {
             stopTap()
         }
         var target = [Float](repeating: 0, count: Self.bandCount)
         if playing {
-            if isLive, let live = analyze() { target = live } else { target = synthetic() }
+            if isLive, let live = analyze() {
+                // A tap that hears nothing while the system says audio is playing (a browser tab in a process the tap
+                // doesn't cover) falls back to the gentle animation rather than sitting flat.
+                silentFor = (live.max() ?? 0) < 0.05 ? silentFor + 1.0 / rate : 0
+                target = silentFor > 1.5 ? synthetic() : live
+            } else {
+                silentFor = 0
+                target = synthetic()
+            }
+        } else {
+            silentFor = 0
         }
         // Rise fast, fall slowly, like a level meter.
-        for index in bands.indices {
-            let current = bands[index], next = target[index]
-            bands[index] = next > current ? current + (next - current) * 0.6 : current + (next - current) * 0.18
+        var updated = bands
+        for index in updated.indices {
+            let current = updated[index], next = target[index]
+            let value = next > current ? current + (next - current) * 0.6 : current + (next - current) * 0.18
+            updated[index] = value < 0.001 ? 0 : value
         }
-        let desired: Double = !playing && !(bands.contains { $0 > 0.01 }) ? 4 : (isLive ? 30 : 15)
+        // Silent and settled: leave `bands` alone so nothing that draws it is invalidated.
+        if playing || updated != bands { bands = updated }
+        let desired: Double = !playing && !(bands.contains { $0 > 0.01 }) ? 1.5 : (isLive ? 30 : 15)
         if desired != rate {
             // The synthetic motion keeps its pace when the tick rate changes.
             rate = desired
@@ -159,13 +183,15 @@ final class AudioSpectrum {
     private func startTap(for bundleID: String) {
         stopTap()
         tappedBundle = bundleID
-        guard let group = AudioApplication.discover().first(where: { $0.id == bundleID }), !group.processes.isEmpty else {
+        let processes = Self.audioProcesses(for: bundleID)
+        guard !processes.isEmpty else {
             // The player isn't producing audio through Core Audio yet; try again on its next change.
             tappedBundle = nil
             return
         }
+        tappedProcesses = processes
         do {
-            let description = CATapDescription(stereoMixdownOfProcesses: group.processes)
+            let description = CATapDescription(stereoMixdownOfProcesses: processes)
             description.name = "Fluence Notch Visualizer"
             description.isPrivate = true
             description.muteBehavior = .unmuted
@@ -195,6 +221,13 @@ final class AudioSpectrum {
             problem = error.localizedDescription
             stopTap()
         }
+    }
+
+    /// The app's audio processes, only the ones outputting sound when any are (a browser has many idle helpers).
+    private static func audioProcesses(for bundleID: String) -> [AudioObjectID] {
+        guard let group = AudioApplication.discover().first(where: { $0.id == bundleID }) else { return [] }
+        guard group.active else { return group.processes }
+        return group.processes.filter { HAL.uint($0, kAudioProcessPropertyIsRunningOutput) == 1 }
     }
 
     /// Built outside the main actor: Core Audio calls it on its own queue.

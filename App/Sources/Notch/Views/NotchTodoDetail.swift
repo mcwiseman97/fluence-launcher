@@ -12,6 +12,7 @@ struct NotchTodoDetail: View {
     @State private var loaded = false
     @State private var saving = false
     @State private var problem: String?
+    @State private var holding = false
     @FocusState private var notesFocused: Bool
 
     var body: some View {
@@ -56,6 +57,11 @@ struct NotchTodoDetail: View {
         }
         .onAppear {
             if let existing = reminders.notchDraft(for: id) { draft = existing; loaded = true }
+            // Keep the notch open until the to-do is saved or dismissed, so picking a board list can't lose the edit.
+            if !holding { holding = true; NotchController.shared.holdCount += 1 }
+        }
+        .onDisappear {
+            if holding { holding = false; NotchController.shared.holdCount -= 1 }
         }
     }
 

@@ -317,7 +317,9 @@ final class NotchAppsBridge: NotchAppsSource {
 
 extension DockBarController: NotchWidgetSource {
     /// Widgets that make sense in a slot: everything except folder tiles, which belong to the Dock.
-    var notchWidgets: [DockWidget] { allWidgets().filter { !$0.id.hasPrefix("folder:") } }
+    var notchWidgets: [DockWidget] {
+        allWidgets().filter { !$0.id.hasPrefix("folder:") && !BuiltInDockWidgets.dockOnlyIDs.contains($0.id) }
+    }
 }
 
 // MARK: - AI (the providers set up in Settings → Ask AI, keys from the Keychain)

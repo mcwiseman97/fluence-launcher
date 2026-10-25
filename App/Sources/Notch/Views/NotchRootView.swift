@@ -184,9 +184,6 @@ struct NotchStripView: View {
                     .frame(width: notchHeight - 12, height: notchHeight - 12)
                 case .image(let image):
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: notchHeight - 10, height: notchHeight - 10)
-                case .usageRing(let week, let window):
-                    NotchUsageRing(week: week, window: window, tint: activity.tint)
-                        .frame(width: notchHeight - 6, height: notchHeight - 6)
                 case .ringing(let symbol):
                     NotchRingingGlyph(symbol: symbol, tint: activity.tint)
                         .frame(width: notchHeight - 8, height: notchHeight - 8)
@@ -257,8 +254,14 @@ struct NotchPeekView: View {
     @MainActor static var showsLiveContent: Bool {
         if NotchActivityCenter.shared.call != nil { return true }
         let media = NowPlayingService.shared
-        if !media.isPlaying, NotchPreferences.shared.data.showAIUsageWhileBuilding, !AIUsageMonitor.shared.building.isEmpty { return true }
-        return media.track != nil && NotchPreferences.shared.data.peekTransportOnHover
+        return showsTrack
+    }
+
+    /// The live rows belong to their pages: with Media switched off in the profile, the peek falls back to the
+    /// clock-and-weather summary.
+    @MainActor private static var showsTrack: Bool {
+        NowPlayingService.shared.track != nil && NotchPreferences.shared.data.peekTransportOnHover
+            && NotchActivityCenter.shared.isPageEnabled(.media)
     }
 
     var body: some View {
@@ -276,29 +279,7 @@ struct NotchPeekView: View {
                     NotchIconButton(symbol: "phone.fill", label: String(localized: "Accept"), size: 34, tint: .green, filled: true,
                                     identifier: "peek-call-accept") { NotificationHub.shared.respondToCall(accept: true) }
                 }
-            } else if !media.isPlaying, NotchPreferences.shared.data.showAIUsageWhileBuilding, !AIUsageMonitor.shared.building.isEmpty {
-                HStack(spacing: 18) {
-                    ForEach(AIUsageMonitor.shared.building, id: \.name) { item in
-                        let fraction = AIUsageMonitor.shared.fraction(for: item.name)
-                        let tint: Color = item.name == "Claude" ? .orange : .green
-                        HStack(spacing: 8) {
-                            Image(systemName: item.symbol).foregroundStyle(tint).font(.system(size: 13, weight: .semibold))
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(item.name).font(.system(size: 12, weight: .semibold))
-                                    Text(fraction.map { "\(AIUsageFormat.percent($0))%" }
-                                         ?? AIUsageFormat.tokens(item.provider.blockTokens > 0 ? item.provider.blockTokens : item.provider.tokensToday))
-                                        .font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(tint)
-                                }
-                                UsageBar(fraction: fraction ?? 0, tint: tint).frame(width: 90)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Text("Building").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.primary.opacity(0.55))
-                }
-                .onTapGesture { NotchController.shared.expand(to: .developer) }
-            } else if let track = media.track, NotchPreferences.shared.data.peekTransportOnHover {
+            } else if Self.showsTrack, let track = media.track {
                 HStack(spacing: 10) {
                     NotchArtwork(size: 34, corner: 7)
                     VStack(alignment: .leading, spacing: 1) {
@@ -382,33 +363,6 @@ struct NotchRingingGlyph: View {
                     .rotationEffect(.degrees(sin(t * 28) * (sin(t * 3) > 0 ? 14 : 0)))
             }
         }
-        .accessibilityHidden(true)
-    }
-}
-
-/// Usage at a glance: the ring is how much of the week is used, the percentage inside is how much of the current
-/// window (the 5 hours) is used. A missing yardstick leaves the ring empty and shows a dash.
-struct NotchUsageRing: View {
-    let week: Double?
-    let window: Double?
-    let tint: Color
-    var lineWidth: CGFloat = 2.5
-
-    var body: some View {
-        let used = min(max(week ?? 0, 0), 1)
-        ZStack {
-            Circle().stroke(tint.opacity(0.22), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: used)
-                .stroke(used > 0.9 ? Color.red : used > 0.75 ? Color.yellow : tint,
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            let percent = window.map { AIUsageFormat.percent($0) }
-            Text(percent.map(String.init) ?? "–")
-                .font(.system(size: (percent ?? 0) >= 100 ? 7.5 : 8.5, weight: .bold, design: .rounded)).monospacedDigit()
-                .minimumScaleFactor(0.6).lineLimit(1)
-                .padding(lineWidth + 1)
-        }
-        .animation(FluenceMotion.value, value: used)
         .accessibilityHidden(true)
     }
 }

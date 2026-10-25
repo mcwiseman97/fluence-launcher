@@ -218,7 +218,8 @@ struct NotchArtwork: View {
     var body: some View {
         Group {
             if let artwork = media.artwork {
-                Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                // Letterbox bars baked into the picture are trimmed and the rest is cropped to a square.
+                Image(nsImage: DockArtCache.art(for: artwork)?.square ?? artwork).resizable().aspectRatio(contentMode: .fill)
             } else if let icon = media.playerIcon {
                 Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).padding(size * 0.08)
             } else {

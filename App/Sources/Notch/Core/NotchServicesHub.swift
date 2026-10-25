@@ -25,11 +25,8 @@ final class NotchServicesHub {
         NotchActivityCenter.shared.start()
         NowPlayingService.shared.start()
         NotchLiveMonitor.shared.start()
-        if prefs.showAIUsageWhileBuilding { AIUsageMonitor.shared.start() }
         WellnessStore.shared.start()
         services.usage.notchStart()
-        if prefs.captureSystemNotifications { NotificationHub.shared.start() }
-        if prefs.messagesEnabled { MessagesService.shared.start() }
         if WeatherService.shared.hasPlace { WeatherService.shared.start() }
         NotchTodoTrash.shared.purge()
         BluetoothPower.shared.refresh()
@@ -55,11 +52,8 @@ final class NotchServicesHub {
         NotchActivityCenter.shared.stop()
         NowPlayingService.shared.stop()
         NotchLiveMonitor.shared.stop()
-        AIUsageMonitor.shared.stop()
         DirectPlayerService.shared.detach()
         WellnessStore.shared.stop()
-        NotificationHub.shared.stop()
-        MessagesService.shared.stop()
         WeatherService.shared.stop()
         FocusBridge.shared.setFocus(false, reason: .event)
     }
@@ -70,16 +64,10 @@ final class NotchServicesHub {
         guard running else { return }
         let prefs = NotchPreferences.shared.data
         if quiet {
-            AIUsageMonitor.shared.stop()
-            NotificationHub.shared.stop()
-            MessagesService.shared.stop()
             WeatherService.shared.stop()
             minuteTimer?.invalidate()
             minuteTimer = nil
         } else {
-            if prefs.showAIUsageWhileBuilding { AIUsageMonitor.shared.start() }
-            if prefs.captureSystemNotifications { NotificationHub.shared.start() }
-            if prefs.messagesEnabled { MessagesService.shared.start() }
             if WeatherService.shared.hasPlace { WeatherService.shared.start() }
             refreshMinute()
             let timer = Timer(timeInterval: 60, repeats: true) { _ in
@@ -93,16 +81,7 @@ final class NotchServicesHub {
 
     func preferencesChanged(from old: NotchSettingsData, to new: NotchSettingsData) {
         guard running else { return }
-        if new.showAIUsageWhileBuilding != old.showAIUsageWhileBuilding {
-            if new.showAIUsageWhileBuilding { AIUsageMonitor.shared.start() } else { AIUsageMonitor.shared.stop() }
-        }
         if new.mediaSource != old.mediaSource { NowPlayingService.shared.applySource() }
-        if new.captureSystemNotifications != old.captureSystemNotifications {
-            if new.captureSystemNotifications { NotificationHub.shared.start() } else { NotificationHub.shared.stop() }
-        }
-        if new.messagesEnabled != old.messagesEnabled {
-            if new.messagesEnabled { MessagesService.shared.start() } else { MessagesService.shared.stop() }
-        }
         if new.weatherLatitude != old.weatherLatitude || new.weatherLongitude != old.weatherLongitude
             || new.weatherUsesCurrentLocation != old.weatherUsesCurrentLocation || new.temperatureUnit != old.temperatureUnit {
             if WeatherService.shared.hasPlace { WeatherService.shared.start(); WeatherService.shared.refresh() } else { WeatherService.shared.stop() }
