@@ -35,6 +35,7 @@ final class AppearanceSchedule {
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             FeatureMeter.shared.time(.appearanceSchedule) { MainActor.assumeIsolated { AppearanceSchedule.shared.evaluate() } }
         }
+        timer?.tolerance = 10
     }
 
     private func evaluate() {

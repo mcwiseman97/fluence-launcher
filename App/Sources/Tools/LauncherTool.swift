@@ -25,6 +25,11 @@ struct LauncherTool: Identifiable, Hashable {
     /// When set, choosing the tool runs this at once instead of opening its screen.
     var directAction: (@MainActor () -> Void)?
     var options: (@MainActor () -> AnyView)?
+    /// What Jarvis can do with this tool, beyond opening its screen (which every tool allows by name). Each command is
+    /// picked up by Jarvis the moment the tool is in `ToolRegistry`, with no other list to edit.
+    var jarvis: [JarvisToolCommand] = []
+    /// How much room the launcher gives the screen. Assigned in `ToolRegistry.panelSizes`; the default keeps the standard panel.
+    var panelSize: LauncherPanelSize = .standard
 
     static func == (lhs: LauncherTool, rhs: LauncherTool) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -75,13 +80,34 @@ final class ToolSettings {
 
 @MainActor
 enum ToolRegistry {
-    static let tools: [LauncherTool] = [
+    static let tools: [LauncherTool] = definitions.map { tool in
+        var tool = tool
+        tool.panelSize = panelSizes[tool.id] ?? .standard
+        return tool
+    }
+
+    /// Tools whose screens need more than the standard panel; every other tool stays at 720 × 460.
+    private static let panelSizes: [String: LauncherPanelSize] = {
+        var sizes: [String: LauncherPanelSize] = [:]
+        func set(_ size: LauncherPanelSize, _ ids: [String]) { for id in ids { sizes[id] = size } }
+        set(.large, ["disk-explorer", "whiteboard"])
+        set(.wide, ["wd-css", "wd-html", "wd-js", "wd-api", "wd-responsive", "wd-mock", "wd-codeaudit", "wd-audit",
+                    "wd-perf", "wd-images", "wd-svg", "wd-forms"])
+        set(.wide, ["canvas"])
+        set(.medium, ["web-dev-toolkit", "wd-ref", "wd-snippets", "wd-text", "wd-regex", "wd-json"])
+        set(.document, ["markdown"])
+        set(.slight, ["clipboard", "notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
+        return sizes
+    }()
+
+    private static let definitions: [LauncherTool] = [
         .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .reader, .canvas,
+        .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }

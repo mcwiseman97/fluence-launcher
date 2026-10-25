@@ -77,13 +77,6 @@ public enum ShortcutRules {
         if set == [.shift] && !KeyNames.functionKeys.contains(shortcut.keyCode) {
             return .invalid("⇧ alone types capital letters. Add ⌘, ⌥ or ⌃.")
         }
-        // ⌘ or ⌘⇧ with a letter is an app shortcut (copy, paste, new window…). ⌘⇧ with a digit is allowed: it is
-        // where screenshot shortcuts live, and apps rarely use it.
-        let name = KeyNames.name(for: shortcut.keyCode)
-        if set == [.command] || set == [.command, .shift], name.count == 1, let first = name.first,
-           first.isLetter || (first.isNumber && set == [.command]) {
-            return .invalid("⌘ with a letter is an app shortcut. Add ⌥ or ⌃.")
-        }
         return nil
     }
 

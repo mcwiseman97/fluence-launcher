@@ -66,6 +66,7 @@ final class JarvisDictation {
 
     private func start(send: Bool) async {
         let agent = JarvisAgent.shared
+        if agent.state == .speaking { agent.stop() }
         guard !isListening, !starting, !agent.isBusy else { return }
         starting = true
         defer { starting = false }
@@ -326,7 +327,8 @@ enum JarvisApprovals {
 
     /// Programs whose approval is only ever for the exact command, never for the program in general.
     private static let exactOnly: Set<String> = ["rm", "mv", "sudo", "dd", "chmod", "chown", "kill", "killall", "pkill", "curl", "wget", "ssh", "scp",
-                                                 "diskutil", "launchctl", "osascript", "defaults", "security", "networksetup", "pmset", "shutdown", "reboot"]
+                                                 "diskutil", "launchctl", "osascript", "defaults", "security", "networksetup", "pmset", "shutdown", "reboot",
+                                                 "env", "xargs", "sh", "bash", "zsh", "python", "python3", "node", "ruby", "perl", "find", "eval", "exec", "nohup", "open", "tee", "ditto", "cp", "rsync", "ln", "tccutil", "csrutil"]
 
     /// What an approval covers. Most things cover the same kind of request, not just the identical wording: a shell
     /// program (and its subcommand for git, brew and the like), a script by name, an app by name.
@@ -336,9 +338,13 @@ enum JarvisApprovals {
             return "run_script|" + (args["name"] ?? "").lowercased()
         case "run_shell":
             let command = (args["command"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let compound = command.contains("|") || command.contains(";") || command.contains("&&") || command.contains("`") || command.contains("$(") || command.contains(">")
+            // Anything beyond plain words, paths and simple flags (newlines, `&`, `<`, `$`, quotes, globs, braces, subshells...)
+            // is only ever approved for that exact command, so an approval for `ls` can't be stretched to `ls x\nrm -rf ~`.
+            let plain = command.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || " _./:=@%+,-".unicodeScalars.contains($0)) }
             let words = command.split(separator: " ").map(String.init)
-            guard !compound, let program = words.first, !exactOnly.contains(program) else { return "run_shell|exact|" + command }
+            guard plain, let first = words.first, !exactOnly.contains((first as NSString).lastPathComponent),
+                  !first.contains("/") else { return "run_shell|exact|" + command }
+            let program = first
             let withSub = ["git", "brew", "npm", "pnpm", "yarn", "pip", "pip3", "cargo", "swift", "xcodebuild", "docker", "make"]
             if withSub.contains(program), words.count > 1, !words[1].hasPrefix("-") { return "run_shell|\(program) \(words[1])" }
             return "run_shell|\(program)"

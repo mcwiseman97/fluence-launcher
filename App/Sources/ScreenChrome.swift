@@ -53,12 +53,13 @@ struct ConfirmCard: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .themedButton()
+                    .themedButton(prominent: question.cancelsOnReturn)
+                    .modifier(DefaultActionIf(question.cancelsOnReturn))
                     .accessibilityIdentifier("confirm-cancel")
                 Button(question.confirmTitle, action: confirm)
                     .themedButton(prominent: true)
                     .tint(.red)
-                    .keyboardShortcut(.defaultAction)
+                    .modifier(DefaultActionIf(!question.cancelsOnReturn))
                     .accessibilityIdentifier("confirm-ok")
             }
         }
@@ -71,9 +72,19 @@ struct ConfirmCard: View {
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
-        .onKeyPress(.return) { confirm(); return .handled }
+        .onKeyPress(.return) { question.cancelsOnReturn ? cancel() : confirm(); return .handled }
         .onKeyPress(.escape) { cancel(); return .handled }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(question.title)
+    }
+}
+
+/// Makes a button the Return-key default only when `isDefault`.
+private struct DefaultActionIf: ViewModifier {
+    let isDefault: Bool
+    init(_ isDefault: Bool) { self.isDefault = isDefault }
+
+    func body(content: Content) -> some View {
+        if isDefault { content.keyboardShortcut(.defaultAction) } else { content }
     }
 }

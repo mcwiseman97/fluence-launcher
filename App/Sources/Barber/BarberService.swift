@@ -81,7 +81,16 @@ final class BarberService: NSObject {
     // MARK: Internals
 
     @ObservationIgnored private let defaults = UserDefaults.standard
+    /// The two primary items are interchangeable: whichever sits right of the other is the chevron, the left one
+    /// is stretched to hide icons. Which is which is read from their places, so no order can strand the chevron.
     @ObservationIgnored private var chevronItem: NSStatusItem?
+    @ObservationIgnored private var swapped = UserDefaults.standard.bool(forKey: "barberSwapped")
+    @ObservationIgnored private var generation = UserDefaults.standard.integer(forKey: "barberGeneration")
+    /// Everything is showing until the next toggle, whatever the always-hidden divider says.
+    @ObservationIgnored private var showingAll = false
+    @ObservationIgnored private var repairing = false
+    private var glyphItem: NSStatusItem? { swapped ? dividerItem : chevronItem }
+    private var spanItem: NSStatusItem? { swapped ? chevronItem : dividerItem }
     @ObservationIgnored private var dividerItem: NSStatusItem?
     @ObservationIgnored private var alwaysItem: NSStatusItem?
     @ObservationIgnored private var holds = 0
@@ -151,6 +160,7 @@ final class BarberService: NSObject {
                     NSLog("barber: moved %@ to %@ -> now %@, notice %@", item.id, zone.rawValue, zones[item.id]?.rawValue ?? "?", notice ?? "none")
                 } else { NSLog("barber: move: unknown item or zone %@", step as CVarArg) }
             case "menuopen": NSLog("barber: menu open = %d, collapsed = %d", BarberScanner.menuIsOpen() ? 1 : 0, isCollapsed ? 1 : 0)
+            case "showall": showAllNow(); NSLog("barber: showing all")
             case "collapse": collapse(); NSLog("barber: collapsed")
             case "reveal": reveal(); NSLog("barber: revealed")
             case "press":
@@ -160,21 +170,51 @@ final class BarberService: NSObject {
         }
     }
 
-    /// Puts every icon back: the items are removed, so nothing is left pushing anything out of the bar.
+    /// Puts every icon back. The items disappear with the process, so nothing is left pushing anything out of the
+    /// bar. They are not removed here on purpose: removing a status item makes macOS forget where it sat, and the
+    /// next launch would put the chevron and divider back at the far left of the bar.
     func shutdown() {
         timer?.invalidate()
-        removeItems()
+        spanItem?.length = Self.narrow
+        alwaysItem?.length = Self.narrow
     }
 
     // MARK: Showing and hiding
 
     func toggle() {
         guard enabled else { openSettings(); return }
-        if isCollapsed { reveal() } else { collapse() }
+        if isCollapsed && !showingAll { reveal() } else { collapse() }
+    }
+
+    /// Brings every icon back, always-hidden ones included, and keeps them there until the next toggle.
+    func showAllNow() {
+        guard enabled else { return }
+        showingAll = true
+        isCollapsed = false
+        revealedAt = Date()
+        apply()
+    }
+
+    /// Starts Barber over: new items with no saved places, no remembered zones, everything showing. Icons that
+    /// were hidden to the left of the old chevron are shown again.
+    func resetBarber() {
+        removeItems()
+        generation += 1
+        defaults.set(generation, forKey: "barberGeneration")
+        swapped = false
+        defaults.set(false, forKey: "barberSwapped")
+        zones = [:]; inventory = []; inventoryDate = nil
+        defaults.removeObject(forKey: "barberZones")
+        showingAll = true
+        isCollapsed = false
+        notice = nil
+        apply()
+        Task { await refreshInventory() }
     }
 
     func reveal(byHover: Bool = false) {
         guard enabled, isCollapsed else { return }
+        showingAll = false
         isCollapsed = false
         revealedAt = Date()
         revealedByHover = byHover
@@ -184,7 +224,8 @@ final class BarberService: NSObject {
     }
 
     func collapse() {
-        guard enabled, !isCollapsed else { return }
+        guard enabled, !isCollapsed || showingAll else { return }
+        showingAll = false
         isCollapsed = true
         revealedByHover = false
         apply()
@@ -233,9 +274,10 @@ final class BarberService: NSObject {
             return
         }
         ensureItems()
+        configureRoles()
         let collapsed = effectivelyCollapsed
-        dividerItem?.length = collapsed ? dividerWidth : Self.narrow
-        alwaysItem?.length = (alwaysItem != nil && !collapsed && !busy && !peeking && holds == 0) ? dividerWidth : Self.narrow
+        spanItem?.length = repairing ? 26 : (collapsed ? dividerWidth : Self.narrow)
+        alwaysItem?.length = (alwaysItem != nil && !collapsed && !busy && !peeking && holds == 0 && !showingAll) ? dividerWidth : Self.narrow
         refreshChevron()
         startTimer()
         syncMonitors()
@@ -245,22 +287,16 @@ final class BarberService: NSObject {
     private func ensureItems() {
         if chevronItem == nil {
             // Created first, so it sits rightmost; the dividers then land to its left.
+            let suffix = generation == 0 ? "" : "\(generation)"
             let chevron = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            chevron.autosaveName = "BarberChevron"
+            chevron.autosaveName = "BarberChevron" + suffix
             chevron.behavior = []
-            if let button = chevron.button {
-                button.target = self
-                button.action = #selector(chevronClicked(_:))
-                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-                button.setAccessibilityIdentifier(BarberScanner.chevronIdentifier)
-                button.setAccessibilityLabel("Barber: show or hide menu bar icons")
-            }
+            chevron.button?.setAccessibilityIdentifier(BarberScanner.chevronIdentifier)
             chevronItem = chevron
             let divider = NSStatusBar.system.statusItem(withLength: Self.narrow)
-            divider.autosaveName = "BarberDivider"
+            divider.autosaveName = "BarberDivider" + suffix
             divider.behavior = []
             divider.button?.setAccessibilityIdentifier(BarberScanner.dividerIdentifier)
-            divider.button?.setAccessibilityLabel("Barber divider")
             dividerItem = divider
         }
         let wantsAlways = zones.values.contains(.alwaysHidden) || creatingAlways
@@ -282,23 +318,55 @@ final class BarberService: NSObject {
         chevronItem = nil; dividerItem = nil; alwaysItem = nil
     }
 
+    /// Gives the clickable chevron behaviour to whichever primary item is currently the right one.
+    private func configureRoles() {
+        for (item, isGlyph) in [(chevronItem, !swapped), (dividerItem, swapped)] {
+            guard let button = item?.button else { continue }
+            if isGlyph {
+                button.target = self
+                button.action = #selector(chevronClicked(_:))
+                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+                button.setAccessibilityLabel("Barber: show or hide menu bar icons")
+            } else {
+                button.target = nil
+                button.action = nil
+                button.image = nil
+                button.toolTip = nil
+                button.setAccessibilityLabel("Barber divider")
+            }
+        }
+    }
+
+    /// Draws the chevron. It is never taken out of the bar (macOS puts a returning item back at a new place); to
+    /// hide it, it shrinks to nothing. While Barber is paused on a large display it stays as a dimmed marker.
     private func refreshChevron() {
-        guard let chevron = chevronItem else { return }
+        guard let glyph = glyphItem, let button = glyph.button else { return }
         let nothingHidden = hiddenCount == 0 && inventoryDate != nil
-        let hideIt = (largeDisplayActive || (hideChevronWhenEmpty && nothingHidden)) && !commandDown
-        chevron.isVisible = !hideIt
-        let hidden = isCollapsed && !largeDisplayActive
-        let image = NSImage(systemSymbolName: chevronStyle.symbol(hidden: hidden), accessibilityDescription: "Barber")
+        let hideIt = hideChevronWhenEmpty && nothingHidden && !commandDown && !largeDisplayActive
+        let paused = largeDisplayActive
+        let hidden = isCollapsed && !paused
+        glyph.length = hideIt ? Self.narrow : NSStatusItem.variableLength
+        let image = hideIt ? nil : NSImage(systemSymbolName: chevronStyle.symbol(hidden: hidden), accessibilityDescription: "Barber")
         image?.isTemplate = true
-        chevron.button?.image = image
-        chevron.button?.toolTip = hidden ? "Barber: click to show hidden menu bar icons" : "Barber: click to hide menu bar icons"
+        button.image = image
+        button.appearsDisabled = paused
+        button.toolTip = paused ? "Barber is paused on this large display, so every icon is showing."
+            : (hidden ? "Barber: click to show hidden menu bar icons" : "Barber: click to hide menu bar icons")
+    }
+
+    /// Reads which primary item is on the right and gives it the chevron's job.
+    private func adoptRoles(from snapshot: BarberSnapshot) {
+        guard snapshot.chevron != nil, snapshot.divider != nil, snapshot.swapped != swapped else { return }
+        swapped = snapshot.swapped
+        defaults.set(swapped, forKey: "barberSwapped")
+        apply()
     }
 
     // MARK: Chevron
 
     @objc private func chevronClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true || largeDisplayActive {
             showMenu(from: sender)
         } else {
             toggle()
@@ -319,6 +387,9 @@ final class BarberService: NSObject {
             for item in always { menu.addItem(menuItem(for: item)) }
         }
         menu.addItem(.separator())
+        let all = NSMenuItem(title: "Show All Icons Now", action: #selector(menuShowAll), keyEquivalent: "")
+        all.target = self
+        menu.addItem(all)
         let settings = NSMenuItem(title: "Barber Settings…", action: #selector(openSettings), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
@@ -351,6 +422,7 @@ final class BarberService: NSObject {
     }
 
     @objc private func menuToggle() { toggle() }
+    @objc private func menuShowAll() { showAllNow() }
     @objc private func menuOpen(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let item = inventory.first(where: { $0.id == id }) else { return }
         Task { await open(item) }
@@ -394,7 +466,7 @@ final class BarberService: NSObject {
             if trusted { Task { await refreshInventory() } }
         }
         if (dividerItem?.length ?? 0) != (effectivelyCollapsed ? dividerWidth : Self.narrow) { apply() }
-        guard !isCollapsed, holds == 0, !peeking, !busy else { return }
+        guard !isCollapsed, !showingAll, holds == 0, !peeking, !busy else { return }
         if autoHide, !revealedByHover || hoverDelay == 0, Date().timeIntervalSince(revealedAt) >= hideAfter, !BarberScanner.menuIsOpen() {
             collapse()
         }
@@ -455,6 +527,8 @@ final class BarberService: NSObject {
         if arranged { busy = true; apply(); try? await Task.sleep(for: .milliseconds(450)) }
         let snapshot = await Task.detached { BarberScanner.scan() }.value
         if arranged { busy = false; apply() }
+        adoptRoles(from: snapshot)
+        if arranged, await repairLayout(snapshot) { return }
         guard let chevron = snapshot.chevron else { return }
         notice = chevronHidden(chevron) ? "macOS has no room for Barber's chevron, so it is out of sight. Quit a menu bar app, or hold ⌘ and drag an icon away, to make room." : nil
         var result: [String: BarberZone] = [:]
@@ -471,6 +545,31 @@ final class BarberService: NSObject {
         inventoryDate = Date()
         defaults.set(result.mapValues(\.rawValue), forKey: "barberZones")
         refreshChevron()
+    }
+
+    /// The divider belongs right beside the chevron, with the hidden icons to its left. If other icons sit between the
+    /// two (macOS forgot where the divider was), it is Command-dragged back, with the pointer hidden. Returns true
+    /// when it moved something, after which the inventory is read again.
+    private func repairLayout(_ snapshot: BarberSnapshot) async -> Bool {
+        guard !repairing, accessibilityTrusted, let span = snapshot.divider, let glyph = snapshot.chevron else { return false }
+        let between = snapshot.items.filter { $0.frame.minX >= span.maxX - 1 && $0.frame.maxX <= glyph.minX + 1 }
+        guard !between.isEmpty else { return false }
+        repairing = true
+        defer { repairing = false }
+        busy = true
+        apply()   // while repairing, the divider is wide enough to grab
+        try? await Task.sleep(for: .milliseconds(450))
+        for attempt in 0..<2 {
+            let now = await Task.detached { BarberScanner.scan() }.value
+            guard let grab = now.divider, let target = now.chevron else { break }
+            if now.items.filter({ $0.frame.minX >= grab.maxX - 1 && $0.frame.maxX <= target.minX + 1 }).isEmpty { break }
+            await BarberScanner.commandDrag(from: CGPoint(x: grab.midX, y: grab.midY), to: CGPoint(x: target.minX - 2 - CGFloat(attempt) * 4, y: grab.midY))
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+        busy = false
+        apply()
+        await refreshInventory(arranged: false)
+        return true
     }
 
     /// True when the chevron has been squeezed off the bar or sits behind the display's notch.

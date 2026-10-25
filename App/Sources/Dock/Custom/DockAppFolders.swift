@@ -64,7 +64,6 @@ struct DockAppFolderFace: View {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(.ultraThinMaterial)
                 .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(0.14)))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
                 .frame(width: plate, height: plate)
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, child in
                 Image(nsImage: apps.icon(for: child)).resizable().interpolation(.high).scaledToFit()

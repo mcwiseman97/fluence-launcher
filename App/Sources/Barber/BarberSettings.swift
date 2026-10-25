@@ -4,6 +4,7 @@ import SwiftUI
 struct BarberSettings: View {
     @State private var barber = BarberService.shared
     @State private var dragTarget: BarberZone?
+    @State private var confirmReset = false
 
     private static let intervals: [(Double, String)] = [(1, "Every second"), (2, "Every 2 seconds"), (5, "Every 5 seconds"), (10, "Every 10 seconds")]
     private static let hoverChoices: [(Double, String)] = [(0, "Off"), (0.3, "Quick"), (0.6, "Short rest"), (1.0, "Long rest")]
@@ -16,6 +17,12 @@ struct BarberSettings: View {
             spacingSection
         }
         .formStyle(.settingsPage)
+        .confirmationDialog("Reset Barber?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Reset and Show Everything", role: .destructive) { barber.resetBarber() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Barber forgets where its chevron and dividers were and which icons you hid. Every icon shows again. Your other settings stay.")
+        }
         .onAppear { barber.holdOpen() }
         .onDisappear { barber.releaseHold() }
     }
@@ -86,6 +93,22 @@ struct BarberSettings: View {
             }
             .disabled(!barber.enabled)
             Text("Checking less often saves a little battery.").font(.callout).foregroundStyle(.secondary)
+
+            LabeledContent {
+                HStack {
+                    Button("Show All Icons Now") { barber.showAllNow() }
+                        .disabled(!barber.enabled)
+                        .accessibilityIdentifier("barber-show-all")
+                    Button("Reset Barber…") { confirmReset = true }
+                        .accessibilityIdentifier("barber-reset")
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Trouble finding an icon?")
+                    Text("Show All Icons Now brings every hidden icon back until you next click the chevron. Reset Barber starts it over, with no remembered places, and shows everything.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
         } header: {
             Text("Barber")
         } footer: {

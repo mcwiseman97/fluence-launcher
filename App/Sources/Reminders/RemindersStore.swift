@@ -236,8 +236,10 @@ final class RemindersStore {
         if fake { return }
         if CommandLine.arguments.contains("--reminders-log") {
             let line = "refresh \(Date().timeIntervalSince1970)\n"
-            if let handle = FileHandle(forWritingAtPath: "/tmp/rem.log") { handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close() }
-            else { try? line.write(toFile: "/tmp/rem.log", atomically: true, encoding: .utf8) }
+            // Per-user temp folder, not a predictable shared /tmp path another process could pre-create as a symlink.
+            let log = FileManager.default.temporaryDirectory.appendingPathComponent("rem.log")
+            if let handle = try? FileHandle(forWritingTo: log) { handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close() }
+            else { try? line.write(to: log, atomically: true, encoding: .utf8) }
         }
         access = Self.currentAccess()
         guard access == .granted else { return }

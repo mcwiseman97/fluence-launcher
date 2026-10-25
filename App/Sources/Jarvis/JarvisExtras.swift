@@ -424,6 +424,7 @@ final class JarvisListeningHUD {
     private var panel: NSPanel?
     private var poll: Timer?
     private var visible = false
+    private var shownSpeaking = false
 
     func start() {
         guard poll == nil else { return }
@@ -435,22 +436,22 @@ final class JarvisListeningHUD {
 
     private func sync() {
         let state = JarvisAgent.shared.state
-        let wanted = state == .listening || ((state == .thinking || state == .acting) && JarvisAgent.shared.requestWasSpoken)
-        guard wanted != visible else { return }
+        let speaking = state == .speaking
+        let wanted = state == .listening || speaking || ((state == .thinking || state == .acting) && JarvisAgent.shared.requestWasSpoken)
+        guard wanted != visible || (wanted && speaking != shownSpeaking) else { return }
         visible = wanted
-        guard wanted else {
-            panel?.orderOut(nil)
-            panel?.contentView = nil
-            panel = nil
-            return
-        }
+        shownSpeaking = speaking
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel = nil
+        guard wanted else { return }
         let size = NSSize(width: 360, height: 44)
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
-        p.ignoresMouseEvents = true
+        p.ignoresMouseEvents = !speaking   // clickable only while speaking, for its Stop button
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let host = NSHostingView(rootView: ListeningPill())
@@ -470,6 +471,7 @@ private struct ListeningPill: View {
     @State private var agent = JarvisAgent.shared
 
     private var listening: Bool { agent.state == .listening }
+    private var speaking: Bool { agent.state == .speaking }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -486,13 +488,18 @@ private struct ListeningPill: View {
                 .frame(width: 30, height: 22)
             }
             VStack(alignment: .leading, spacing: 0) {
-                Text(listening ? "Listening" + (JarvisDictation.shared.usedMicName.isEmpty ? "" : " · " + JarvisDictation.shared.usedMicName) : "Jarvis is working")
+                Text(listening ? "Listening" + (JarvisDictation.shared.usedMicName.isEmpty ? "" : " · " + JarvisDictation.shared.usedMicName) : speaking ? "Jarvis is speaking" : "Jarvis is working")
                     .font(.system(size: 12, weight: .semibold))
                 if listening, !agent.draft.isEmpty {
                     Text(agent.draft).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
             }
             Spacer(minLength: 0)
+            if speaking {
+                Button { agent.stop() } label: { Label("Stop", systemImage: "stop.fill").font(.system(size: 12, weight: .semibold)) }
+                    .buttonStyle(.borderedProminent).controlSize(.small).tint(.red)
+                    .accessibilityIdentifier("jarvis-hud-stop")
+            }
         }
         .padding(.horizontal, 14)
         .frame(width: 360, height: 44, alignment: .leading)
@@ -600,6 +607,10 @@ private struct BubbleView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text(text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     Spacer(minLength: 0)
+                    if JarvisAgent.shared.state == .speaking {
+                        Button { JarvisAgent.shared.stop() } label: { Image(systemName: "stop.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain).help("Stop speaking").accessibilityLabel("Stop speaking")
+                    }
                     Button { JarvisBubbleHUD.shared.dismissAnswer() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
                 }

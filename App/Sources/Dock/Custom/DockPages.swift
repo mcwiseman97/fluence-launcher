@@ -8,6 +8,27 @@ import SwiftUI
 final class FluenceDockHost: NSHostingView<FluenceDockView> {
     /// Returns whether the event was taken.
     var onScroll: ((NSEvent) -> Bool)?
+    /// The pointer's place in the view (from the top left), or nil once it has left. Fed from a tracking area that
+    /// works while Fluence isn't the active app, which SwiftUI's own hover does only on entering.
+    var onPointer: ((CGPoint?) -> Void)?
+    private var pointerArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerArea { removeTrackingArea(pointerArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        pointerArea = area
+    }
+
+    private func report(_ event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        onPointer?(CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y))
+    }
+
+    override func mouseMoved(with event: NSEvent) { report(event); super.mouseMoved(with: event) }
+    override func mouseEntered(with event: NSEvent) { report(event); super.mouseEntered(with: event) }
+    override func mouseExited(with event: NSEvent) { onPointer?(nil); super.mouseExited(with: event) }
 
     override func scrollWheel(with event: NSEvent) {
         if onScroll?(event) != true { super.scrollWheel(with: event) }

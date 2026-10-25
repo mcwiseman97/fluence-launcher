@@ -304,13 +304,11 @@ enum RecordingEditor {
         window.minSize = NSSize(width: 520, height: 360)
         window.center()
         windows[url] = window
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                player.pause()
-                windows[url] = nil
-                // The raw recording lives in the private scratch folder and goes with its window; what was saved stays.
-                try? FileManager.default.removeItem(at: url)
-            }
+        window.onceClosed {
+            player.pause()
+            windows[url] = nil
+            // The raw recording lives in the private scratch folder and goes with its window; what was saved stays.
+            try? FileManager.default.removeItem(at: url)
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)

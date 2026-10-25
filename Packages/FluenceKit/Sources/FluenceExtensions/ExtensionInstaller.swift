@@ -147,6 +147,12 @@ public enum ExtensionInstaller {
                 throw InstallError.unsafeArchive("it contains a path that leaves the extension folder (\(name)).")
             }
         }
+        // Refuse a decompression bomb before anything is written: `unzip -Zt` totals the uncompressed size from the index.
+        let totals = try run("/usr/bin/unzip", ["-Zt", zip.path])
+        if let range = totals.range(of: #"(\d+) bytes uncompressed"#, options: .regularExpression),
+           let uncompressed = Int(totals[range].split(separator: " ")[0]), uncompressed > maxBytes {
+            throw InstallError.tooLarge
+        }
         let out = work.appendingPathComponent("unzipped")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         _ = try run("/usr/bin/unzip", ["-q", "-o", zip.path, "-x", "__MACOSX/*", "-d", out.path])

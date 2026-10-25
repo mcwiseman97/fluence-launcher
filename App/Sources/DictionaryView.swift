@@ -21,8 +21,10 @@ struct DictionaryView: View {
                     Image(systemName: "chevron.left")
                         .font(.title3.weight(.semibold))
                         .frame(width: 48, height: 48)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Circle())
                 .themedControl(.circle)
                 .accessibilityLabel("Back")
 

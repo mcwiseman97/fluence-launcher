@@ -32,7 +32,7 @@ struct InlineMathTests {
 
     @Test func leavesOrdinaryTextAlone() {
         // None of these may crash (NSExpression would) or produce an answer.
-        for text in ["safari", "42", "2+", "(2+3", "1 2", "x", "3.14", "a+b", "", "  ", "-", "-5", "5 apples", "1/0 / 0 /", "2**3", "((", "1..2", "%", "10 % 0", "()"] {
+        for text in ["safari", "42", "2+", "(2+3", "1 2", "x", "3.14", "a+b", "", "  ", "-", "-5", "5 apples", "1/0 / 0 /", "((", "1..2", "%", "10 % 0", "()"] {
             #expect(calc(text) == nil, "\(text)")
         }
         #expect(calc("1/0") == nil)   // infinity is not an answer
@@ -44,7 +44,8 @@ struct InlineMathTests {
     }
 
     @Test func unitConversions() {
-        #expect(InlineMath.evaluate("5 km to mi")?.display == "5 km = 3.106855961 mi")
+        #expect(InlineMath.evaluate("5 km to mi")?.display == "5 km = 3.106856 mi")
+        #expect(calc("5 km to mi") == "3.106855961")
         #expect(calc("72 f to c") == "22.22222222")
         #expect(calc("100 c in f") == "212")
         #expect(calc("1 gb to mb") == "1000")
@@ -56,8 +57,230 @@ struct InlineMathTests {
     @Test func currencyIsLabelledAsOffline() throws {
         let result = try #require(InlineMath.evaluate("100 usd to eur"))
         #expect(result.copyText == "92.00")
+        #expect(result.display == "100 USD = 92.00 EUR")
         #expect(result.caption.contains("Offline"))
         #expect(InlineMath.evaluate("5 xyz to usd") == nil)
+    }
+}
+
+@Suite(.serialized)
+struct LauncherMathTests {
+    private func calc(_ s: String, ans: Double? = nil) -> String? { InlineMath.evaluate(s, ans: ans)?.copyText }
+    private func rows(_ s: String) -> [String] { InlineMath.evaluateAll(s).map(\.copyText) }
+
+    @Test func percentages() {
+        #expect(calc("243 - 24%") == "184.68")
+        #expect(calc("243 + 10%") == "267.3")
+        #expect(calc("200 * 50%") == "100")
+        #expect(calc("20 percent of 150") == "30")
+        #expect(calc("what is 20% of 150") == "30")
+        #expect(calc("15% off 80") == "68")
+        #expect(rows("15% off 80") == ["68", "12"])
+        #expect(calc("add 10% to 50") == "55")
+        #expect(calc("subtract 10% from 50") == "45")
+        #expect(calc("increase 50 by 10%") == "55")
+        #expect(calc("25 is what % of 200") == "12.5%")
+        #expect(calc("what percent is 3 of 4") == "75%")
+        #expect(calc("3 out of 4") == "75%")
+        #expect(calc("20 is 25% of what") == "80")
+        #expect(calc("percent change from 50 to 75") == "50%")
+        #expect(InlineMath.evaluate("percent change from 80 to 60")?.display == "= -25%")
+        #expect(calc("percent difference between 50 and 150") == "100%")
+        #expect(calc("0.375 as a percent") == "37.5%")
+        #expect(calc("10 % 3") == "1")
+        #expect(calc("17 mod 5") == "2")
+    }
+
+    @Test func functionsAndConstants() {
+        #expect(calc("sqrt(16)") == "4")
+        #expect(calc("sqrt 16 + 1") == "5")
+        #expect(calc("square root of 144") == "12")
+        #expect(calc("cube root of 27") == "3")
+        #expect(calc("3rd root of 8") == "2")
+        #expect(calc("2**10") == "1024")
+        #expect(calc("2 to the power of 8") == "256")
+        #expect(calc("5 squared") == "25")
+        #expect(calc("5!") == "120")
+        #expect(calc("10 factorial") == "3628800")
+        #expect(calc("10 choose 3") == "120")
+        #expect(calc("log(1000)") == "3")
+        #expect(calc("log base 2 of 8") == "3")
+        #expect(calc("ln(e)") == "1")
+        #expect(calc("sin(30 deg)") == "0.5")
+        #expect(calc("cos(180°)") == "-1")
+        #expect(calc("2pi") == "6.283185307")
+        #expect(calc("pi") == "3.141592654")
+        #expect(calc("2(3+4)") == "14")
+        #expect(calc("abs(-5) + max(1, 9, 3)") == "14")
+        #expect(calc("round(3.14159, 2)") == "3.14")
+        #expect(calc("gcd(12, 18)") == "6")
+        #expect(calc("1.5e3 * 2") == "3000")
+        #expect(calc("2k * 3") == "6000")
+        #expect(calc("half of 90") == "45")
+        #expect(calc("7 divided by 2") == "3.5")
+        #expect(calc("ans * 2", ans: 21) == "42")
+        #expect(calc("2^3^2") == "512")
+        #expect(calc("-2^2") == "-4")
+        #expect(calc("1/3 + 1/4 =") == "0.5833333333")
+    }
+
+    @Test func radixLiteralsAndBases() {
+        #expect(calc("0xff + 1") == "256")
+        #expect(calc("0b101 * 2") == "10")
+        #expect(rows("0xff + 1").count == 4)
+        #expect(calc("255 to hex") == "0xFF")
+        #expect(calc("255 in binary") == "0b11111111")
+        #expect(calc("0xff to decimal") == "255")
+        #expect(calc("ff hex to dec") == "255")
+        #expect(calc("1010 binary to decimal") == "10")
+        #expect(calc("hex 4095") == "0xFFF")
+        #expect(calc("255 in base 7") == "513")
+        #expect(calc("2^8 - 1 to hex") == "0xFF")
+    }
+
+    @Test func tipsAndSplits() {
+        #expect(rows("tip 20% on 85.50") == ["102.6", "17.1"])
+        #expect(calc("tip 18% on 120 split 4") == "35.4")
+        #expect(calc("split 100 3 ways") == "33.34")
+        #expect(rows("tip 85") == ["15.3", "12.75", "17"])
+        #expect(calc("20% tip on 60") == "72")
+    }
+
+    @Test func notationRoundingAndLists() {
+        #expect(calc("12345 to scientific") == "1.2345e4")
+        #expect(rows("12345 to scientific") == ["1.2345e4", "12.345e3"])
+        #expect(calc("0.00012 in sci") == "1.2e-4")
+        #expect(calc("1.5e6 to decimal") == "1500000")
+        #expect(calc("round 3.14159 to 2 decimals") == "3.14")
+        #expect(calc("round 1234 to nearest 100") == "1200")
+        #expect(calc("round up 4.2") == "5")
+        #expect(calc("sum 1 2 3 4") == "10")
+        #expect(calc("average of 4, 8, 15, 16") == "10.75")
+        #expect(calc("median 5 1 9") == "5")
+        #expect(calc("max 3, 9, 2") == "9")
+        #expect(calc("sum 1,000 2,500") == "3500")
+        #expect(calc("avg 100,200,300") == "200")
+        #expect(rows("stats 2 4 6").first == "12")
+        #expect(calc("0.75 as a fraction") == "3/4")
+        #expect(calc("1.25 as fraction") == "5/4")
+    }
+
+    @Test func staysQuietOnOrdinarySearches() {
+        for text in ["7-zip", "1password", "pi-hole", "e", "ans", "sin", "log", "hex editor", "round", "3d", "x-code", "50%", "tip", "sum", "2fa",
+                     "0xzz", "0b2", "photoshop 2024", "word of the day", "what is love", "sqrt", "()", "5!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"] {
+            #expect(InlineMath.evaluate(text) == nil, "\(text)")
+        }
+        #expect(calc("999999999999^999999") == nil)       // overflow is not an answer
+        #expect(calc("171!") == nil)
+        #expect(calc("5 / 0") == nil)
+        #expect(calc(String(repeating: "(", count: 5000) + "1" + String(repeating: ")", count: 5000)) == nil)   // depth and length are capped
+    }
+}
+
+@Suite(.serialized)
+struct ConversionTests {
+    // Wed 21 Oct 2026, 21:00 UTC: New York is on daylight time (EDT, UTC-4), Tokyo is UTC+9, London is on GMT.
+    let now = Date(timeIntervalSince1970: 1_792_616_400)
+    let ny = TimeZone(identifier: "America/New_York")!
+
+    private func all(_ s: String, zone: TimeZone? = nil) -> [InlineResult] { InlineMath.evaluateAll(s, now: now, timeZone: zone ?? ny) }
+
+    @Test func unitPhrasing() {
+        #expect(InlineMath.evaluate("12 stone in kg")?.copyText == "76.20351816")
+        #expect(InlineMath.evaluate("12 stone in kg")?.display.hasPrefix("12 st = 76.20352") == true)
+        #expect(InlineMath.evaluate("5 miles to km")?.copyText == "8.04672")
+        #expect(InlineMath.evaluate("2 cups in ml")?.copyText == "473.176473")
+        #expect(InlineMath.evaluate("1 furlong in m")?.copyText == "201.168")
+        #expect(InlineMath.evaluate("convert 10 pounds to kg")?.copyText == "4.5359237")
+        #expect(InlineMath.evaluate("how many feet in 2 miles")?.copyText == "10560")
+        #expect(InlineMath.evaluate("1/2 cup in tbsp")?.copyText == "8")
+        #expect(InlineMath.evaluate("1 acre in sq ft")?.copyText == "43560")
+        #expect(InlineMath.evaluate("60 mph in km/h")?.copyText == "96.56064")
+        #expect(InlineMath.evaluate("30 mpg to l/100km")?.display.contains("7.84") == true)
+        #expect(InlineMath.evaluate("12 in in cm")?.copyText == "30.48")
+        #expect(InlineMath.evaluate("1 kwh in kj")?.copyText == "3600")
+        #expect(InlineMath.evaluate("5 km in kg") == nil)
+        #expect(InlineMath.evaluate("5 apples in the box") == nil)
+    }
+
+    @Test func multipleUnitTargets() {
+        let rows = all("1 mile in km, m and ft")
+        #expect(rows.map(\.copyText) == ["1.609344", "1609.344", "5280"])
+        #expect(all("1 mile in km, bogus").isEmpty)
+    }
+
+    @Test func currencyWithRates() throws {
+        Currency.setLive(["usd": 1, "eur": 0.5, "gbp": 0.25, "jpy": 100], date: "2026-10-21", updated: now.addingTimeInterval(-300))
+        defer { Currency.setLive([:], date: "") }
+        let r = try #require(InlineMath.evaluate("200 eur in usd"))
+        #expect(r.display == "200 EUR = 400.00 USD")
+        #expect(r.copyText == "400.00")
+        #expect(r.caption.contains("1 EUR = 2 USD"))
+        #expect(r.caption.contains("Live rates"))
+        #expect(InlineMath.evaluate("$100 to eur")?.copyText == "50.00")
+        #expect(InlineMath.evaluate("€10 in yen")?.copyText == "2000")
+        #expect(InlineMath.evaluate("2k usd in jpy")?.copyText == "200000")
+        #expect(InlineMath.evaluate("100 pounds in usd")?.copyText == "400.00")   // sterling next to a currency
+        #expect(InlineMath.evaluate("100 usd in pounds")?.copyText == "25.00")
+        #expect(InlineMath.evaluate("100 pounds in kg")?.copyText == "45.359237")  // a weight otherwise
+        #expect(all("100 usd in eur, gbp, jpy").map(\.copyText) == ["50.00", "25.00", "10000"])
+        #expect(InlineMath.evaluate("5 xyz in usd") == nil)
+    }
+
+    @Test func captionShowsAgeAndCacheState() {
+        Currency.setLive(["usd": 1, "eur": 0.9], date: "2026-10-21", updated: now.addingTimeInterval(-7200))
+        defer { Currency.setLive([:], date: ""); Currency.setRefreshFailed(false) }
+        #expect(Currency.sourceCaption(now: now) == "Live rates · updated 2 h ago")
+        Currency.setRefreshFailed(true)
+        #expect(Currency.sourceCaption(now: now).hasPrefix("Cached rates"))
+    }
+
+    @Test func timeZonesAndDaylightSaving() throws {
+        let r = try #require(all("3pm EST in Tokyo").first)
+        // 3 PM Eastern is 15:00 EDT on 21 Oct (UTC-4) = 19:00 UTC = 04:00 next day in Tokyo.
+        #expect(r.display.contains("EDT"))
+        #expect(r.display.contains("JST"))
+        #expect(r.display.contains("4:00") || r.display.contains("04:00"))
+        #expect(r.display.contains("next day"))
+        #expect(r.caption.contains("13 h ahead"))
+        // The same wall time in January is standard time (UTC-5).
+        let winter = Date(timeIntervalSince1970: 1_799_000_000)   // 2027-01-03
+        let w = try #require(InlineMath.evaluateAll("3pm est in utc", now: winter, timeZone: ny).first)
+        #expect(w.display.contains("EST"))
+        #expect(w.display.contains("8:00") || w.display.contains("20:00"))
+    }
+
+    @Test func timeZoneForms() {
+        #expect(all("now in tokyo").count == 1)
+        // London is still on British Summer Time on 21 Oct (it ends on the 25th): 21:00 UTC is 10 pm there.
+        #expect(all("time in london").first?.display.contains("BST") == true)
+        #expect(all("time in london").first?.display.contains("10:00") == true || all("time in london").first?.display.contains("22:00") == true)
+        #expect(all("tokyo time").count == 1)
+        #expect(all("9:30 london to new york").first?.display.contains("BST") == true)
+        #expect(all("noon utc in los angeles, tokyo and sydney").count == 3)
+        #expect(all("tomorrow 9am pst in cet").count == 1)
+        #expect(all("15:00 utc+5:30 in utc-8").count == 1)
+        #expect(all("friday 5pm in tokyo").count == 1)
+        #expect(all("3pm in atlantis").isEmpty)
+        #expect(all("3pm").isEmpty)
+        #expect(all("5pm friday").isEmpty)
+        #expect(all("25:00 utc in tokyo").isEmpty)
+        #expect(all("13pm utc in tokyo").isEmpty)
+    }
+
+    @Test func dayRolloverAndMissingTimes() throws {
+        let back = try #require(all("1am tokyo in new york").first)
+        #expect(back.display.contains("previous day"))
+        // 2:30 AM on 8 Mar 2026 does not exist in New York (clocks jump from 2 to 3).
+        let gap = Date(timeIntervalSince1970: 1_772_841_600)   // 2026-03-07 00:00 UTC
+        let r = try #require(InlineMath.evaluateAll("sunday 2:30am in tokyo", now: gap, timeZone: ny).first)
+        #expect(r.caption.contains("doesn't exist"))
+    }
+
+    @Test func copyTextIsPlain() throws {
+        let r = try #require(all("3pm est in tokyo").first)
+        #expect(!r.copyText.contains("\u{202F}"))
+        #expect(r.copyText.contains("JST"))
     }
 }
 
@@ -211,7 +434,7 @@ struct SmartNoteTests {
 
     @Test func mathBlockAnswersEachLine() {
         let text = "math\n2+2\n(3+4)*2\n20% of 150\njust a comment\n5 km to mi"
-        #expect(results(text) == [nil, "= 4", "= 14", "= 30", nil, "= 3.106855961 mi"])
+        #expect(results(text) == [nil, "= 4", "= 14", "= 30", nil, "= 3.106856 mi"])
         #expect(SmartNote.analyze(text)[4].role == .normal)
     }
 
@@ -378,10 +601,10 @@ struct PaletteTests {
     @Test func shortcutsNeedAUsableModifier() {
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [])) != nil)
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [.shift])) != nil)
-        #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command])) != nil)   // ⌘C
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command])) == nil)   // ⌘C
         #expect(ShortcutRules.validate(Shortcut(keyCode: 21, modifiers: [.command, .shift])) == nil)   // ⇧⌘4
-        #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command, .shift])) != nil)    // ⇧⌘C
-        #expect(ShortcutRules.validate(Shortcut(keyCode: 21, modifiers: [.command])) != nil)           // ⌘4
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 8, modifiers: [.command, .shift])) == nil)    // ⇧⌘C
+        #expect(ShortcutRules.validate(Shortcut(keyCode: 21, modifiers: [.command])) == nil)           // ⌘4
         #expect(ShortcutRules.validate(Shortcut(keyCode: 122, modifiers: [])) == nil)          // F1 alone is fine
         #expect(ShortcutRules.validate(Shortcut(keyCode: 2, modifiers: [.control, .option])) == nil)
     }
@@ -485,3 +708,4 @@ struct PaletteTests {
         #expect(HIDKeyMapping.json(for: [pairs[0]]).contains("30064771129"))
     }
 }
+

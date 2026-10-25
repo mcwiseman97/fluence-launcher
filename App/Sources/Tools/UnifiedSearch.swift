@@ -74,6 +74,16 @@ final class UnifiedSearchModel {
             }
         }
 
+        if ToolSettings.shared.isEnabled(.canvas), CanvasKeychain.hasToken {
+            CanvasStore.shared.loadIfNeeded()
+            for hit in CanvasStore.shared.search(needle, limit: 5) {
+                scored.append((Self.rank(hit.title, needle) + 1, ToolItem(id: "canvas-" + hit.id, title: hit.title, subtitle: "Canvas · " + hit.subtitle + " · ↩ opens Canvas",
+                                                                       icon: .symbol("graduationcap")) {
+                    AppDelegate.shared?.openTool("canvas", immediately: true)
+                }))
+            }
+        }
+
         for hit in files.results.prefix(8) {
             let url = hit.url
             scored.append((Self.rank(hit.name, needle) + 1, ToolItem(id: "file-" + hit.id, title: hit.name,

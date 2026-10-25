@@ -69,6 +69,7 @@ enum Thumbnails {
     static func image(for entry: ClipboardEntry, side: CGFloat = 32) -> NSImage? {
         guard entry.kind == "image" else { return nil }
         let key = "\(entry.id.uuidString)-\(Int(side))" as NSString
+        IdleOffloader.shared.touch("clipboardThumbs")
         if let hit = cache.object(forKey: key) { return hit }
         guard let data = data(for: entry.id),
               let thumb = scaled(data, pixels: Int(side * (NSScreen.main?.backingScaleFactor ?? 2))) else { return nil }
@@ -78,10 +79,12 @@ enum Thumbnails {
 
     /// Lets the large previews go when the history is closed.
     static func releasePreviews() { previews.removeAllObjects() }
+    static func releaseAll() { cache.removeAllObjects(); previews.removeAllObjects() }
 
     /// The picture at a size that fills the preview pane, not the size it was copied at.
     static func preview(for entry: ClipboardEntry) -> NSImage? {
         guard entry.kind == "image" else { return nil }
+        IdleOffloader.shared.touch("clipboardThumbs")
         if let hit = previews.object(forKey: entry.id as NSUUID) { return hit }
         guard let data = data(for: entry.id), let image = scaled(data, pixels: 1100) else { return nil }
         previews.setObject(image, forKey: entry.id as NSUUID)
@@ -115,6 +118,12 @@ enum ClipboardActions {
     @discardableResult
     static func paste(_ entry: ClipboardEntry) -> Bool {
         copyBack(entry)
+        return sendPasteKeystroke()
+    }
+
+    /// Sends ⌘V to the app in front, once Accessibility access is granted.
+    @discardableResult
+    static func sendPasteKeystroke() -> Bool {
         guard AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) else { return false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             let source = CGEventSource(stateID: .combinedSessionState)

@@ -83,6 +83,7 @@ struct JarvisView: View {
         .background { FrostedSurface(cornerRadius: 26) }
         .preferredColorScheme(.dark)
         .onAppear { focused = true }
+        .onExitCommand { if agent.state == .speaking { agent.stop() } else { close() } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Jarvis")
     }
@@ -96,7 +97,7 @@ struct JarvisView: View {
             }
             Spacer()
             if agent.isBusy || agent.state == .speaking {
-                Button("Stop") { agent.stop() }.controlSize(.small).accessibilityIdentifier("jarvis-stop")
+                Button(agent.state == .speaking ? "Stop speaking" : "Stop") { agent.stop() }.controlSize(.small).accessibilityIdentifier("jarvis-stop")
             }
             Button { agent.clear() } label: { Image(systemName: "trash") }
                 .buttonStyle(.plain).help("Clear the conversation").accessibilityLabel("Clear the conversation")
@@ -566,7 +567,8 @@ private struct CharacterView: View {
             .padding(6)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
             .contentShape(Rectangle())
-            .help("Jarvis")
+            .onTapGesture { if agent.state == .speaking { agent.stop() } }
+            .help(agent.state == .speaking ? "Click to stop speaking" : "Jarvis")
             .accessibilityLabel("Jarvis")
             .accessibilityIdentifier("jarvis-character")
     }

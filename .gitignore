@@ -9,3 +9,5 @@ xcuserdata/
 *.private
 !Scripts/dev-keys/fluence-DEVELOPMENT-ONLY.private
 build/
+build-test/
+project-resizetest.yml

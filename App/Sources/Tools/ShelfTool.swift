@@ -37,6 +37,7 @@ enum ShelfDrop {
 struct ShelfScreen: View {
     let dismiss: () -> Void
     private let shelf = ShelfModel.shared
+    @Environment(LauncherNavigation.self) private var navigation
 
     var body: some View {
         ItemListScreen(prompt: "Files on your Shelf", empty: "The Shelf is empty. Drop files on the notch, shake a dragged file, or add from Finder.",
@@ -69,6 +70,10 @@ struct ShelfScreen: View {
             }
             if urls.filter(FileActions.isPDF).count > 1 { action("pdf", "Merge PDFs", "One PDF from the shelf's PDFs", "doc.on.doc") { shelf.mergePDFs() } }
             action("phone", "Send to iPhone", "Copies to iCloud Drive › Fluence Files", "iphone") { shelf.sendToPhone() }
+            action("rename", "Smart Rename…", "Pattern, photo dates or text from scans, with a preview and undo", "pencil.and.list.clipboard") {
+                SmartRenameModel.shared.clear(); SmartRenameModel.shared.add(urls)
+                navigation.path.append(.tool(LauncherTool.smartRename.id))
+            }
             action("clear", "Clear the Shelf", "Forgets the files; nothing is deleted", "trash") { shelf.clear() }
             return rows
         }

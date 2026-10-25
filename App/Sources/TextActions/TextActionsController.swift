@@ -255,7 +255,7 @@ final class TextActionsController {
         let willPaste = replace && (source?.canReplace ?? false) && AXIsProcessTrusted()
         if CommandLine.arguments.contains("--text-actions-log") {
             let line = "commit replace=\(replace) canReplace=\(source?.canReplace ?? false) trusted=\(AXIsProcessTrusted()) pid=\(source?.pid ?? -1) willPaste=\(willPaste)\n"
-            try? line.write(toFile: "/tmp/ta.log", atomically: true, encoding: .utf8)
+            try? line.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("ta.log"), atomically: true, encoding: .utf8)
         }
         if willPaste {
             // The panel has to be gone, and the app that owns the selection in front, so the paste lands there.

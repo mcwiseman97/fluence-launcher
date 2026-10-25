@@ -1,0 +1,5163 @@
+{
+ "entries": [
+  {
+   "id": "html-boilerplate",
+   "type": "entry",
+   "title": "HTML page boilerplate",
+   "kind": "html",
+   "tags": [
+    "doctype",
+    "lang",
+    "charset",
+    "viewport",
+    "starter",
+    "skeleton",
+    "template",
+    "head",
+    "meta",
+    "title"
+   ],
+   "summary": "The minimum a modern page needs: doctype, language, encoding, a viewport tag and a title.",
+   "wf": [],
+   "mdn": "Learn_web_development/Core/Structuring_content/Webpage_metadata",
+   "examples": [
+    {
+     "title": "Starter",
+     "lang": "html",
+     "code": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Page title</title>\n  </head>\n  <body>\n    <h1>Hello</h1>\n  </body>\n</html>"
+    }
+   ],
+   "note": "lang is what screen readers use to choose a voice. Without the viewport tag, phones show a zoomed-out desktop layout."
+  },
+  {
+   "id": "semantic-landmarks",
+   "type": "entry",
+   "title": "Semantic page layout: header, nav, main, footer",
+   "kind": "html",
+   "tags": [
+    "semantic",
+    "landmarks",
+    "header",
+    "nav",
+    "main",
+    "footer",
+    "aside",
+    "section",
+    "article",
+    "layout",
+    "div"
+   ],
+   "summary": "Landmark elements give assistive technology and search engines the structure of the page. Prefer them to generic divs.",
+   "wf": [
+    "main",
+    "nav",
+    "header-footer",
+    "article",
+    "section",
+    "aside"
+   ],
+   "mdn": "Web/HTML/Element/main",
+   "examples": [
+    {
+     "title": "Layout",
+     "lang": "html",
+     "code": "<body>\n  <header>\n    <a href=\"/\">Site name</a>\n    <nav aria-label=\"Main\">\n      <ul><li><a href=\"/\" aria-current=\"page\">Home</a></li><li><a href=\"/about\">About</a></li></ul>\n    </nav>\n  </header>\n  <main>\n    <article>\n      <h1>Article title</h1>\n      <p>…</p>\n    </article>\n    <aside aria-label=\"Related\">…</aside>\n  </main>\n  <footer><p>&copy; 2026</p></footer>\n</body>"
+    }
+   ],
+   "note": "One <main> per page. Give repeated landmarks (two <nav>s) an aria-label so they can be told apart."
+  },
+  {
+   "id": "headings",
+   "type": "entry",
+   "title": "Headings: one h1 and no skipped levels",
+   "kind": "html",
+   "tags": [
+    "heading",
+    "h1",
+    "h2",
+    "h3",
+    "outline",
+    "structure",
+    "accessibility",
+    "order"
+   ],
+   "summary": "Headings are the page's outline. Use one h1, then h2…h6 in order. Choose the level for structure, and size it with CSS.",
+   "wf": [
+    "headings"
+   ],
+   "mdn": "Web/HTML/Element/Heading_Elements",
+   "examples": [],
+   "note": null
+  },
+  {
+   "id": "button-vs-link",
+   "type": "entry",
+   "title": "Button or link?",
+   "kind": "html",
+   "tags": [
+    "button",
+    "anchor",
+    "a",
+    "link",
+    "click",
+    "action",
+    "navigate",
+    "href",
+    "onclick"
+   ],
+   "summary": "Links (<a href>) go somewhere. Buttons do something. Using the right one gives you keyboard support and the right screen reader role for free.",
+   "wf": [
+    "button",
+    "a"
+   ],
+   "mdn": "Web/HTML/Element/button",
+   "examples": [
+    {
+     "title": "Right element for the job",
+     "lang": "html",
+     "code": "<a href=\"/cart\">View cart</a>\n<button type=\"button\" id=\"add\">Add to cart</button>\n<button type=\"submit\">Place order</button>"
+    }
+   ],
+   "note": "Always set type on buttons inside forms. The default is submit."
+  },
+  {
+   "id": "form-basics",
+   "type": "entry",
+   "title": "Accessible form fields",
+   "kind": "html",
+   "tags": [
+    "form",
+    "label",
+    "input",
+    "for",
+    "id",
+    "name",
+    "placeholder",
+    "accessibility",
+    "fieldset",
+    "legend"
+   ],
+   "summary": "Every control needs a visible <label>. Placeholders are hints, not labels. Name attributes decide what is submitted.",
+   "wf": [
+    "label",
+    "form",
+    "fieldset"
+   ],
+   "mdn": "Web/HTML/Element/label",
+   "examples": [
+    {
+     "title": "Label + input",
+     "lang": "html",
+     "code": "<form action=\"/subscribe\" method=\"post\">\n  <p>\n    <label for=\"email\">Email address</label>\n    <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"email\" required>\n  </p>\n  <button type=\"submit\">Subscribe</button>\n</form>"
+    },
+    {
+     "title": "Group radios",
+     "lang": "html",
+     "code": "<fieldset>\n  <legend>Size</legend>\n  <label><input type=\"radio\" name=\"size\" value=\"s\"> Small</label>\n  <label><input type=\"radio\" name=\"size\" value=\"l\"> Large</label>\n</fieldset>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "input-types",
+   "type": "entry",
+   "title": "Input types: email, tel, url, number, date, search",
+   "kind": "html",
+   "tags": [
+    "input",
+    "type",
+    "email",
+    "tel",
+    "url",
+    "number",
+    "date",
+    "time",
+    "range",
+    "color",
+    "search",
+    "password",
+    "keyboard",
+    "mobile"
+   ],
+   "summary": "The type attribute gives built-in validation, the right mobile keyboard and better autofill. Don't use type=text for everything.",
+   "wf": [
+    "input-email-tel-url",
+    "input-number",
+    "input-date-time",
+    "input-range",
+    "input-color"
+   ],
+   "mdn": "Web/HTML/Element/input",
+   "examples": [
+    {
+     "title": "Common types",
+     "lang": "html",
+     "code": "<input type=\"email\" name=\"email\" autocomplete=\"email\">\n<input type=\"tel\" name=\"phone\" autocomplete=\"tel\" inputmode=\"tel\">\n<input type=\"url\" name=\"site\">\n<input type=\"number\" name=\"qty\" min=\"1\" max=\"10\" step=\"1\">\n<input type=\"date\" name=\"when\" min=\"2026-01-01\">\n<input type=\"search\" name=\"q\">"
+    }
+   ],
+   "note": "type=number is for quantities. For zip codes or card numbers use inputmode=\"numeric\" with type=text."
+  },
+  {
+   "id": "form-validation-attrs",
+   "type": "entry",
+   "title": "Built-in form validation attributes",
+   "kind": "html",
+   "tags": [
+    "validation",
+    "required",
+    "pattern",
+    "minlength",
+    "maxlength",
+    "min",
+    "max",
+    "step",
+    "novalidate",
+    "form",
+    "error"
+   ],
+   "summary": "required, pattern, minlength/maxlength and min/max validate in the browser with no JavaScript. Add a title or custom message to explain a pattern.",
+   "wf": [
+    "constraint-validation",
+    "form-validity-pseudos"
+   ],
+   "mdn": "Learn_web_development/Extensions/Forms/Form_validation",
+   "examples": [
+    {
+     "title": "Attributes",
+     "lang": "html",
+     "code": "<input name=\"zip\" required pattern=\"[0-9]{5}\" title=\"Five digits\" inputmode=\"numeric\">\n<input type=\"password\" name=\"pw\" required minlength=\"8\" autocomplete=\"new-password\">\n<input type=\"number\" name=\"age\" min=\"13\" max=\"120\">"
+    },
+    {
+     "title": "Style invalid fields after interaction",
+     "lang": "css",
+     "code": "input:user-invalid { outline: 2px solid crimson; }\ninput:user-valid { outline: 2px solid seagreen; }"
+    }
+   ],
+   "note": ":user-invalid only matches after the user has interacted, which avoids red fields on page load."
+  },
+  {
+   "id": "autocomplete",
+   "type": "entry",
+   "title": "autocomplete tokens",
+   "kind": "html",
+   "tags": [
+    "autocomplete",
+    "autofill",
+    "name",
+    "email",
+    "address",
+    "password",
+    "one-time-code",
+    "credit",
+    "card"
+   ],
+   "summary": "autocomplete tells browsers and password managers what a field is. It is an accessibility requirement (WCAG 1.3.5) for personal data.",
+   "wf": [
+    "autofill"
+   ],
+   "mdn": "Web/HTML/Attributes/autocomplete",
+   "examples": [
+    {
+     "title": "Tokens",
+     "lang": "html",
+     "code": "<input name=\"name\" autocomplete=\"name\">\n<input name=\"email\" type=\"email\" autocomplete=\"email\">\n<input name=\"pw\" type=\"password\" autocomplete=\"new-password\">   <!-- or current-password -->\n<input name=\"code\" autocomplete=\"one-time-code\" inputmode=\"numeric\">\n<input name=\"street\" autocomplete=\"street-address\">"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "datalist",
+   "type": "entry",
+   "title": "datalist: suggestions for an input",
+   "kind": "html",
+   "tags": [
+    "datalist",
+    "autocomplete",
+    "suggestions",
+    "options",
+    "list",
+    "combobox"
+   ],
+   "summary": "<datalist> gives a text input a list of suggested values without JavaScript. Users can still type anything.",
+   "wf": [
+    "datalist"
+   ],
+   "mdn": "Web/HTML/Element/datalist",
+   "examples": [
+    {
+     "title": "Suggestions",
+     "lang": "html",
+     "code": "<label for=\"city\">City</label>\n<input id=\"city\" list=\"cities\">\n<datalist id=\"cities\">\n  <option value=\"Rexburg\">\n  <option value=\"Idaho Falls\">\n</datalist>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "details-summary",
+   "type": "entry",
+   "title": "details and summary: disclosure widget",
+   "kind": "html",
+   "tags": [
+    "details",
+    "summary",
+    "accordion",
+    "collapse",
+    "expand",
+    "toggle",
+    "faq",
+    "disclosure"
+   ],
+   "summary": "A native, keyboard-accessible show/hide widget. Give several details the same name to make an exclusive accordion.",
+   "wf": [
+    "details",
+    "details-name"
+   ],
+   "mdn": "Web/HTML/Element/details",
+   "examples": [
+    {
+     "title": "Accordion",
+     "lang": "html",
+     "code": "<details name=\"faq\" open>\n  <summary>What is Vite?</summary>\n  <p>A fast dev server and build tool.</p>\n</details>\n<details name=\"faq\">\n  <summary>What is Baseline?</summary>\n  <p>A label for web features that work across the main browsers.</p>\n</details>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "dialog",
+   "type": "entry",
+   "title": "dialog: modal and non-modal dialogs",
+   "kind": "html",
+   "tags": [
+    "dialog",
+    "modal",
+    "popup",
+    "showModal",
+    "close",
+    "backdrop",
+    "lightbox",
+    "confirm"
+   ],
+   "summary": "The native <dialog> element handles focus trapping, Escape to close, and the backdrop. Open it with showModal().",
+   "wf": [
+    "dialog"
+   ],
+   "mdn": "Web/HTML/Element/dialog",
+   "examples": [
+    {
+     "title": "Open and close",
+     "lang": "html",
+     "code": "<button id=\"open\">Open</button>\n<dialog id=\"dlg\">\n  <form method=\"dialog\">\n    <p>Delete this item?</p>\n    <button value=\"cancel\">Cancel</button>\n    <button value=\"ok\">Delete</button>\n  </form>\n</dialog>\n<script>\n  const dlg = document.querySelector(\"#dlg\");\n  document.querySelector(\"#open\").addEventListener(\"click\", () => dlg.showModal());\n  dlg.addEventListener(\"close\", () => console.log(dlg.returnValue));\n</script>"
+    },
+    {
+     "title": "Style the backdrop",
+     "lang": "css",
+     "code": "dialog::backdrop { background: rgb(0 0 0 / 0.5); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "popover",
+   "type": "entry",
+   "title": "popover attribute",
+   "kind": "html",
+   "tags": [
+    "popover",
+    "tooltip",
+    "menu",
+    "dropdown",
+    "popovertarget",
+    "toggle",
+    "top",
+    "layer"
+   ],
+   "summary": "Make any element a light-dismiss popup with the popover attribute and a popovertarget button. No JavaScript needed.",
+   "wf": [
+    "popover"
+   ],
+   "mdn": "Web/API/Popover_API",
+   "examples": [
+    {
+     "title": "Menu",
+     "lang": "html",
+     "code": "<button popovertarget=\"menu\">Menu</button>\n<div id=\"menu\" popover>\n  <a href=\"/a\">One</a>\n  <a href=\"/b\">Two</a>\n</div>"
+    }
+   ],
+   "note": "Popovers appear in the top layer, so no z-index fights. For modal behaviour use <dialog> instead."
+  },
+  {
+   "id": "template-element",
+   "type": "entry",
+   "title": "template: reusable HTML",
+   "kind": "html",
+   "tags": [
+    "template",
+    "clone",
+    "content",
+    "render",
+    "list",
+    "cardinality",
+    "cloneNode",
+    "importNode",
+    "fragment"
+   ],
+   "summary": "<template> holds inert markup that you clone with JavaScript. It is the clean way to render lists without string concatenation.",
+   "wf": [
+    "template"
+   ],
+   "mdn": "Web/HTML/Element/template",
+   "examples": [
+    {
+     "title": "Render a list",
+     "lang": "html",
+     "code": "<ul id=\"list\"></ul>\n<template id=\"row\">\n  <li><strong class=\"name\"></strong> <span class=\"role\"></span></li>\n</template>\n<script>\n  const people = [{ name: \"Ada\", role: \"Engineer\" }, { name: \"Grace\", role: \"Admiral\" }];\n  const row = document.querySelector(\"#row\");\n  document.querySelector(\"#list\").append(...people.map((p) => {\n    const li = row.content.cloneNode(true);\n    li.querySelector(\".name\").textContent = p.name;\n    li.querySelector(\".role\").textContent = p.role;\n    return li;\n  }));\n</script>"
+    }
+   ],
+   "note": "Set text with textContent, not innerHTML, so API data can't inject markup."
+  },
+  {
+   "id": "responsive-images",
+   "type": "entry",
+   "title": "Responsive images: srcset, sizes, picture",
+   "kind": "html",
+   "tags": [
+    "img",
+    "srcset",
+    "sizes",
+    "picture",
+    "source",
+    "responsive",
+    "retina",
+    "webp",
+    "avif",
+    "art",
+    "direction"
+   ],
+   "summary": "Give the browser several image sizes and let it choose. Use <picture> for different formats or crops.",
+   "wf": [
+    "srcset",
+    "picture",
+    "avif",
+    "webp"
+   ],
+   "mdn": "Web/HTML/Guides/Responsive_images",
+   "examples": [
+    {
+     "title": "srcset + sizes",
+     "lang": "html",
+     "code": "<img src=\"tent-800.jpg\"\n     srcset=\"tent-400.jpg 400w, tent-800.jpg 800w, tent-1600.jpg 1600w\"\n     sizes=\"(min-width: 60rem) 50vw, 100vw\"\n     alt=\"A green two-person tent at dusk\" width=\"800\" height=\"600\">"
+    },
+    {
+     "title": "Formats",
+     "lang": "html",
+     "code": "<picture>\n  <source srcset=\"tent.avif\" type=\"image/avif\">\n  <source srcset=\"tent.webp\" type=\"image/webp\">\n  <img src=\"tent.jpg\" alt=\"A green two-person tent at dusk\" width=\"800\" height=\"600\">\n</picture>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "lazy-loading",
+   "type": "entry",
+   "title": "Lazy-load images and iframes",
+   "kind": "html",
+   "tags": [
+    "loading",
+    "lazy",
+    "images",
+    "iframe",
+    "performance",
+    "defer",
+    "offscreen",
+    "decoding",
+    "async",
+    "fetchpriority"
+   ],
+   "summary": "loading=\"lazy\" defers offscreen images. Never lazy-load the main hero image. Add width and height to avoid layout shift.",
+   "wf": [
+    "loading-lazy",
+    "fetch-priority"
+   ],
+   "mdn": "Web/HTML/Reference/Elements/img#loading",
+   "examples": [
+    {
+     "title": "Lazy below the fold",
+     "lang": "html",
+     "code": "<img src=\"gallery-1.jpg\" alt=\"…\" width=\"600\" height=\"400\" loading=\"lazy\" decoding=\"async\">\n<img src=\"hero.jpg\" alt=\"…\" width=\"1200\" height=\"600\" fetchpriority=\"high\">"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "img-alt",
+   "type": "entry",
+   "title": "Writing alt text",
+   "kind": "html",
+   "tags": [
+    "alt",
+    "text",
+    "image",
+    "accessibility",
+    "decorative",
+    "empty",
+    "alt",
+    "description",
+    "figure"
+   ],
+   "summary": "Describe what the image communicates, not that it is an image. Use alt=\"\" for decoration so screen readers skip it.",
+   "wf": [
+    "alt-text-generated-content"
+   ],
+   "mdn": "Web/HTML/Reference/Elements/img#alt",
+   "examples": [
+    {
+     "title": "Informative vs decorative",
+     "lang": "html",
+     "code": "<img src=\"stove.jpg\" alt=\"Camp stove boiling water on a rock\">\n<img src=\"divider.svg\" alt=\"\">"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "figure",
+   "type": "entry",
+   "title": "figure and figcaption",
+   "kind": "html",
+   "tags": [
+    "figure",
+    "figcaption",
+    "caption",
+    "image",
+    "code",
+    "quote",
+    "diagram"
+   ],
+   "summary": "Wrap self-contained media (images, charts, code) with a caption in <figure>.",
+   "wf": [
+    "figure"
+   ],
+   "mdn": "Web/HTML/Element/figure",
+   "examples": [
+    {
+     "title": "Captioned image",
+     "lang": "html",
+     "code": "<figure>\n  <img src=\"map.png\" alt=\"Trail map of the loop\" width=\"600\" height=\"400\">\n  <figcaption>The 5-mile loop trail.</figcaption>\n</figure>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "accessible-table",
+   "type": "entry",
+   "title": "Accessible data tables",
+   "kind": "html",
+   "tags": [
+    "table",
+    "th",
+    "caption",
+    "scope",
+    "thead",
+    "tbody",
+    "data",
+    "accessibility",
+    "grid"
+   ],
+   "summary": "Use tables for tabular data only. Mark headers with <th scope>, add a <caption>, and style layout with CSS.",
+   "wf": [
+    "table"
+   ],
+   "mdn": "Web/HTML/Element/table",
+   "examples": [
+    {
+     "title": "Table",
+     "lang": "html",
+     "code": "<table>\n  <caption>Inventory</caption>\n  <thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Stock</th></tr></thead>\n  <tbody>\n    <tr><th scope=\"row\">Tent</th><td>12</td></tr>\n    <tr><th scope=\"row\">Stove</th><td>4</td></tr>\n  </tbody>\n</table>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "script-loading",
+   "type": "entry",
+   "title": "Loading scripts: defer and type=module",
+   "kind": "html",
+   "tags": [
+    "script",
+    "defer",
+    "async",
+    "module",
+    "load",
+    "order",
+    "domcontentloaded",
+    "blocking"
+   ],
+   "summary": "Use defer (or type=\"module\", which is deferred by default) so scripts don't block rendering and run after the DOM is parsed.",
+   "wf": [
+    "js-modules",
+    "blocking-render"
+   ],
+   "mdn": "Web/HTML/Element/script",
+   "examples": [
+    {
+     "title": "Recommended",
+     "lang": "html",
+     "code": "<script type=\"module\" src=\"/src/main.js\"></script>\n<script defer src=\"legacy.js\"></script>"
+    }
+   ],
+   "note": "You don't need DOMContentLoaded handlers in a deferred or module script: the DOM is ready."
+  },
+  {
+   "id": "resource-hints",
+   "type": "entry",
+   "title": "preconnect and preload",
+   "kind": "html",
+   "tags": [
+    "preload",
+    "preconnect",
+    "dns-prefetch",
+    "modulepreload",
+    "resource",
+    "hints",
+    "performance",
+    "fonts"
+   ],
+   "summary": "Hints tell the browser to start work early: connect to an API host, or fetch a critical font or image.",
+   "wf": [
+    "link-rel-preconnect",
+    "link-rel-preload",
+    "modulepreload"
+   ],
+   "mdn": "Web/HTML/Attributes/rel/preload",
+   "examples": [
+    {
+     "title": "In <head>",
+     "lang": "html",
+     "code": "<link rel=\"preconnect\" href=\"https://api.example.com\">\n<link rel=\"preload\" href=\"/fonts/inter.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "data-attributes",
+   "type": "entry",
+   "title": "data-* attributes and dataset",
+   "kind": "html",
+   "tags": [
+    "data",
+    "attribute",
+    "dataset",
+    "custom",
+    "store",
+    "state",
+    "html",
+    "js",
+    "id"
+   ],
+   "summary": "Store small bits of data on elements with data-*, read them with element.dataset (camelCased).",
+   "wf": [
+    "dataset"
+   ],
+   "mdn": "Web/HTML/How_to/Use_data_attributes",
+   "examples": [
+    {
+     "title": "HTML + JS",
+     "lang": "html",
+     "code": "<button data-product-id=\"42\" data-price=\"19.99\">Add</button>\n<script>\n  document.querySelector(\"button\").addEventListener(\"click\", (e) => {\n    const { productId, price } = e.currentTarget.dataset;   // strings\n    console.log(productId, Number(price));\n  });\n</script>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "aria-basics",
+   "type": "entry",
+   "title": "ARIA: use it last",
+   "kind": "html",
+   "tags": [
+    "aria",
+    "role",
+    "label",
+    "labelledby",
+    "describedby",
+    "live",
+    "current",
+    "expanded",
+    "hidden",
+    "accessibility"
+   ],
+   "summary": "Prefer native elements. Use ARIA to fill gaps: aria-label for unnamed controls, aria-current for the active link, aria-live for updates, aria-expanded for toggles.",
+   "wf": [
+    "aria-attribute-reflection"
+   ],
+   "mdn": "Web/Accessibility/ARIA",
+   "examples": [
+    {
+     "title": "Common cases",
+     "lang": "html",
+     "code": "<button aria-label=\"Close\" type=\"button\">✕</button>\n<a href=\"/cart\" aria-current=\"page\">Cart</a>\n<button aria-expanded=\"false\" aria-controls=\"panel\">Details</button>\n<div id=\"status\" role=\"status\" aria-live=\"polite\"></div>"
+    }
+   ],
+   "note": "No ARIA is better than bad ARIA. A <button> never needs role=\"button\"."
+  },
+  {
+   "id": "inert",
+   "type": "entry",
+   "title": "inert attribute",
+   "kind": "html",
+   "tags": [
+    "inert",
+    "disable",
+    "focus",
+    "background",
+    "modal",
+    "ignore",
+    "interaction"
+   ],
+   "summary": "inert makes an element and its descendants unfocusable and unclickable. Handy for the page behind a custom modal.",
+   "wf": [
+    "inert"
+   ],
+   "mdn": "Web/HTML/Global_attributes/inert",
+   "examples": [],
+   "note": null
+  },
+  {
+   "id": "hidden-until-found",
+   "type": "entry",
+   "title": "hidden=until-found",
+   "kind": "html",
+   "tags": [
+    "hidden",
+    "until-found",
+    "find",
+    "in",
+    "page",
+    "collapsed",
+    "content",
+    "search"
+   ],
+   "summary": "Content hidden with hidden=\"until-found\" is revealed when the browser's find-in-page matches it.",
+   "wf": [
+    "hidden-until-found"
+   ],
+   "mdn": "Web/HTML/Global_attributes/hidden",
+   "examples": [],
+   "note": null
+  },
+  {
+   "id": "search-element",
+   "type": "entry",
+   "title": "The search element",
+   "kind": "html",
+   "tags": [
+    "search",
+    "landmark",
+    "form",
+    "role=search"
+   ],
+   "summary": "<search> is a landmark for a site search region, replacing role=\"search\" on a form or div.",
+   "wf": [],
+   "mdn": "Web/HTML/Element/search",
+   "examples": [
+    {
+     "title": "Search",
+     "lang": "html",
+     "code": "<search>\n  <form action=\"/find\">\n    <label for=\"q\">Search</label>\n    <input id=\"q\" name=\"q\" type=\"search\">\n    <button>Go</button>\n  </form>\n</search>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "time-element",
+   "type": "entry",
+   "title": "time, mark, abbr: inline semantics",
+   "kind": "html",
+   "tags": [
+    "time",
+    "datetime",
+    "mark",
+    "abbr",
+    "dfn",
+    "kbd",
+    "code",
+    "small",
+    "inline",
+    "semantic"
+   ],
+   "summary": "Small inline elements add meaning: <time datetime>, <mark> for highlights, <abbr title>, <kbd>, <code>.",
+   "wf": [
+    "time",
+    "mark",
+    "abbr"
+   ],
+   "mdn": "Web/HTML/Element/time",
+   "examples": [
+    {
+     "title": "Examples",
+     "lang": "html",
+     "code": "<p>Posted <time datetime=\"2026-10-21\">Oct 21, 2026</time>. Press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</p>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "progress-meter",
+   "type": "entry",
+   "title": "progress and meter",
+   "kind": "html",
+   "tags": [
+    "progress",
+    "meter",
+    "bar",
+    "gauge",
+    "loading",
+    "value",
+    "max"
+   ],
+   "summary": "<progress> shows task completion; <meter> shows a value within a known range (disk usage, a rating).",
+   "wf": [
+    "progress",
+    "meter"
+   ],
+   "mdn": "Web/HTML/Element/progress",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "html",
+     "code": "<label>Upload <progress max=\"100\" value=\"60\">60%</progress></label>\n<label>Battery <meter min=\"0\" max=\"100\" low=\"20\" optimum=\"100\" value=\"85\">85%</meter></label>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "video-audio",
+   "type": "entry",
+   "title": "video and audio",
+   "kind": "html",
+   "tags": [
+    "video",
+    "audio",
+    "media",
+    "controls",
+    "track",
+    "captions",
+    "poster",
+    "autoplay",
+    "muted",
+    "playsinline"
+   ],
+   "summary": "Always provide controls and captions. Autoplay only works muted.",
+   "wf": [
+    "video",
+    "audio",
+    "text-tracks"
+   ],
+   "mdn": "Web/HTML/Element/video",
+   "examples": [
+    {
+     "title": "Video with captions",
+     "lang": "html",
+     "code": "<video controls poster=\"cover.jpg\" preload=\"metadata\" width=\"640\">\n  <source src=\"clip.webm\" type=\"video/webm\">\n  <source src=\"clip.mp4\" type=\"video/mp4\">\n  <track kind=\"captions\" src=\"clip.en.vtt\" srclang=\"en\" label=\"English\" default>\n</video>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "target-blank",
+   "type": "entry",
+   "title": "Links that open in a new tab",
+   "kind": "html",
+   "tags": [
+    "target",
+    "_blank",
+    "rel",
+    "noopener",
+    "noreferrer",
+    "security",
+    "new",
+    "tab",
+    "external",
+    "link"
+   ],
+   "summary": "Modern browsers treat target=\"_blank\" as noopener already. Warn users with visible text, and add rel=\"noreferrer\" if you don't want to send the referrer.",
+   "wf": [],
+   "mdn": "Web/HTML/Element/a#target",
+   "examples": [
+    {
+     "title": "External link",
+     "lang": "html",
+     "code": "<a href=\"https://developer.mozilla.org\" target=\"_blank\" rel=\"noopener noreferrer\">MDN (opens in a new tab)</a>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "meta-description",
+   "type": "entry",
+   "title": "Page metadata for sharing and search",
+   "kind": "html",
+   "tags": [
+    "meta",
+    "description",
+    "og",
+    "open",
+    "graph",
+    "theme-color",
+    "favicon",
+    "canonical",
+    "social",
+    "share",
+    "seo"
+   ],
+   "summary": "A unique title and description feed search results; Open Graph tags control how links look when shared.",
+   "wf": [
+    "meta-theme-color"
+   ],
+   "mdn": "Web/HTML/Element/meta",
+   "examples": [
+    {
+     "title": "Head tags",
+     "lang": "html",
+     "code": "<meta name=\"description\" content=\"Camping gear for every season.\">\n<meta name=\"theme-color\" content=\"#4f46e5\">\n<meta property=\"og:title\" content=\"Sleep Outside\">\n<meta property=\"og:image\" content=\"https://example.com/share.jpg\">\n<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "skip-link",
+   "type": "entry",
+   "title": "Skip link",
+   "kind": "html",
+   "tags": [
+    "skip",
+    "link",
+    "navigation",
+    "keyboard",
+    "accessibility",
+    "bypass",
+    "main",
+    "content"
+   ],
+   "summary": "A first-in-page link that lets keyboard users jump past the navigation straight to main content (WCAG 2.4.1).",
+   "wf": [],
+   "mdn": "Web/Accessibility/Guides/Understanding_WCAG/Keyboard",
+   "examples": [
+    {
+     "title": "Markup + CSS",
+     "lang": "html",
+     "code": "<a class=\"skip\" href=\"#main\">Skip to main content</a>\n...\n<main id=\"main\" tabindex=\"-1\">…</main>\n\n<style>\n  .skip { position: absolute; inset-inline-start: 1rem; translate: 0 -200%; }\n  .skip:focus { translate: 0 1rem; }\n</style>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "center-anything",
+   "type": "entry",
+   "title": "Center something (horizontally and vertically)",
+   "kind": "css",
+   "tags": [
+    "center",
+    "centre",
+    "middle",
+    "vertically",
+    "horizontally",
+    "align",
+    "place-items",
+    "margin",
+    "auto",
+    "flex",
+    "grid",
+    "how",
+    "div",
+    "box",
+    "element",
+    "text"
+   ],
+   "summary": "Grid with place-items is the shortest way to center. For a single element inside a block, margin-inline: auto centers horizontally.",
+   "wf": [
+    "grid",
+    "flexbox"
+   ],
+   "mdn": "Web/CSS/place-items",
+   "examples": [
+    {
+     "title": "Grid: two lines",
+     "lang": "css",
+     "code": ".parent {\n  display: grid;\n  place-items: center;\n  min-height: 100dvh;\n}"
+    },
+    {
+     "title": "Flexbox",
+     "lang": "css",
+     "code": ".parent {\n  display: flex;\n  justify-content: center;\n  align-items: center;\n}"
+    },
+    {
+     "title": "Horizontal only",
+     "lang": "css",
+     "code": ".child { max-width: 40rem; margin-inline: auto; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "flexbox",
+   "type": "entry",
+   "title": "Flexbox: one-dimensional layout",
+   "kind": "css",
+   "tags": [
+    "flex",
+    "flexbox",
+    "row",
+    "column",
+    "justify-content",
+    "align-items",
+    "wrap",
+    "gap",
+    "flex-grow",
+    "navbar",
+    "toolbar"
+   ],
+   "summary": "Flexbox lays items out along one axis. Use it for navbars, toolbars, rows of buttons and centering.",
+   "wf": [
+    "flexbox",
+    "flexbox-gap"
+   ],
+   "mdn": "Web/CSS/CSS_flexible_box_layout/Basic_concepts_of_flexbox",
+   "examples": [
+    {
+     "title": "Navbar",
+     "lang": "css",
+     "code": ".nav {\n  display: flex;\n  align-items: center;\n  gap: 1rem;\n}\n.nav .spacer { margin-inline-start: auto; }   /* push the rest to the right */"
+    },
+    {
+     "title": "Wrapping cards",
+     "lang": "css",
+     "code": ".cards { display: flex; flex-wrap: wrap; gap: 1rem; }\n.cards > * { flex: 1 1 14rem; }   /* grow, shrink, min ~14rem */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "grid",
+   "type": "entry",
+   "title": "CSS Grid: two-dimensional layout",
+   "kind": "css",
+   "tags": [
+    "grid",
+    "layout",
+    "columns",
+    "rows",
+    "template",
+    "areas",
+    "fr",
+    "repeat",
+    "gap",
+    "page",
+    "layout",
+    "columns"
+   ],
+   "summary": "Grid places items in rows and columns at once. Use it for page layouts and card galleries.",
+   "wf": [
+    "grid"
+   ],
+   "mdn": "Web/CSS/CSS_grid_layout/Basic_concepts_of_grid_layout",
+   "examples": [
+    {
+     "title": "Sidebar layout",
+     "lang": "css",
+     "code": ".layout {\n  display: grid;\n  grid-template-columns: 16rem 1fr;\n  gap: 1.5rem;\n}"
+    },
+    {
+     "title": "Named areas",
+     "lang": "css",
+     "code": ".page {\n  display: grid;\n  grid-template-columns: 1fr 3fr;\n  grid-template-areas:\n    \"header header\"\n    \"nav    main\"\n    \"footer footer\";\n}\nheader { grid-area: header; }\nnav { grid-area: nav; }\nmain { grid-area: main; }\nfooter { grid-area: footer; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "grid-auto-fit",
+   "type": "entry",
+   "title": "Responsive grid without media queries",
+   "kind": "css",
+   "tags": [
+    "responsive",
+    "grid",
+    "auto-fit",
+    "auto-fill",
+    "minmax",
+    "cards",
+    "gallery",
+    "columns",
+    "repeat",
+    "fluid"
+   ],
+   "summary": "repeat(auto-fit, minmax(…, 1fr)) makes as many columns as fit and wraps automatically.",
+   "wf": [
+    "grid"
+   ],
+   "mdn": "Web/CSS/repeat",
+   "examples": [
+    {
+     "title": "Card grid",
+     "lang": "css",
+     "code": ".cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));\n  gap: 1rem;\n}"
+    }
+   ],
+   "note": "min(100%, 16rem) stops the minimum from overflowing very narrow screens."
+  },
+  {
+   "id": "gap",
+   "type": "entry",
+   "title": "gap: spacing between flex and grid items",
+   "kind": "css",
+   "tags": [
+    "gap",
+    "row-gap",
+    "column-gap",
+    "spacing",
+    "space",
+    "between",
+    "items",
+    "margin"
+   ],
+   "summary": "gap spaces items without margin hacks. It works in grid, flexbox and multi-column layouts.",
+   "wf": [
+    "flexbox-gap"
+   ],
+   "mdn": "Web/CSS/gap",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ".row { display: flex; gap: 1rem 2rem; }   /* row-gap column-gap */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "subgrid",
+   "type": "entry",
+   "title": "Subgrid",
+   "kind": "css",
+   "tags": [
+    "subgrid",
+    "grid",
+    "align",
+    "nested",
+    "card",
+    "rows",
+    "tracks"
+   ],
+   "summary": "A grid item can adopt its parent's tracks so nested content lines up across cards.",
+   "wf": [
+    "subgrid"
+   ],
+   "mdn": "Web/CSS/CSS_grid_layout/Subgrid",
+   "examples": [
+    {
+     "title": "Aligned card rows",
+     "lang": "css",
+     "code": ".cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }\n.card {\n  display: grid;\n  grid-row: span 3;\n  grid-template-rows: subgrid;   /* title, body and button rows line up */\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "css-nesting",
+   "type": "entry",
+   "title": "Native CSS nesting",
+   "kind": "css",
+   "tags": [
+    "nesting",
+    "nested",
+    "&",
+    "ampersand",
+    "sass",
+    "scss",
+    "preprocessor",
+    "child",
+    "hover",
+    "media"
+   ],
+   "summary": "Write child and state rules inside their parent, no Sass needed. Use & for the parent selector.",
+   "wf": [
+    "nesting"
+   ],
+   "mdn": "Web/CSS/CSS_nesting",
+   "examples": [
+    {
+     "title": "Nested rules",
+     "lang": "css",
+     "code": ".card {\n  padding: 1rem;\n\n  h2 { margin: 0; }\n  &:hover { background: #f5f5ff; }\n  &.featured { border: 2px solid gold; }\n  .btn { padding: 0.5rem 1rem; }\n  @media (width >= 40rem) { padding: 2rem; }\n}"
+    }
+   ],
+   "note": "Nested type selectors like h2 work directly now. You can nest @media and @supports inside a rule."
+  },
+  {
+   "id": "custom-properties",
+   "type": "entry",
+   "title": "CSS custom properties (variables)",
+   "kind": "css",
+   "tags": [
+    "variables",
+    "custom",
+    "properties",
+    "var",
+    "--",
+    "root",
+    "theme",
+    "token",
+    "design",
+    "system",
+    "dynamic"
+   ],
+   "summary": "Define --names on :root and read them with var(). They cascade, can be changed in JavaScript, and make theming easy.",
+   "wf": [
+    "custom-properties"
+   ],
+   "mdn": "Web/CSS/Using_CSS_custom_properties",
+   "examples": [
+    {
+     "title": "Theme",
+     "lang": "css",
+     "code": ":root {\n  --accent: #4f46e5;\n  --space: 1rem;\n}\n.btn { background: var(--accent); padding: var(--space); }\n.btn.danger { --accent: crimson; }          /* override locally */\n.card { padding: var(--space, 1rem); }      /* fallback value */"
+    },
+    {
+     "title": "Set from JavaScript",
+     "lang": "js",
+     "code": "document.documentElement.style.setProperty(\"--accent\", \"tomato\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "property-at-rule",
+   "type": "entry",
+   "title": "@property: typed custom properties",
+   "kind": "css",
+   "tags": [
+    "@property",
+    "registered",
+    "custom",
+    "property",
+    "animate",
+    "gradient",
+    "syntax",
+    "inherits",
+    "initial-value"
+   ],
+   "summary": "Registering a custom property gives it a type, so the browser can animate it (for example gradient angles).",
+   "wf": [
+    "registered-custom-properties"
+   ],
+   "mdn": "Web/CSS/@property",
+   "examples": [
+    {
+     "title": "Animatable angle",
+     "lang": "css",
+     "code": "@property --angle {\n  syntax: \"<angle>\";\n  inherits: false;\n  initial-value: 0deg;\n}\n.spin { background: conic-gradient(from var(--angle), red, blue, red); animation: turn 3s linear infinite; }\n@keyframes turn { to { --angle: 360deg; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "clamp-fluid-type",
+   "type": "entry",
+   "title": "clamp(), min(), max(): fluid sizing",
+   "kind": "css",
+   "tags": [
+    "clamp",
+    "min",
+    "max",
+    "fluid",
+    "typography",
+    "responsive",
+    "font",
+    "size",
+    "width",
+    "viewport",
+    "vw",
+    "rem",
+    "calc"
+   ],
+   "summary": "clamp(min, preferred, max) lets a value grow with the viewport between two limits: fluid type without media queries.",
+   "wf": [
+    "min-max-clamp",
+    "calc"
+   ],
+   "mdn": "Web/CSS/clamp",
+   "examples": [
+    {
+     "title": "Fluid heading",
+     "lang": "css",
+     "code": "h1 { font-size: clamp(1.75rem, 1rem + 3vw, 3rem); }\n.container { width: min(100% - 2rem, 70rem); margin-inline: auto; }"
+    }
+   ],
+   "note": "Mix rem with vw in the preferred value so text still responds to the user's font-size setting."
+  },
+  {
+   "id": "logical-properties",
+   "type": "entry",
+   "title": "Logical properties: margin-inline, padding-block, inset",
+   "kind": "css",
+   "tags": [
+    "logical",
+    "properties",
+    "margin-inline",
+    "padding-block",
+    "inset",
+    "start",
+    "end",
+    "rtl",
+    "writing",
+    "mode",
+    "left",
+    "right",
+    "top",
+    "bottom"
+   ],
+   "summary": "Logical properties follow the writing direction, so layouts flip correctly for right-to-left languages.",
+   "wf": [
+    "logical-properties"
+   ],
+   "mdn": "Web/CSS/CSS_logical_properties_and_values",
+   "examples": [
+    {
+     "title": "Mapping",
+     "lang": "css",
+     "code": ".box {\n  margin-inline: auto;        /* margin-left + margin-right */\n  padding-block: 1rem;        /* padding-top + padding-bottom */\n  border-inline-start: 4px solid;  /* border-left in LTR */\n  inset: 0;                   /* top, right, bottom, left */\n  inline-size: 20rem;         /* width */\n  block-size: 10rem;          /* height */\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "aspect-ratio",
+   "type": "entry",
+   "title": "aspect-ratio",
+   "kind": "css",
+   "tags": [
+    "aspect",
+    "ratio",
+    "16/9",
+    "square",
+    "video",
+    "image",
+    "padding-top",
+    "hack",
+    "responsive",
+    "embed"
+   ],
+   "summary": "Keep a box at a fixed shape with one declaration. No padding-top hack.",
+   "wf": [
+    "aspect-ratio"
+   ],
+   "mdn": "Web/CSS/aspect-ratio",
+   "examples": [
+    {
+     "title": "Video and avatar",
+     "lang": "css",
+     "code": ".video { aspect-ratio: 16 / 9; width: 100%; }\n.avatar { aspect-ratio: 1; width: 4rem; border-radius: 50%; object-fit: cover; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "object-fit",
+   "type": "entry",
+   "title": "object-fit: crop or fit images",
+   "kind": "css",
+   "tags": [
+    "object-fit",
+    "object-position",
+    "cover",
+    "contain",
+    "image",
+    "video",
+    "crop",
+    "stretch",
+    "thumbnail"
+   ],
+   "summary": "Control how an image or video fills its box. cover crops to fill; contain fits inside.",
+   "wf": [
+    "object-fit",
+    "object-position"
+   ],
+   "mdn": "Web/CSS/object-fit",
+   "examples": [
+    {
+     "title": "Thumbnails",
+     "lang": "css",
+     "code": ".thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: center top; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "has-selector",
+   "type": "entry",
+   "title": "The :has() parent selector",
+   "kind": "css",
+   "tags": [
+    "has",
+    "parent",
+    "selector",
+    "relational",
+    "conditional",
+    "style",
+    "based",
+    "on",
+    "child",
+    "form",
+    "validity"
+   ],
+   "summary": "Select an element based on what it contains. This finally makes a parent selector possible.",
+   "wf": [
+    "has"
+   ],
+   "mdn": "Web/CSS/:has",
+   "examples": [
+    {
+     "title": "Examples",
+     "lang": "css",
+     "code": ".card:has(img) { padding: 0; }\nlabel:has(input:invalid) { color: crimson; }\nform:has(:user-invalid) .submit { opacity: 0.5; }\nbody:has(dialog[open]) { overflow: hidden; }   /* stop background scrolling */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "is-where",
+   "type": "entry",
+   "title": ":is() and :where()",
+   "kind": "css",
+   "tags": [
+    "is",
+    "where",
+    "selector",
+    "list",
+    "group",
+    "specificity",
+    "shorter",
+    "forgiving"
+   ],
+   "summary": ":is() groups selectors to shorten rules. :where() does the same with zero specificity, ideal for resets and defaults.",
+   "wf": [
+    "is",
+    "where"
+   ],
+   "mdn": "Web/CSS/:is",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ":is(h1, h2, h3):hover { color: var(--accent); }\n:where(ul, ol) { padding-inline-start: 1.25rem; }   /* easy to override */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "focus-visible",
+   "type": "entry",
+   "title": ":focus-visible",
+   "kind": "css",
+   "tags": [
+    "focus",
+    "focus-visible",
+    "outline",
+    "keyboard",
+    "accessibility",
+    "ring",
+    "tab",
+    ":focus-within"
+   ],
+   "summary": ":focus-visible styles focus only when the browser decides it helps (keyboard use), so mouse users don't see rings on buttons.",
+   "wf": [
+    "focus-visible",
+    "focus-within"
+   ],
+   "mdn": "Web/CSS/:focus-visible",
+   "examples": [
+    {
+     "title": "Accessible focus ring",
+     "lang": "css",
+     "code": ":focus-visible {\n  outline: 3px solid #4f46e5;\n  outline-offset: 2px;\n}\n.field:focus-within { border-color: #4f46e5; }   /* parent of the focused input */"
+    }
+   ],
+   "note": "Never remove outlines without providing a replacement."
+  },
+  {
+   "id": "user-invalid",
+   "type": "entry",
+   "title": ":user-valid and :user-invalid",
+   "kind": "css",
+   "tags": [
+    "user-invalid",
+    "user-valid",
+    "invalid",
+    "valid",
+    "form",
+    "validation",
+    "css",
+    "pseudo",
+    "class",
+    "after",
+    "interaction"
+   ],
+   "summary": "Style validation state only after the user interacts, unlike :invalid which matches on page load.",
+   "wf": [
+    "form-validity-pseudos"
+   ],
+   "mdn": "Web/CSS/:user-invalid",
+   "examples": [
+    {
+     "title": "Form feedback",
+     "lang": "css",
+     "code": "input:user-invalid { border-color: crimson; }\ninput:user-valid { border-color: seagreen; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "container-queries",
+   "type": "entry",
+   "title": "Container queries",
+   "kind": "css",
+   "tags": [
+    "container",
+    "query",
+    "@container",
+    "component",
+    "responsive",
+    "card",
+    "size",
+    "container-type",
+    "cqw"
+   ],
+   "summary": "Style a component based on the size of its container instead of the viewport, so components adapt wherever you place them.",
+   "wf": [
+    "container-queries"
+   ],
+   "mdn": "Web/CSS/CSS_containment/Container_queries",
+   "examples": [
+    {
+     "title": "Card layout",
+     "lang": "css",
+     "code": ".card-wrap { container-type: inline-size; }\n\n.card { display: grid; gap: 0.5rem; }\n@container (width > 30rem) {\n  .card { grid-template-columns: 8rem 1fr; }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "media-query-range",
+   "type": "entry",
+   "title": "Media queries: range syntax",
+   "kind": "css",
+   "tags": [
+    "media",
+    "query",
+    "range",
+    "syntax",
+    "min-width",
+    "max-width",
+    "responsive",
+    "breakpoint",
+    "width",
+    ">=",
+    "<"
+   ],
+   "summary": "Write breakpoints as comparisons: (width >= 48rem). Clearer than min-width/max-width pairs.",
+   "wf": [
+    "media-query-range-syntax"
+   ],
+   "mdn": "Web/CSS/CSS_media_queries/Using_media_queries",
+   "examples": [
+    {
+     "title": "Syntax",
+     "lang": "css",
+     "code": "@media (width >= 48rem) { .layout { grid-template-columns: 1fr 3fr; } }\n@media (40rem <= width < 64rem) { .tablet-only { display: block; } }\n@media (hover: hover) and (pointer: fine) { .tooltip { display: block; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "dark-mode",
+   "type": "entry",
+   "title": "Dark mode: color-scheme and light-dark()",
+   "kind": "css",
+   "tags": [
+    "dark",
+    "mode",
+    "prefers-color-scheme",
+    "color-scheme",
+    "light-dark",
+    "theme",
+    "night"
+   ],
+   "summary": "Declare color-scheme so built-in controls match, then pick colors with light-dark(), or use the prefers-color-scheme media query.",
+   "wf": [
+    "light-dark",
+    "color-scheme",
+    "prefers-color-scheme"
+   ],
+   "mdn": "Web/CSS/color_value/light-dark",
+   "examples": [
+    {
+     "title": "light-dark()",
+     "lang": "css",
+     "code": ":root { color-scheme: light dark; }\nbody {\n  background: light-dark(#ffffff, #111827);\n  color: light-dark(#111827, #f9fafb);\n}"
+    },
+    {
+     "title": "Media query",
+     "lang": "css",
+     "code": "@media (prefers-color-scheme: dark) {\n  :root { --bg: #111827; --text: #f9fafb; }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "reduced-motion",
+   "type": "entry",
+   "title": "Respect prefers-reduced-motion",
+   "kind": "css",
+   "tags": [
+    "prefers-reduced-motion",
+    "animation",
+    "accessibility",
+    "motion",
+    "vestibular",
+    "reduce",
+    "transition"
+   ],
+   "summary": "Some people get sick from large movements. Provide calmer alternatives when the user asks for reduced motion.",
+   "wf": [
+    "prefers-reduced-motion"
+   ],
+   "mdn": "Web/CSS/@media/prefers-reduced-motion",
+   "examples": [
+    {
+     "title": "Safe default",
+     "lang": "css",
+     "code": "@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after {\n    animation-duration: 0.01ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.01ms !important;\n    scroll-behavior: auto !important;\n  }\n}"
+    },
+    {
+     "title": "Opt in to motion",
+     "lang": "css",
+     "code": "@media (prefers-reduced-motion: no-preference) {\n  .hero { animation: float 4s ease-in-out infinite; }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "color-mix",
+   "type": "entry",
+   "title": "color-mix() and modern color",
+   "kind": "css",
+   "tags": [
+    "color-mix",
+    "oklch",
+    "oklab",
+    "hsl",
+    "rgb",
+    "relative",
+    "color",
+    "lighten",
+    "darken",
+    "tint",
+    "shade",
+    "mix",
+    "palette"
+   ],
+   "summary": "Mix, lighten and darken colors in CSS. Mixing in oklch gives smoother, more even results than rgb.",
+   "wf": [
+    "color-mix",
+    "oklab",
+    "relative-color"
+   ],
+   "mdn": "Web/CSS/color_value/color-mix",
+   "examples": [
+    {
+     "title": "Mix",
+     "lang": "css",
+     "code": ".btn:hover { background: color-mix(in oklch, var(--accent) 85%, black); }\n.tint { background: color-mix(in srgb, var(--accent) 10%, white); }"
+    },
+    {
+     "title": "Relative color",
+     "lang": "css",
+     "code": ".soft { background: oklch(from var(--accent) l c h / 0.15); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "modern-color-syntax",
+   "type": "entry",
+   "title": "rgb() and hsl() without commas",
+   "kind": "css",
+   "tags": [
+    "rgb",
+    "hsl",
+    "alpha",
+    "slash",
+    "space",
+    "separated",
+    "rgba",
+    "hsla",
+    "color",
+    "syntax",
+    "opacity"
+   ],
+   "summary": "Modern color functions use spaces and a slash for alpha. rgba() and hsla() are just aliases now.",
+   "wf": [
+    "rgb"
+   ],
+   "mdn": "Web/CSS/color_value/rgb",
+   "examples": [
+    {
+     "title": "Syntax",
+     "lang": "css",
+     "code": "color: rgb(0 0 0 / 50%);\ncolor: hsl(220 90% 56% / 0.8);\ncolor: oklch(62% 0.2 277);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "transitions",
+   "type": "entry",
+   "title": "Transitions",
+   "kind": "css",
+   "tags": [
+    "transition",
+    "animate",
+    "hover",
+    "smooth",
+    "property",
+    "duration",
+    "easing",
+    "timing",
+    "function"
+   ],
+   "summary": "Animate between two states. Transition only transform and opacity when you can: they are cheap for the browser.",
+   "wf": [
+    "transitions"
+   ],
+   "mdn": "Web/CSS/CSS_transitions/Using_CSS_transitions",
+   "examples": [
+    {
+     "title": "Hover lift",
+     "lang": "css",
+     "code": ".card {\n  transition: transform 0.25s ease, box-shadow 0.25s ease;\n}\n.card:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgb(0 0 0 / 0.15); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "keyframe-animations",
+   "type": "entry",
+   "title": "@keyframes animations",
+   "kind": "css",
+   "tags": [
+    "keyframes",
+    "animation",
+    "animate",
+    "loop",
+    "spin",
+    "pulse",
+    "fade",
+    "slide",
+    "infinite",
+    "fill-mode"
+   ],
+   "summary": "Define named steps with @keyframes, then apply them with the animation shorthand.",
+   "wf": [
+    "animations-css"
+   ],
+   "mdn": "Web/CSS/CSS_animations/Using_CSS_animations",
+   "examples": [
+    {
+     "title": "Fade in and spin",
+     "lang": "css",
+     "code": "@keyframes fade-in { from { opacity: 0; translate: 0 0.5rem; } }\n.toast { animation: fade-in 0.4s ease-out both; }\n\n@keyframes spin { to { rotate: 360deg; } }\n.spinner { animation: spin 0.8s linear infinite; }"
+    }
+   ],
+   "note": "Omit the 'to' keyframe and the browser animates to the element's normal style."
+  },
+  {
+   "id": "easing-linear",
+   "type": "entry",
+   "title": "Easing: cubic-bezier() and linear()",
+   "kind": "css",
+   "tags": [
+    "easing",
+    "timing",
+    "function",
+    "cubic-bezier",
+    "linear()",
+    "spring",
+    "bounce",
+    "ease-in-out",
+    "steps"
+   ],
+   "summary": "cubic-bezier() shapes one curve. linear() takes many points, so you can write springs and bounces in plain CSS.",
+   "wf": [
+    "cubic-bezier-easing",
+    "linear-easing",
+    "steps-easing"
+   ],
+   "mdn": "Web/CSS/easing-function",
+   "examples": [
+    {
+     "title": "Examples",
+     "lang": "css",
+     "code": ".a { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }   /* overshoot */\n.b { transition: transform 0.6s linear(0, 0.4, 0.9, 1.08, 0.98, 1); }      /* spring-ish */"
+    }
+   ],
+   "note": "Use the Easing tab in CSS Tools to design curves visually."
+  },
+  {
+   "id": "individual-transforms",
+   "type": "entry",
+   "title": "translate, rotate, scale properties",
+   "kind": "css",
+   "tags": [
+    "translate",
+    "rotate",
+    "scale",
+    "transform",
+    "individual",
+    "properties",
+    "animate",
+    "independently"
+   ],
+   "summary": "Transforms are separate properties now, so you can animate one without rewriting the others.",
+   "wf": [
+    "individual-transforms"
+   ],
+   "mdn": "Web/CSS/translate",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ".icon { translate: 0 -4px; rotate: 10deg; scale: 1.1; }\n.icon:hover { scale: 1.25; }   /* no need to repeat translate/rotate */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "starting-style",
+   "type": "entry",
+   "title": "@starting-style: animate on insert",
+   "kind": "css",
+   "tags": [
+    "starting-style",
+    "entry",
+    "animation",
+    "display",
+    "none",
+    "popover",
+    "dialog",
+    "appear",
+    "transition",
+    "fade"
+   ],
+   "summary": "Gives an element a starting style so it can transition when it first renders, with no JavaScript trick.",
+   "wf": [
+    "starting-style",
+    "transition-behavior"
+   ],
+   "mdn": "Web/CSS/@starting-style",
+   "examples": [
+    {
+     "title": "Fade a popover in and out",
+     "lang": "css",
+     "code": "[popover] {\n  opacity: 1;\n  transition: opacity 0.3s, display 0.3s allow-discrete, overlay 0.3s allow-discrete;\n\n  @starting-style { opacity: 0; }\n}\n[popover]:not(:popover-open) { opacity: 0; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "view-transitions",
+   "type": "entry",
+   "title": "View Transitions",
+   "kind": "css",
+   "tags": [
+    "view",
+    "transition",
+    "animate",
+    "page",
+    "navigation",
+    "morph",
+    "startViewTransition",
+    "spa",
+    "shared",
+    "element"
+   ],
+   "summary": "Animate between DOM states (and, across pages, navigations) with a snapshot crossfade you can customise in CSS.",
+   "wf": [
+    "view-transitions",
+    "cross-document-view-transitions"
+   ],
+   "mdn": "Web/API/View_Transition_API",
+   "examples": [
+    {
+     "title": "SPA",
+     "lang": "js",
+     "code": "document.startViewTransition(() => {\n  updateTheDOM();\n});"
+    },
+    {
+     "title": "Name an element to morph it",
+     "lang": "css",
+     "code": ".hero-image { view-transition-name: hero; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "scroll-driven-animations",
+   "type": "entry",
+   "title": "Scroll-driven animations",
+   "kind": "css",
+   "tags": [
+    "scroll",
+    "timeline",
+    "view",
+    "timeline",
+    "animation-timeline",
+    "parallax",
+    "progress",
+    "bar",
+    "reveal",
+    "scroll"
+   ],
+   "summary": "Tie an animation's progress to scrolling, without JavaScript. Great for reading-progress bars and reveal effects.",
+   "wf": [
+    "scroll-driven-animations"
+   ],
+   "mdn": "Web/CSS/CSS_scroll-driven_animations",
+   "examples": [
+    {
+     "title": "Reading progress",
+     "lang": "css",
+     "code": ".progress {\n  position: fixed; inset: 0 0 auto 0; height: 4px; background: #4f46e5;\n  transform-origin: 0 50%;\n  animation: grow auto linear;\n  animation-timeline: scroll();\n}\n@keyframes grow { from { scale: 0 1; } to { scale: 1 1; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "cascade-layers",
+   "type": "entry",
+   "title": "@layer: control the cascade",
+   "kind": "css",
+   "tags": [
+    "layer",
+    "cascade",
+    "specificity",
+    "order",
+    "reset",
+    "base",
+    "utilities",
+    "override",
+    "framework"
+   ],
+   "summary": "Layers let you decide which group of styles wins regardless of selector specificity.",
+   "wf": [
+    "cascade-layers"
+   ],
+   "mdn": "Web/CSS/@layer",
+   "examples": [
+    {
+     "title": "Order",
+     "lang": "css",
+     "code": "@layer reset, base, components, utilities;\n\n@layer base { a { color: var(--accent); } }\n@layer utilities { .hidden { display: none; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "scope-at-rule",
+   "type": "entry",
+   "title": "@scope",
+   "kind": "css",
+   "tags": [
+    "scope",
+    "@scope",
+    "donut",
+    "component",
+    "style",
+    "boundary",
+    "limit",
+    "selectors"
+   ],
+   "summary": "Limit a rule's reach to a part of the DOM, with an optional lower boundary.",
+   "wf": [
+    "scope"
+   ],
+   "mdn": "Web/CSS/@scope",
+   "examples": [
+    {
+     "title": "Scoped to a card",
+     "lang": "css",
+     "code": "@scope (.card) to (.card-footer) {\n  a { color: crimson; }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "scroll-snap",
+   "type": "entry",
+   "title": "Scroll snap",
+   "kind": "css",
+   "tags": [
+    "scroll",
+    "snap",
+    "carousel",
+    "slider",
+    "gallery",
+    "scroll-snap-type",
+    "scroll-snap-align",
+    "horizontal"
+   ],
+   "summary": "Make a scroll container stop neatly on children, for carousels and galleries.",
+   "wf": [
+    "scroll-snap"
+   ],
+   "mdn": "Web/CSS/CSS_scroll_snap",
+   "examples": [
+    {
+     "title": "Carousel",
+     "lang": "css",
+     "code": ".track {\n  display: flex; gap: 1rem; overflow-x: auto;\n  scroll-snap-type: x mandatory;\n  overscroll-behavior-x: contain;\n}\n.track > * { flex: 0 0 80%; scroll-snap-align: center; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "sticky",
+   "type": "entry",
+   "title": "position: sticky",
+   "kind": "css",
+   "tags": [
+    "sticky",
+    "position",
+    "header",
+    "table",
+    "heading",
+    "scroll",
+    "stick",
+    "top"
+   ],
+   "summary": "Sticks to an edge while its container is in view. Needs an offset like top: 0, and no ancestor with overflow hidden.",
+   "wf": [
+    "sticky-positioning"
+   ],
+   "mdn": "Web/CSS/position",
+   "examples": [
+    {
+     "title": "Sticky header",
+     "lang": "css",
+     "code": ".site-header { position: sticky; top: 0; background: Canvas; z-index: 10; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "inset-shorthand",
+   "type": "entry",
+   "title": "inset and absolute positioning",
+   "kind": "css",
+   "tags": [
+    "inset",
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "absolute",
+    "fixed",
+    "overlay",
+    "cover",
+    "position",
+    "shorthand"
+   ],
+   "summary": "inset: 0 replaces four declarations. Combine with position: absolute to cover a parent.",
+   "wf": [
+    "absolute-positioning",
+    "logical-properties"
+   ],
+   "mdn": "Web/CSS/inset",
+   "examples": [
+    {
+     "title": "Overlay",
+     "lang": "css",
+     "code": ".overlay { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "viewport-units",
+   "type": "entry",
+   "title": "Viewport units: dvh, svh, lvh",
+   "kind": "css",
+   "tags": [
+    "viewport",
+    "units",
+    "vh",
+    "dvh",
+    "svh",
+    "lvh",
+    "mobile",
+    "address",
+    "bar",
+    "full",
+    "height",
+    "100vh"
+   ],
+   "summary": "On phones 100vh includes the area behind the browser toolbar. Use dvh (dynamic), svh (smallest) or lvh (largest).",
+   "wf": [
+    "viewport-unit-variants",
+    "viewport-units"
+   ],
+   "mdn": "Web/CSS/length#relative_length_units_based_on_viewport",
+   "examples": [
+    {
+     "title": "Full-height section",
+     "lang": "css",
+     "code": ".hero { min-height: 100dvh; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "text-wrap",
+   "type": "entry",
+   "title": "text-wrap: balance and pretty",
+   "kind": "css",
+   "tags": [
+    "text-wrap",
+    "balance",
+    "pretty",
+    "headings",
+    "widows",
+    "orphans",
+    "line",
+    "breaks",
+    "typography"
+   ],
+   "summary": "balance evens out line lengths in short blocks like headings; pretty avoids single-word last lines in paragraphs.",
+   "wf": [
+    "text-wrap-balance",
+    "text-wrap-pretty"
+   ],
+   "mdn": "Web/CSS/text-wrap",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": "h1, h2, blockquote { text-wrap: balance; }\np { text-wrap: pretty; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "line-clamp",
+   "type": "entry",
+   "title": "Truncate text: ellipsis and line-clamp",
+   "kind": "css",
+   "tags": [
+    "line-clamp",
+    "ellipsis",
+    "truncate",
+    "text-overflow",
+    "overflow",
+    "lines",
+    "clamp",
+    "multiline"
+   ],
+   "summary": "Cut text with an ellipsis after one line (text-overflow) or several (line-clamp).",
+   "wf": [
+    "line-clamp",
+    "text-overflow"
+   ],
+   "mdn": "Web/CSS/line-clamp",
+   "examples": [
+    {
+     "title": "One line",
+     "lang": "css",
+     "code": ".one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
+    },
+    {
+     "title": "Three lines",
+     "lang": "css",
+     "code": ".three { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "accent-color",
+   "type": "entry",
+   "title": "accent-color",
+   "kind": "css",
+   "tags": [
+    "accent-color",
+    "checkbox",
+    "radio",
+    "range",
+    "progress",
+    "form",
+    "control",
+    "color",
+    "style",
+    "brand"
+   ],
+   "summary": "Tint native checkboxes, radios, sliders and progress bars with your brand color in one line.",
+   "wf": [
+    "accent-color"
+   ],
+   "mdn": "Web/CSS/accent-color",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ":root { accent-color: #4f46e5; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "field-sizing",
+   "type": "entry",
+   "title": "field-sizing: auto-growing inputs",
+   "kind": "css",
+   "tags": [
+    "field-sizing",
+    "content",
+    "textarea",
+    "auto",
+    "grow",
+    "resize",
+    "input",
+    "height",
+    "width"
+   ],
+   "summary": "A textarea or input can grow to fit its content with field-sizing: content.",
+   "wf": [
+    "field-sizing"
+   ],
+   "mdn": "Web/CSS/field-sizing",
+   "examples": [
+    {
+     "title": "Auto-growing textarea",
+     "lang": "css",
+     "code": "textarea { field-sizing: content; min-height: 3lh; max-height: 12lh; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "anchor-positioning",
+   "type": "entry",
+   "title": "Anchor positioning",
+   "kind": "css",
+   "tags": [
+    "anchor",
+    "positioning",
+    "tooltip",
+    "popover",
+    "dropdown",
+    "position-anchor",
+    "anchor()",
+    "attach"
+   ],
+   "summary": "Attach a tooltip or menu to another element in pure CSS, with automatic fallback positions.",
+   "wf": [
+    "anchor-positioning"
+   ],
+   "mdn": "Web/CSS/CSS_anchor_positioning",
+   "examples": [
+    {
+     "title": "Tooltip",
+     "lang": "css",
+     "code": ".trigger { anchor-name: --tip; }\n.tooltip {\n  position: fixed; position-anchor: --tip;\n  position-area: top;\n  position-try-fallbacks: flip-block;\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "box-sizing-reset",
+   "type": "entry",
+   "title": "A small modern reset",
+   "kind": "css",
+   "tags": [
+    "reset",
+    "normalize",
+    "box-sizing",
+    "margin",
+    "base",
+    "styles",
+    "starter",
+    "defaults"
+   ],
+   "summary": "A few lines remove most layout surprises: border-box sizing, responsive media and inherited form fonts.",
+   "wf": [
+    "box-sizing"
+   ],
+   "mdn": "Web/CSS/box-sizing",
+   "examples": [
+    {
+     "title": "Reset",
+     "lang": "css",
+     "code": "*, *::before, *::after { box-sizing: border-box; }\nbody { margin: 0; line-height: 1.5; }\nimg, picture, video, svg { display: block; max-width: 100%; height: auto; }\ninput, button, textarea, select { font: inherit; }\n@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "system-fonts",
+   "type": "entry",
+   "title": "Font stacks and font-display",
+   "kind": "css",
+   "tags": [
+    "font",
+    "family",
+    "system-ui",
+    "stack",
+    "font-face",
+    "font-display",
+    "swap",
+    "woff2",
+    "typography",
+    "variable",
+    "fonts"
+   ],
+   "summary": "system-ui is a fast, native-looking stack. For web fonts use WOFF2 and font-display: swap.",
+   "wf": [
+    "font-display",
+    "font-family-system"
+   ],
+   "mdn": "Web/CSS/@font-face",
+   "examples": [
+    {
+     "title": "Stack",
+     "lang": "css",
+     "code": "body { font-family: system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif; }"
+    },
+    {
+     "title": "@font-face",
+     "lang": "css",
+     "code": "@font-face {\n  font-family: \"Inter\";\n  src: url(\"/fonts/inter.woff2\") format(\"woff2\");\n  font-weight: 100 900;      /* variable font */\n  font-display: swap;\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "scrollbar-gutter",
+   "type": "entry",
+   "title": "scrollbar-gutter and overscroll",
+   "kind": "css",
+   "tags": [
+    "scrollbar",
+    "gutter",
+    "overscroll-behavior",
+    "layout",
+    "shift",
+    "scroll",
+    "chaining",
+    "color",
+    "width"
+   ],
+   "summary": "Reserve space for the scrollbar so layout doesn't jump, and stop scroll chaining out of modals.",
+   "wf": [
+    "scrollbar-gutter",
+    "overscroll-behavior",
+    "scrollbar-color"
+   ],
+   "mdn": "Web/CSS/scrollbar-gutter",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": "html { scrollbar-gutter: stable; }\n.modal { overscroll-behavior: contain; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "backdrop-filter",
+   "type": "entry",
+   "title": "backdrop-filter (glass effect)",
+   "kind": "css",
+   "tags": [
+    "backdrop-filter",
+    "blur",
+    "glass",
+    "frosted",
+    "translucent",
+    "filter",
+    "liquid",
+    "glass"
+   ],
+   "summary": "Blur what is behind an element. Pair it with a translucent background.",
+   "wf": [
+    "backdrop-filter"
+   ],
+   "mdn": "Web/CSS/backdrop-filter",
+   "examples": [
+    {
+     "title": "Frosted bar",
+     "lang": "css",
+     "code": ".bar { background: rgb(255 255 255 / 0.6); backdrop-filter: blur(12px) saturate(1.4); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "content-visibility",
+   "type": "entry",
+   "title": "content-visibility: skip offscreen rendering",
+   "kind": "css",
+   "tags": [
+    "content-visibility",
+    "auto",
+    "performance",
+    "render",
+    "skip",
+    "long",
+    "page",
+    "contain-intrinsic-size"
+   ],
+   "summary": "Let the browser skip layout and paint for offscreen sections of a long page.",
+   "wf": [
+    "content-visibility"
+   ],
+   "mdn": "Web/CSS/content-visibility",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ".section { content-visibility: auto; contain-intrinsic-size: auto 600px; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "supports",
+   "type": "entry",
+   "title": "@supports: feature queries",
+   "kind": "css",
+   "tags": [
+    "supports",
+    "feature",
+    "query",
+    "fallback",
+    "progressive",
+    "enhancement",
+    "detect"
+   ],
+   "summary": "Apply styles only if the browser understands a declaration or selector.",
+   "wf": [
+    "css-supports"
+   ],
+   "mdn": "Web/CSS/@supports",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": "@supports (display: grid) and (gap: 1rem) { .layout { display: grid; } }\n@supports selector(:has(a)) { .card:has(a) { cursor: pointer; } }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "marker-backdrop",
+   "type": "entry",
+   "title": "::marker, ::backdrop, ::placeholder, ::selection",
+   "kind": "css",
+   "tags": [
+    "pseudo",
+    "element",
+    "marker",
+    "backdrop",
+    "placeholder",
+    "selection",
+    "first-letter",
+    "style",
+    "list",
+    "bullet"
+   ],
+   "summary": "Style parts of an element that used to need extra markup.",
+   "wf": [],
+   "mdn": "Web/CSS/Pseudo-elements",
+   "examples": [
+    {
+     "title": "Examples",
+     "lang": "css",
+     "code": "li::marker { color: var(--accent); }\ninput::placeholder { color: GrayText; }\n::selection { background: #fde68a; }\np::first-letter { font-size: 2em; float: left; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "clip-mask",
+   "type": "entry",
+   "title": "clip-path and masks",
+   "kind": "css",
+   "tags": [
+    "clip-path",
+    "mask",
+    "shape",
+    "polygon",
+    "circle",
+    "inset",
+    "crop",
+    "reveal",
+    "blob"
+   ],
+   "summary": "Cut elements into shapes with clip-path, or fade them with mask-image.",
+   "wf": [
+    "clip-path",
+    "masks"
+   ],
+   "mdn": "Web/CSS/clip-path",
+   "examples": [
+    {
+     "title": "Shapes",
+     "lang": "css",
+     "code": ".circle { clip-path: circle(50%); }\n.fade { mask-image: linear-gradient(to bottom, black 60%, transparent); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "css-counters",
+   "type": "entry",
+   "title": "Counters and numbered lists",
+   "kind": "css",
+   "tags": [
+    "counter",
+    "counter-reset",
+    "counter-increment",
+    "numbering",
+    "headings",
+    "list",
+    "::before",
+    "content"
+   ],
+   "summary": "Number headings or steps automatically with CSS counters.",
+   "wf": [
+    "counters"
+   ],
+   "mdn": "Web/CSS/CSS_counter_styles/Using_CSS_counters",
+   "examples": [
+    {
+     "title": "Numbered steps",
+     "lang": "css",
+     "code": "ol.steps { counter-reset: step; list-style: none; }\nol.steps li::before { counter-increment: step; content: counter(step) \". \"; font-weight: 700; }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "hyphens-wrap",
+   "type": "entry",
+   "title": "Long words: overflow-wrap and hyphens",
+   "kind": "css",
+   "tags": [
+    "overflow-wrap",
+    "word-break",
+    "hyphens",
+    "long",
+    "word",
+    "url",
+    "break",
+    "wrap",
+    "overflow",
+    "text"
+   ],
+   "summary": "Stop long words and URLs from breaking layouts.",
+   "wf": [
+    "overflow-wrap",
+    "hyphens"
+   ],
+   "mdn": "Web/CSS/overflow-wrap",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "css",
+     "code": ".prose { overflow-wrap: anywhere; hyphens: auto; }   /* set lang on <html> for hyphens */"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "const-let",
+   "type": "entry",
+   "title": "const and let",
+   "kind": "js",
+   "tags": [
+    "const",
+    "let",
+    "var",
+    "declare",
+    "variable",
+    "block",
+    "scope",
+    "reassign",
+    "immutable"
+   ],
+   "summary": "Use const by default and let when you must reassign. Both are block-scoped; var is function-scoped and hoisted.",
+   "wf": [
+    "let-const"
+   ],
+   "mdn": "Web/JavaScript/Reference/Statements/const",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const tax = 0.08;          // never reassigned\nlet total = 0;             // reassigned\nfor (const item of cart) total += item.price;"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "arrow-functions",
+   "type": "entry",
+   "title": "Arrow functions",
+   "kind": "js",
+   "tags": [
+    "arrow",
+    "function",
+    "=>",
+    "callback",
+    "this",
+    "lexical",
+    "short",
+    "syntax",
+    "lambda"
+   ],
+   "summary": "A shorter function syntax that doesn't have its own this. Great for callbacks, less so for object methods.",
+   "wf": [],
+   "mdn": "Web/JavaScript/Reference/Functions/Arrow_functions",
+   "examples": [
+    {
+     "title": "Forms",
+     "lang": "js",
+     "code": "const double = (n) => n * 2;\nconst getName = (user) => user.name;\nconst toObj = (id) => ({ id });          // wrap an object literal in parentheses\nbutton.addEventListener(\"click\", () => console.log(\"hi\"));"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "template-literals",
+   "type": "entry",
+   "title": "Template literals",
+   "kind": "js",
+   "tags": [
+    "template",
+    "literal",
+    "backtick",
+    "string",
+    "interpolation",
+    "multiline",
+    "concatenation",
+    "${}"
+   ],
+   "summary": "Backticks give you interpolation and multi-line strings.",
+   "wf": [
+    "template-literals"
+   ],
+   "mdn": "Web/JavaScript/Reference/Template_literals",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const name = \"Ada\";\nconst html = `\n  <li class=\"item\">\n    <h3>${name}</h3>\n    <p>Total: $${(19.99 * 2).toFixed(2)}</p>\n  </li>`;"
+    }
+   ],
+   "note": "Never put untrusted data in innerHTML with template literals. Use textContent or escape it first."
+  },
+  {
+   "id": "destructuring",
+   "type": "entry",
+   "title": "Destructuring",
+   "kind": "js",
+   "tags": [
+    "destructuring",
+    "object",
+    "array",
+    "unpack",
+    "extract",
+    "rename",
+    "default",
+    "values",
+    "parameters"
+   ],
+   "summary": "Pull values out of objects and arrays in one line, with renaming and defaults.",
+   "wf": [
+    "destructuring"
+   ],
+   "mdn": "Web/JavaScript/Reference/Operators/Destructuring",
+   "examples": [
+    {
+     "title": "Objects and arrays",
+     "lang": "js",
+     "code": "const { name, price = 0, tags: [first] } = product;\nconst [a, b] = [1, 2];\nconst { data: items } = await response.json();     // rename\nfunction show({ title, author = \"Unknown\" }) {}    // in parameters"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "spread-rest",
+   "type": "entry",
+   "title": "Spread and rest (...)",
+   "kind": "js",
+   "tags": [
+    "spread",
+    "rest",
+    "...",
+    "copy",
+    "merge",
+    "array",
+    "object",
+    "clone",
+    "arguments",
+    "parameters"
+   ],
+   "summary": "Spread expands an array or object; rest collects the remaining items.",
+   "wf": [
+    "spread"
+   ],
+   "mdn": "Web/JavaScript/Reference/Operators/Spread_syntax",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const copy = [...items, newItem];\nconst merged = { ...defaults, ...options };\nconst without = items.filter((i) => i.id !== id);\nfunction sum(...nums) { return nums.reduce((a, b) => a + b, 0); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "optional-chaining",
+   "type": "entry",
+   "title": "Optional chaining ?. and nullish ??",
+   "kind": "js",
+   "tags": [
+    "optional",
+    "chaining",
+    "?.",
+    "nullish",
+    "coalescing",
+    "??",
+    "default",
+    "undefined",
+    "null",
+    "safe",
+    "access"
+   ],
+   "summary": "?. stops at null or undefined instead of throwing. ?? falls back only for null/undefined, unlike || which also replaces 0 and an empty string.",
+   "wf": [
+    "nullish-coalescing"
+   ],
+   "mdn": "Web/JavaScript/Reference/Operators/Optional_chaining",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const city = user?.address?.city ?? \"Unknown\";\nconst count = cart.count ?? 0;          // 0 stays 0\nbutton?.addEventListener(\"click\", run);\nlist.at?.(-1);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "logical-assignment",
+   "type": "entry",
+   "title": "Logical assignment: ||=  &&=  ??=",
+   "kind": "js",
+   "tags": [
+    "logical",
+    "assignment",
+    "||=",
+    "&&=",
+    "??=",
+    "default",
+    "conditional",
+    "update"
+   ],
+   "summary": "Combine a check and an assignment in one operator.",
+   "wf": [
+    "logical-assignments"
+   ],
+   "mdn": "Web/JavaScript/Reference/Operators/Nullish_coalescing_assignment",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "options.retries ??= 3;       // only if null or undefined\nuser.name ||= \"Guest\";       // if falsy\ncache.value &&= refresh(cache.value);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "modules",
+   "type": "entry",
+   "title": "ES modules: import and export",
+   "kind": "js",
+   "tags": [
+    "modules",
+    "import",
+    "export",
+    "esm",
+    "type=module",
+    "default",
+    "named",
+    "dynamic",
+    "import",
+    "vite",
+    "bundle"
+   ],
+   "summary": "Split code into files with import/export. Browsers and Vite both support them natively.",
+   "wf": [
+    "js-modules"
+   ],
+   "mdn": "Web/JavaScript/Guide/Modules",
+   "examples": [
+    {
+     "title": "Files",
+     "lang": "js",
+     "code": "// cart.js\nexport const TAX = 0.08;\nexport function total(items) { return items.reduce((s, i) => s + i.price, 0) * (1 + TAX); }\nexport default class Cart {}\n\n// main.js\nimport Cart, { total, TAX } from \"./cart.js\";\nconst { initMap } = await import(\"./map.js\");   // load on demand"
+    }
+   ],
+   "note": "Use a script tag with type=\"module\" in HTML. Relative imports need the file extension in the browser."
+  },
+  {
+   "id": "async-await",
+   "type": "entry",
+   "title": "async / await",
+   "kind": "js",
+   "tags": [
+    "async",
+    "await",
+    "promise",
+    "asynchronous",
+    "then",
+    "fetch",
+    "sequential",
+    "parallel",
+    "top-level",
+    "await"
+   ],
+   "summary": "Write asynchronous code that reads top to bottom. Wrap awaits in try/catch.",
+   "wf": [
+    "async-await",
+    "top-level-await"
+   ],
+   "mdn": "Web/JavaScript/Reference/Statements/async_function",
+   "examples": [
+    {
+     "title": "Pattern",
+     "lang": "js",
+     "code": "async function load() {\n  try {\n    const response = await fetch(\"/api/items\");\n    if (!response.ok) throw new Error(`HTTP ${response.status}`);\n    return await response.json();\n  } catch (error) {\n    console.error(\"Could not load\", error);\n    return [];\n  }\n}"
+    },
+    {
+     "title": "In parallel",
+     "lang": "js",
+     "code": "const [user, orders] = await Promise.all([getUser(), getOrders()]);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "fetch-json",
+   "type": "entry",
+   "title": "fetch: GET and POST JSON",
+   "kind": "js",
+   "tags": [
+    "fetch",
+    "http",
+    "request",
+    "api",
+    "get",
+    "post",
+    "json",
+    "headers",
+    "body",
+    "ajax",
+    "xhr",
+    "response",
+    "ok"
+   ],
+   "summary": "fetch returns a promise that only rejects on network failure. Always check response.ok.",
+   "wf": [
+    "fetch"
+   ],
+   "mdn": "Web/API/Fetch_API/Using_Fetch",
+   "examples": [
+    {
+     "title": "GET",
+     "lang": "js",
+     "code": "const response = await fetch(\"https://api.example.com/items?limit=10\");\nif (!response.ok) throw new Error(`HTTP ${response.status}`);\nconst items = await response.json();"
+    },
+    {
+     "title": "POST JSON",
+     "lang": "js",
+     "code": "const response = await fetch(\"/api/orders\", {\n  method: \"POST\",\n  headers: { \"Content-Type\": \"application/json\" },\n  body: JSON.stringify({ sku: \"tent-2\", qty: 1 }),\n});\nconst result = await response.json();"
+    }
+   ],
+   "note": "Calling a different origin needs the server to allow it with CORS headers. You can't fix a CORS error from the browser; use a server or a proxy."
+  },
+  {
+   "id": "abort-timeout",
+   "type": "entry",
+   "title": "Cancel or time out a fetch",
+   "kind": "js",
+   "tags": [
+    "abortcontroller",
+    "abort",
+    "timeout",
+    "signal",
+    "cancel",
+    "fetch",
+    "debounce",
+    "search",
+    "type",
+    "ahead"
+   ],
+   "summary": "Pass an AbortSignal to cancel a request, or AbortSignal.timeout() to give up after a time.",
+   "wf": [
+    "aborting",
+    "abortsignal-timeout"
+   ],
+   "mdn": "Web/API/AbortController",
+   "examples": [
+    {
+     "title": "Timeout",
+     "lang": "js",
+     "code": "const response = await fetch(url, { signal: AbortSignal.timeout(5000) });"
+    },
+    {
+     "title": "Cancel the previous request",
+     "lang": "js",
+     "code": "let controller;\nasync function search(q) {\n  controller?.abort();\n  controller = new AbortController();\n  try {\n    const r = await fetch(`/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });\n    return await r.json();\n  } catch (e) { if (e.name !== \"AbortError\") throw e; }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "promise-combinators",
+   "type": "entry",
+   "title": "Promise.all, allSettled, any, race",
+   "kind": "js",
+   "tags": [
+    "promise",
+    "all",
+    "allSettled",
+    "any",
+    "race",
+    "withResolvers",
+    "parallel",
+    "concurrent"
+   ],
+   "summary": "Run promises together: all fails fast, allSettled reports every result, any takes the first success, race the first to finish.",
+   "wf": [
+    "promise-allsettled",
+    "promise-any",
+    "promise-withresolvers"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Promise",
+   "examples": [
+    {
+     "title": "allSettled",
+     "lang": "js",
+     "code": "const results = await Promise.allSettled(urls.map((u) => fetch(u)));\nconst ok = results.filter((r) => r.status === \"fulfilled\").map((r) => r.value);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "array-methods",
+   "type": "entry",
+   "title": "map, filter, reduce, find, some, every",
+   "kind": "js",
+   "tags": [
+    "array",
+    "map",
+    "filter",
+    "reduce",
+    "find",
+    "findIndex",
+    "some",
+    "every",
+    "forEach",
+    "transform",
+    "list",
+    "loop"
+   ],
+   "summary": "The core array methods replace most manual loops. Each returns a new value without changing the original array (except sort, push, splice).",
+   "wf": [
+    "array-iteration-methods",
+    "array-find"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Array",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const prices = items.map((i) => i.price);\nconst cheap = items.filter((i) => i.price < 20);\nconst total = items.reduce((sum, i) => sum + i.price, 0);\nconst tent = items.find((i) => i.name === \"Tent\");     // first match or undefined\nconst hasStove = items.some((i) => i.name === \"Stove\");\nconst allPacked = items.every((i) => i.packed);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "array-new-methods",
+   "type": "entry",
+   "title": "at, findLast, toSorted, toReversed, with",
+   "kind": "js",
+   "tags": [
+    "array",
+    "at",
+    "findLast",
+    "toSorted",
+    "toReversed",
+    "toSpliced",
+    "with",
+    "immutable",
+    "copy",
+    "sort",
+    "without",
+    "mutating",
+    "negative",
+    "index"
+   ],
+   "summary": "Newer array methods avoid mutating the original and make common tasks clearer.",
+   "wf": [
+    "array-at",
+    "array-findlast",
+    "array-by-copy"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Array/toSorted",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "items.at(-1);                                 // last item\nitems.findLast((i) => i.packed);\nconst sorted = items.toSorted((a, b) => a.price - b.price);   // original untouched\nconst updated = items.with(2, newItem);                       // replace index 2, return a copy"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "includes-flat",
+   "type": "entry",
+   "title": "includes, flat, flatMap, Array.from",
+   "kind": "js",
+   "tags": [
+    "includes",
+    "indexOf",
+    "flat",
+    "flatMap",
+    "Array.from",
+    "unique",
+    "set",
+    "range",
+    "length",
+    "convert",
+    "iterable",
+    "nodelist"
+   ],
+   "summary": "Handy helpers for membership tests, flattening and turning iterables into arrays.",
+   "wf": [
+    "array-includes",
+    "array-flat",
+    "array-from"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Array/includes",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "[\"a\", \"b\"].includes(\"a\");                       // true\nconst unique = [...new Set(tags)];\nconst range = Array.from({ length: 5 }, (_, i) => i + 1);   // [1,2,3,4,5]\nconst els = [...document.querySelectorAll(\".item\")];       // NodeList to array"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "object-helpers",
+   "type": "entry",
+   "title": "Object.entries, fromEntries, groupBy",
+   "kind": "js",
+   "tags": [
+    "object",
+    "entries",
+    "keys",
+    "values",
+    "fromEntries",
+    "groupBy",
+    "hasOwn",
+    "iterate",
+    "loop",
+    "transform",
+    "map"
+   ],
+   "summary": "Turn objects into arrays and back to transform them, and group lists by a key.",
+   "wf": [
+    "array-group",
+    "object-hasown"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Object",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const prices = { tent: 120, stove: 45 };\nconst withTax = Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, v * 1.08]));\nconst byType = Object.groupBy(products, (p) => p.type);     // { tents: [...], packs: [...] }\nObject.hasOwn(prices, \"tent\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "structured-clone",
+   "type": "entry",
+   "title": "structuredClone: deep copy",
+   "kind": "js",
+   "tags": [
+    "structuredClone",
+    "deep",
+    "copy",
+    "clone",
+    "object",
+    "JSON",
+    "parse",
+    "stringify",
+    "nested"
+   ],
+   "summary": "Deep-copy plain data (including Dates, Maps and Sets) without JSON tricks.",
+   "wf": [
+    "structured-clone"
+   ],
+   "mdn": "Web/API/Window/structuredClone",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const copy = structuredClone(state);   // not for functions or DOM nodes"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "json",
+   "type": "entry",
+   "title": "JSON.parse and JSON.stringify",
+   "kind": "js",
+   "tags": [
+    "json",
+    "parse",
+    "stringify",
+    "serialize",
+    "deserialize",
+    "error",
+    "try",
+    "catch",
+    "indent",
+    "reviver"
+   ],
+   "summary": "Convert between text and objects. parse throws on invalid JSON, so wrap it in try/catch.",
+   "wf": [],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/JSON",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const text = JSON.stringify(cart, null, 2);     // pretty-printed\ntry { const data = JSON.parse(raw); } catch { console.warn(\"Bad JSON\"); }"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "localstorage",
+   "type": "entry",
+   "title": "localStorage: save data in the browser",
+   "kind": "js",
+   "tags": [
+    "localStorage",
+    "sessionStorage",
+    "save",
+    "cart",
+    "persist",
+    "storage",
+    "cookies",
+    "json",
+    "favorites",
+    "settings"
+   ],
+   "summary": "Store small strings per origin. Wrap values in JSON.stringify/parse and guard against missing or corrupt data.",
+   "wf": [
+    "localstorage"
+   ],
+   "mdn": "Web/API/Window/localStorage",
+   "examples": [
+    {
+     "title": "Cart helpers",
+     "lang": "js",
+     "code": "export function getCart() {\n  try { return JSON.parse(localStorage.getItem(\"cart\")) ?? []; }\n  catch { return []; }\n}\nexport function saveCart(cart) {\n  localStorage.setItem(\"cart\", JSON.stringify(cart));\n}"
+    }
+   ],
+   "note": "Don't store secrets or personal data in localStorage. Any script on the page can read it."
+  },
+  {
+   "id": "url-search-params",
+   "type": "entry",
+   "title": "URL and URLSearchParams",
+   "kind": "js",
+   "tags": [
+    "url",
+    "URLSearchParams",
+    "query",
+    "string",
+    "parameters",
+    "encode",
+    "build",
+    "searchParams",
+    "location"
+   ],
+   "summary": "Build and read URLs safely instead of concatenating strings.",
+   "wf": [
+    "url"
+   ],
+   "mdn": "Web/API/URL",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const url = new URL(\"https://api.example.com/search\");\nurl.searchParams.set(\"q\", \"tent & stove\");     // encoded for you\nurl.searchParams.set(\"limit\", 10);\nfetch(url);\n\nconst params = new URLSearchParams(location.search);\nconst id = params.get(\"product\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "formdata",
+   "type": "entry",
+   "title": "FormData: read a form",
+   "kind": "js",
+   "tags": [
+    "FormData",
+    "form",
+    "submit",
+    "read",
+    "values",
+    "entries",
+    "fromEntries",
+    "serialize",
+    "fetch",
+    "body"
+   ],
+   "summary": "Collect all fields of a form (including files) with one constructor.",
+   "wf": [
+    "fetch-formdata"
+   ],
+   "mdn": "Web/API/FormData",
+   "examples": [
+    {
+     "title": "Submit handler",
+     "lang": "js",
+     "code": "form.addEventListener(\"submit\", async (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  const values = Object.fromEntries(data);          // { email: \"...\", ... }\n  await fetch(\"/api/subscribe\", { method: \"POST\", body: data });\n});"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "constraint-validation-api",
+   "type": "entry",
+   "title": "Form validation with JavaScript",
+   "kind": "js",
+   "tags": [
+    "validation",
+    "checkValidity",
+    "reportValidity",
+    "setCustomValidity",
+    "validity",
+    "validationMessage",
+    "form",
+    "constraint"
+   ],
+   "summary": "Use the Constraint Validation API to read the browser's validation state and show your own messages.",
+   "wf": [
+    "constraint-validation"
+   ],
+   "mdn": "Web/API/Constraint_validation",
+   "examples": [
+    {
+     "title": "Custom messages",
+     "lang": "js",
+     "code": "const email = form.elements.email;\n\nemail.addEventListener(\"input\", () => {\n  email.setCustomValidity(\"\");                       // clear first\n  if (email.validity.typeMismatch) email.setCustomValidity(\"Enter an email like name@example.com\");\n  error.textContent = email.validationMessage;\n});\n\nform.addEventListener(\"submit\", (e) => {\n  if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); }\n});"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "event-listeners",
+   "type": "entry",
+   "title": "addEventListener, options and delegation",
+   "kind": "js",
+   "tags": [
+    "event",
+    "listener",
+    "click",
+    "addEventListener",
+    "delegation",
+    "once",
+    "passive",
+    "signal",
+    "remove",
+    "target",
+    "currentTarget",
+    "bubbling"
+   ],
+   "summary": "Attach handlers in JavaScript, not in HTML attributes. Delegate to a parent for dynamic lists.",
+   "wf": [
+    "events"
+   ],
+   "mdn": "Web/API/EventTarget/addEventListener",
+   "examples": [
+    {
+     "title": "Delegation",
+     "lang": "js",
+     "code": "list.addEventListener(\"click\", (event) => {\n  const button = event.target.closest(\"button[data-remove]\");\n  if (!button) return;\n  removeItem(button.dataset.remove);\n});"
+    },
+    {
+     "title": "Options",
+     "lang": "js",
+     "code": "el.addEventListener(\"click\", run, { once: true });\nwindow.addEventListener(\"scroll\", onScroll, { passive: true });\nconst ac = new AbortController();\nel.addEventListener(\"click\", run, { signal: ac.signal });   // ac.abort() removes it"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "dom-selecting",
+   "type": "entry",
+   "title": "querySelector, closest, matches",
+   "kind": "js",
+   "tags": [
+    "dom",
+    "select",
+    "querySelector",
+    "querySelectorAll",
+    "getElementById",
+    "closest",
+    "matches",
+    "find",
+    "element"
+   ],
+   "summary": "querySelector takes any CSS selector. closest walks up; matches tests an element.",
+   "wf": [],
+   "mdn": "Web/API/Document/querySelector",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const form = document.querySelector(\"#signup\");\nconst buttons = document.querySelectorAll(\"button.add\");\nbuttons.forEach((b) => b.addEventListener(\"click\", add));\nconst card = event.target.closest(\".card\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "dom-update",
+   "type": "entry",
+   "title": "Create and update DOM safely",
+   "kind": "js",
+   "tags": [
+    "dom",
+    "create",
+    "element",
+    "append",
+    "replaceChildren",
+    "textContent",
+    "innerHTML",
+    "classList",
+    "toggle",
+    "attributes",
+    "insert",
+    "remove"
+   ],
+   "summary": "Prefer textContent and createElement over innerHTML for data you didn't write.",
+   "wf": [],
+   "mdn": "Web/API/Element/append",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const li = document.createElement(\"li\");\nli.textContent = item.name;               // safe: no HTML parsing\nli.classList.toggle(\"done\", item.done);\nlist.append(li);\nlist.replaceChildren(...items.map(renderItem));   // swap all children\nel.hidden = true;\nel.setAttribute(\"aria-expanded\", \"true\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "intersection-observer",
+   "type": "entry",
+   "title": "IntersectionObserver",
+   "kind": "js",
+   "tags": [
+    "intersection",
+    "observer",
+    "lazy",
+    "load",
+    "infinite",
+    "scroll",
+    "reveal",
+    "in",
+    "view",
+    "visible",
+    "scroll",
+    "animate"
+   ],
+   "summary": "Know when elements enter the viewport, for lazy loading, scroll reveals and infinite scroll, without scroll listeners.",
+   "wf": [
+    "intersection-observer"
+   ],
+   "mdn": "Web/API/Intersection_Observer_API",
+   "examples": [
+    {
+     "title": "Reveal on scroll",
+     "lang": "js",
+     "code": "const observer = new IntersectionObserver((entries) => {\n  for (const entry of entries) {\n    if (entry.isIntersecting) { entry.target.classList.add(\"visible\"); observer.unobserve(entry.target); }\n  }\n}, { threshold: 0.2 });\ndocument.querySelectorAll(\".reveal\").forEach((el) => observer.observe(el));"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "resize-mutation-observers",
+   "type": "entry",
+   "title": "ResizeObserver and MutationObserver",
+   "kind": "js",
+   "tags": [
+    "resize",
+    "observer",
+    "mutation",
+    "observer",
+    "watch",
+    "size",
+    "change",
+    "dom",
+    "change"
+   ],
+   "summary": "Watch an element's size or the DOM for changes.",
+   "wf": [
+    "resize-observer",
+    "mutationobserver"
+   ],
+   "mdn": "Web/API/ResizeObserver",
+   "examples": [
+    {
+     "title": "ResizeObserver",
+     "lang": "js",
+     "code": "new ResizeObserver(([entry]) => console.log(entry.contentRect.width)).observe(box);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "classes",
+   "type": "entry",
+   "title": "Classes and private fields",
+   "kind": "js",
+   "tags": [
+    "class",
+    "constructor",
+    "extends",
+    "static",
+    "private",
+    "#",
+    "field",
+    "getter",
+    "setter",
+    "method",
+    "object",
+    "oriented"
+   ],
+   "summary": "Class syntax with # private fields keeps internals private.",
+   "wf": [
+    "class-syntax"
+   ],
+   "mdn": "Web/JavaScript/Reference/Classes",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "class Cart {\n  #items = [];\n  static fromJSON(json) { const c = new Cart(); c.#items = JSON.parse(json); return c; }\n  add(item) { this.#items.push(item); return this; }\n  get total() { return this.#items.reduce((s, i) => s + i.price, 0); }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "custom-elements",
+   "type": "entry",
+   "title": "Web components: custom elements",
+   "kind": "js",
+   "tags": [
+    "custom",
+    "element",
+    "web",
+    "component",
+    "customElements",
+    "define",
+    "shadow",
+    "dom",
+    "template",
+    "reusable",
+    "tag",
+    "class",
+    "HTMLElement"
+   ],
+   "summary": "Define your own HTML tags with a class and customElements.define(). The name must contain a hyphen.",
+   "wf": [
+    "autonomous-custom-elements",
+    "shadow-dom"
+   ],
+   "mdn": "Web/API/Web_components/Using_custom_elements",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "class RatingStars extends HTMLElement {\n  connectedCallback() {\n    const n = Number(this.getAttribute(\"value\") ?? 0);\n    this.textContent = \"★\".repeat(n) + \"☆\".repeat(5 - n);\n  }\n}\ncustomElements.define(\"rating-stars\", RatingStars);\n// <rating-stars value=\"4\"></rating-stars>"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "intl",
+   "type": "entry",
+   "title": "Intl: format numbers, dates, lists",
+   "kind": "js",
+   "tags": [
+    "intl",
+    "NumberFormat",
+    "DateTimeFormat",
+    "RelativeTimeFormat",
+    "currency",
+    "date",
+    "time",
+    "format",
+    "locale",
+    "plural",
+    "list"
+   ],
+   "summary": "Format for the user's locale instead of hand-writing strings.",
+   "wf": [
+    "intl",
+    "intl-relative-time-format",
+    "intl-list-format"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Intl",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "new Intl.NumberFormat(\"en-US\", { style: \"currency\", currency: \"USD\" }).format(1234.5);   // $1,234.50\nnew Intl.DateTimeFormat(\"en-US\", { dateStyle: \"medium\" }).format(new Date());\nnew Intl.RelativeTimeFormat(\"en\", { numeric: \"auto\" }).format(-1, \"day\");                 // yesterday\nnew Intl.ListFormat(\"en\", { type: \"conjunction\" }).format([\"tent\", \"stove\", \"lantern\"]);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "dates",
+   "type": "entry",
+   "title": "Working with dates",
+   "kind": "js",
+   "tags": [
+    "date",
+    "time",
+    "temporal",
+    "parse",
+    "iso",
+    "timezone",
+    "utc",
+    "format",
+    "toISOString",
+    "getTime",
+    "difference",
+    "days"
+   ],
+   "summary": "Parse ISO strings, compute differences in milliseconds, and format with Intl. Temporal is the newer replacement.",
+   "wf": [
+    "date",
+    "temporal"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Date",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const d = new Date(\"2026-10-21T09:00:00Z\");\nd.toISOString();                               // store this\nconst days = Math.round((end - start) / 86_400_000);\nconst tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "timers-raf",
+   "type": "entry",
+   "title": "setTimeout, setInterval, requestAnimationFrame",
+   "kind": "js",
+   "tags": [
+    "setTimeout",
+    "setInterval",
+    "requestAnimationFrame",
+    "debounce",
+    "throttle",
+    "timer",
+    "delay",
+    "animation",
+    "loop",
+    "clearTimeout"
+   ],
+   "summary": "Timers run later; requestAnimationFrame runs before the next paint, the right place for animation work.",
+   "wf": [
+    "settimeout",
+    "setinterval",
+    "request-animation-frame"
+   ],
+   "mdn": "Web/API/Window/setTimeout",
+   "examples": [
+    {
+     "title": "Debounce",
+     "lang": "js",
+     "code": "function debounce(fn, ms = 300) {\n  let id;\n  return (...args) => { clearTimeout(id); id = setTimeout(() => fn(...args), ms); };\n}\ninput.addEventListener(\"input\", debounce((e) => search(e.target.value)));"
+    },
+    {
+     "title": "Animation loop",
+     "lang": "js",
+     "code": "function tick(time) { draw(time); requestAnimationFrame(tick); }\nrequestAnimationFrame(tick);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "regex-modern",
+   "type": "entry",
+   "title": "Regular expressions: named groups, matchAll",
+   "kind": "js",
+   "tags": [
+    "regex",
+    "regexp",
+    "named",
+    "group",
+    "matchAll",
+    "replaceAll",
+    "test",
+    "match",
+    "flags",
+    "lookbehind",
+    "sticky"
+   ],
+   "summary": "Use named groups for readable results and matchAll to iterate every match.",
+   "wf": [
+    "regexp",
+    "string-matchall",
+    "string-replaceall"
+   ],
+   "mdn": "Web/JavaScript/Guide/Regular_expressions",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const re = /(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})/g;\nfor (const m of \"2026-10-21 and 2027-01-02\".matchAll(re)) console.log(m.groups.year, m.index);\n\"a-b-c\".replaceAll(\"-\", \"_\");\n/^[\\w.+-]+@\\w+\\.\\w+$/.test(email);"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "string-methods",
+   "type": "entry",
+   "title": "String helpers",
+   "kind": "js",
+   "tags": [
+    "string",
+    "includes",
+    "startsWith",
+    "endsWith",
+    "padStart",
+    "repeat",
+    "trim",
+    "slice",
+    "at",
+    "split",
+    "replaceAll",
+    "normalize"
+   ],
+   "summary": "Modern string methods replace most indexOf and regex tricks.",
+   "wf": [
+    "string-includes",
+    "string-startsends-with",
+    "string-pad",
+    "string-trim-startend",
+    "string-at"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/String",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "\"Hello\".includes(\"ell\");   \"Hello\".startsWith(\"He\");\n\"7\".padStart(2, \"0\");      // \"07\"\n\"  hi  \".trim();           \"abc\".at(-1);        \"a,b,c\".split(\",\");"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "set-map",
+   "type": "entry",
+   "title": "Set and Map",
+   "kind": "js",
+   "tags": [
+    "set",
+    "map",
+    "unique",
+    "collection",
+    "key",
+    "value",
+    "dictionary",
+    "union",
+    "intersection",
+    "weak"
+   ],
+   "summary": "Set stores unique values; Map stores key/value pairs with any key type. Set methods like union are now available.",
+   "wf": [
+    "set",
+    "map",
+    "set-methods"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Set",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const tags = new Set([\"a\", \"b\", \"a\"]);     // size 2\nconst stock = new Map([[\"tent\", 12]]);\nstock.set(\"stove\", 4);\nconst both = new Set([1, 2]).union(new Set([2, 3]));"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "error-handling",
+   "type": "entry",
+   "title": "Errors: try/catch, throw, Error cause",
+   "kind": "js",
+   "tags": [
+    "error",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "custom",
+    "error",
+    "cause",
+    "handling",
+    "exception"
+   ],
+   "summary": "Throw Error objects (not strings), catch where you can respond, and chain the original with cause.",
+   "wf": [
+    "error-cause"
+   ],
+   "mdn": "Web/JavaScript/Reference/Statements/try...catch",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "try {\n  await save();\n} catch (error) {\n  throw new Error(\"Could not save the order\", { cause: error });\n} finally {\n  spinner.hidden = true;\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "clipboard",
+   "type": "entry",
+   "title": "Copy to the clipboard",
+   "kind": "js",
+   "tags": [
+    "clipboard",
+    "copy",
+    "paste",
+    "writeText",
+    "readText",
+    "navigator",
+    "share",
+    "button"
+   ],
+   "summary": "navigator.clipboard.writeText needs a user gesture and a secure context (https or localhost).",
+   "wf": [
+    "async-clipboard"
+   ],
+   "mdn": "Web/API/Clipboard_API",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "button.addEventListener(\"click\", async () => {\n  await navigator.clipboard.writeText(code.textContent);\n  button.textContent = \"Copied\";\n});"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "random-uuid",
+   "type": "entry",
+   "title": "crypto.randomUUID",
+   "kind": "js",
+   "tags": [
+    "uuid",
+    "random",
+    "id",
+    "crypto",
+    "unique",
+    "identifier",
+    "getRandomValues"
+   ],
+   "summary": "Generate a unique id without a library. For random numbers in security-sensitive code use crypto.getRandomValues, not Math.random.",
+   "wf": [],
+   "mdn": "Web/API/Crypto/randomUUID",
+   "examples": [
+    {
+     "title": "Usage",
+     "lang": "js",
+     "code": "const id = crypto.randomUUID();   // \"36b8f84d-df4e-4d49-b662-bcde71a8764f\""
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "vite-env",
+   "type": "entry",
+   "title": "Vite: environment variables",
+   "kind": "js",
+   "tags": [
+    "vite",
+    "env",
+    "environment",
+    "variables",
+    "import.meta.env",
+    "VITE_",
+    ".env",
+    "api",
+    "key",
+    "secret",
+    "process.env"
+   ],
+   "summary": "Vite exposes variables that start with VITE_ as import.meta.env.VITE_NAME, from .env files. They are bundled into your client code, so anyone can read them.",
+   "wf": [],
+   "mdn": null,
+   "examples": [
+    {
+     "title": ".env and use",
+     "lang": "js",
+     "code": "// .env  (add this file to .gitignore!)\n// VITE_WEATHER_KEY=abc123\n\nconst key = import.meta.env.VITE_WEATHER_KEY;\nconst url = `https://api.example.com/weather?appid=${key}`;\nconsole.log(import.meta.env.MODE, import.meta.env.DEV);"
+    }
+   ],
+   "note": "Real secrets never belong in front-end code. If a key must stay private, call the API from a server and keep the key there."
+  },
+  {
+   "id": "vite-multipage",
+   "type": "entry",
+   "title": "Vite: multi-page sites and proxy",
+   "kind": "js",
+   "tags": [
+    "vite",
+    "multi",
+    "page",
+    "rollupOptions",
+    "input",
+    "config",
+    "proxy",
+    "server",
+    "cors",
+    "alias",
+    "base",
+    "build"
+   ],
+   "summary": "List every HTML entry in vite.config.js for a multi-page build, and proxy API calls in dev to avoid CORS errors.",
+   "wf": [],
+   "mdn": null,
+   "examples": [
+    {
+     "title": "vite.config.js",
+     "lang": "js",
+     "code": "import { resolve } from \"node:path\";\nimport { defineConfig } from \"vite\";\n\nexport default defineConfig({\n  server: { proxy: { \"/api\": \"http://localhost:3000\" } },\n  build: {\n    rollupOptions: {\n      input: {\n        main: resolve(import.meta.dirname, \"index.html\"),\n        cart: resolve(import.meta.dirname, \"cart/index.html\"),\n      },\n    },\n  },\n});"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "fetch-error-ui",
+   "type": "entry",
+   "title": "Show loading and error states",
+   "kind": "js",
+   "tags": [
+    "loading",
+    "spinner",
+    "error",
+    "state",
+    "fetch",
+    "ui",
+    "try",
+    "catch",
+    "finally",
+    "hidden",
+    "aria-busy",
+    "empty",
+    "state"
+   ],
+   "summary": "Every request has three outcomes: loading, success and failure. Make all three visible.",
+   "wf": [],
+   "mdn": "Web/API/Fetch_API/Using_Fetch",
+   "examples": [
+    {
+     "title": "Pattern",
+     "lang": "js",
+     "code": "async function showProducts() {\n  list.setAttribute(\"aria-busy\", \"true\");\n  status.textContent = \"Loading…\";\n  try {\n    const items = await getProducts();\n    status.textContent = items.length ? \"\" : \"No products found.\";\n    list.replaceChildren(...items.map(renderItem));\n  } catch (error) {\n    status.textContent = \"Couldn't load products. Try again.\";\n  } finally {\n    list.removeAttribute(\"aria-busy\");\n  }\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "web-storage-cart",
+   "type": "entry",
+   "title": "Cart pattern: state, storage, render",
+   "kind": "js",
+   "tags": [
+    "cart",
+    "shopping",
+    "cart",
+    "add",
+    "remove",
+    "quantity",
+    "localStorage",
+    "render",
+    "list",
+    "total",
+    "sleepoutside"
+   ],
+   "summary": "Keep one source of truth (an array), save it on every change, and re-render from it.",
+   "wf": [
+    "localstorage"
+   ],
+   "mdn": "Web/API/Window/localStorage",
+   "examples": [
+    {
+     "title": "Pattern",
+     "lang": "js",
+     "code": "const KEY = \"so-cart\";\nconst load = () => JSON.parse(localStorage.getItem(KEY) ?? \"[]\");\nconst save = (cart) => localStorage.setItem(KEY, JSON.stringify(cart));\n\nexport function addToCart(product) {\n  const cart = load();\n  const line = cart.find((i) => i.id === product.id);\n  if (line) line.qty += 1; else cart.push({ ...product, qty: 1 });\n  save(cart);\n  render(cart);\n}"
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "old-var",
+   "type": "outdated",
+   "title": "var → const / let",
+   "kind": "js",
+   "tags": [
+    "var",
+    "const",
+    "let",
+    "hoisting",
+    "scope",
+    "declare"
+   ],
+   "summary": "var is function-scoped and hoisted, which causes surprising bugs. const and let are block-scoped. Default to const.",
+   "wf": [
+    "let-const"
+   ],
+   "mdn": "Web/JavaScript/Reference/Statements/const",
+   "outdated": "var count = 0;\nvar name = 'Ada';",
+   "modern": "let count = 0;\nconst name = \"Ada\";",
+   "lang": "js"
+  },
+  {
+   "id": "old-xhr",
+   "type": "outdated",
+   "title": "XMLHttpRequest → fetch",
+   "kind": "js",
+   "tags": [
+    "xhr",
+    "XMLHttpRequest",
+    "ajax",
+    "request",
+    "fetch",
+    "callback",
+    "onreadystatechange"
+   ],
+   "summary": "fetch is promise-based, shorter and supports streaming, abort signals and modern headers.",
+   "wf": [
+    "fetch"
+   ],
+   "mdn": "Web/API/Fetch_API/Using_Fetch",
+   "outdated": "const xhr = new XMLHttpRequest();\nxhr.open('GET', url);\nxhr.onreadystatechange = function () {\n  if (xhr.readyState === 4 && xhr.status === 200) {\n    render(JSON.parse(xhr.responseText));\n  }\n};\nxhr.send();",
+   "modern": "const response = await fetch(url);\nif (!response.ok) throw new Error(`HTTP ${response.status}`);\nrender(await response.json());",
+   "lang": "js"
+  },
+  {
+   "id": "old-jquery-dom",
+   "type": "outdated",
+   "title": "jQuery selectors → querySelector",
+   "kind": "js",
+   "tags": [
+    "jquery",
+    "$",
+    "selector",
+    "dom",
+    "ready",
+    "each",
+    "addClass",
+    "css",
+    "hide",
+    "show",
+    "ajax"
+   ],
+   "summary": "The DOM API now does what people used jQuery for, without the extra download.",
+   "wf": [
+    "dom"
+   ],
+   "mdn": "Web/API/Document/querySelectorAll",
+   "outdated": "$('.item').addClass('active');\n$('#list').append('<li>New</li>');\n$(document).ready(function () { init(); });",
+   "modern": "document.querySelectorAll(\".item\").forEach((el) => el.classList.add(\"active\"));\nconst li = document.createElement(\"li\");\nli.textContent = \"New\";\nlist.append(li);\n// scripts with defer or type=module don't need a ready handler",
+   "lang": "js"
+  },
+  {
+   "id": "old-concat",
+   "type": "outdated",
+   "title": "String concatenation → template literals",
+   "kind": "js",
+   "tags": [
+    "concatenate",
+    "string",
+    "plus",
+    "+",
+    "interpolation",
+    "template",
+    "literal",
+    "backtick"
+   ],
+   "summary": "Template literals are easier to read, support multiple lines and avoid quote juggling.",
+   "wf": [
+    "template-literals"
+   ],
+   "mdn": "Web/JavaScript/Reference/Template_literals",
+   "outdated": "var html = '<li class=\"' + cls + '\">' + name + ' - $' + price.toFixed(2) + '</li>';",
+   "modern": "const html = `<li class=\"${cls}\">${name} - $${price.toFixed(2)}</li>`;",
+   "lang": "js"
+  },
+  {
+   "id": "old-then-chain",
+   "type": "outdated",
+   "title": ".then() chains → async/await",
+   "kind": "js",
+   "tags": [
+    "then",
+    "promise",
+    "chain",
+    "callback",
+    "hell",
+    "async",
+    "await"
+   ],
+   "summary": "async/await reads like synchronous code and makes error handling and loops natural.",
+   "wf": [
+    "async-await"
+   ],
+   "mdn": "Web/JavaScript/Reference/Statements/async_function",
+   "outdated": "getUser()\n  .then((u) => getOrders(u.id))\n  .then((orders) => render(orders))\n  .catch(console.error);",
+   "modern": "try {\n  const user = await getUser();\n  render(await getOrders(user.id));\n} catch (error) {\n  console.error(error);\n}",
+   "lang": "js"
+  },
+  {
+   "id": "old-indexof",
+   "type": "outdated",
+   "title": "indexOf() !== -1 → includes()",
+   "kind": "js",
+   "tags": [
+    "indexOf",
+    "includes",
+    "contains",
+    "membership",
+    "array",
+    "string",
+    "-1"
+   ],
+   "summary": "includes states the intent directly (and handles NaN).",
+   "wf": [
+    "array-includes",
+    "string-includes"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/Array/includes",
+   "outdated": "if (list.indexOf(item) !== -1) {}\nif (text.indexOf('tent') > -1) {}",
+   "modern": "if (list.includes(item)) {}\nif (text.includes(\"tent\")) {}",
+   "lang": "js"
+  },
+  {
+   "id": "old-for-index",
+   "type": "outdated",
+   "title": "Index for-loops → for...of / array methods",
+   "kind": "js",
+   "tags": [
+    "for",
+    "loop",
+    "index",
+    "i",
+    "length",
+    "forEach",
+    "iterate",
+    "for",
+    "of"
+   ],
+   "summary": "for...of avoids off-by-one errors and works with any iterable.",
+   "wf": [],
+   "mdn": "Web/JavaScript/Reference/Statements/for...of",
+   "outdated": "for (var i = 0; i < items.length; i++) {\n  total += items[i].price;\n}",
+   "modern": "for (const item of items) total += item.price;\n// or\nconst total = items.reduce((sum, item) => sum + item.price, 0);",
+   "lang": "js"
+  },
+  {
+   "id": "old-function-keyword",
+   "type": "outdated",
+   "title": "function expressions in callbacks → arrow functions",
+   "kind": "js",
+   "tags": [
+    "function",
+    "keyword",
+    "callback",
+    "this",
+    "bind",
+    "arrow"
+   ],
+   "summary": "Arrow functions are shorter and keep the surrounding this, so .bind(this) and 'var self = this' aren't needed.",
+   "wf": [],
+   "mdn": "Web/JavaScript/Reference/Functions/Arrow_functions",
+   "outdated": "button.addEventListener('click', function () {\n  console.log('clicked');\n});\nitems.map(function (i) { return i.name; });",
+   "modern": "button.addEventListener(\"click\", () => console.log(\"clicked\"));\nitems.map((i) => i.name);",
+   "lang": "js"
+  },
+  {
+   "id": "old-object-assign",
+   "type": "outdated",
+   "title": "Object.assign({}, a, b) → spread",
+   "kind": "js",
+   "tags": [
+    "object",
+    "assign",
+    "merge",
+    "copy",
+    "clone",
+    "spread"
+   ],
+   "summary": "Spread is clearer for shallow copies. structuredClone handles deep copies of dates, maps and sets (JSON does not).",
+   "wf": [
+    "spread",
+    "structured-clone"
+   ],
+   "mdn": null,
+   "outdated": "const merged = Object.assign({}, defaults, options);\nconst copy = JSON.parse(JSON.stringify(obj));",
+   "modern": "const merged = { ...defaults, ...options };\nconst deep = structuredClone(obj);",
+   "lang": "js"
+  },
+  {
+   "id": "old-arguments",
+   "type": "outdated",
+   "title": "arguments object → rest parameters",
+   "kind": "js",
+   "tags": [
+    "arguments",
+    "rest",
+    "parameters",
+    "variadic",
+    "function"
+   ],
+   "summary": "Rest parameters are real arrays and work in arrow functions.",
+   "wf": [],
+   "mdn": "Web/JavaScript/Reference/Functions/rest_parameters",
+   "outdated": "function sum() {\n  return Array.prototype.slice.call(arguments).reduce(function (a, b) { return a + b; }, 0);\n}",
+   "modern": "const sum = (...nums) => nums.reduce((a, b) => a + b, 0);",
+   "lang": "js"
+  },
+  {
+   "id": "old-default-or",
+   "type": "outdated",
+   "title": "|| for defaults → ?? and default parameters",
+   "kind": "js",
+   "tags": [
+    "default",
+    "value",
+    "||",
+    "or",
+    "nullish",
+    "coalescing",
+    "parameter",
+    "falsy",
+    "zero"
+   ],
+   "summary": "|| replaces every falsy value (0, \"\", false). ?? and default parameters only replace undefined/null.",
+   "wf": [
+    "nullish-coalescing"
+   ],
+   "mdn": null,
+   "outdated": "function connect(port) {\n  port = port || 3000;     // 0 becomes 3000!\n}\nconst count = data.count || 0;",
+   "modern": "function connect(port = 3000) {}\nconst count = data.count ?? 0;",
+   "lang": "js"
+  },
+  {
+   "id": "old-and-chain",
+   "type": "outdated",
+   "title": "a && a.b && a.b.c → optional chaining",
+   "kind": "js",
+   "tags": [
+    "optional",
+    "chaining",
+    "null",
+    "check",
+    "&&",
+    "undefined",
+    "safe",
+    "property",
+    "access",
+    "guard"
+   ],
+   "summary": "Optional chaining is shorter and doesn't mis-handle falsy values.",
+   "wf": [
+    "nullish-coalescing"
+   ],
+   "mdn": "Web/JavaScript/Reference/Operators/Optional_chaining",
+   "outdated": "const city = user && user.address && user.address.city;",
+   "modern": "const city = user?.address?.city;",
+   "lang": "js"
+  },
+  {
+   "id": "old-onclick-attr",
+   "type": "outdated",
+   "title": "Inline onclick attributes → addEventListener",
+   "kind": "js",
+   "tags": [
+    "onclick",
+    "inline",
+    "handler",
+    "attribute",
+    "html",
+    "event",
+    "listener",
+    "separate"
+   ],
+   "summary": "Inline handlers mix behavior into markup, need global functions and conflict with Content Security Policy.",
+   "wf": [],
+   "mdn": "Web/API/EventTarget/addEventListener",
+   "outdated": "<button onclick=\"addToCart(42)\">Add</button>",
+   "modern": "<button data-product=\"42\">Add</button>\n<script type=\"module\">\n  document.addEventListener(\"click\", (e) => {\n    const b = e.target.closest(\"[data-product]\");\n    if (b) addToCart(b.dataset.product);\n  });\n</script>",
+   "lang": "html"
+  },
+  {
+   "id": "old-document-write",
+   "type": "outdated",
+   "title": "document.write() → DOM APIs",
+   "kind": "js",
+   "tags": [
+    "document.write",
+    "innerHTML",
+    "insert",
+    "html",
+    "script",
+    "blocking"
+   ],
+   "summary": "document.write blocks parsing, breaks after load and is discouraged by the spec.",
+   "wf": [
+    "document-write"
+   ],
+   "mdn": "Web/API/Document/write",
+   "outdated": "document.write('<p>Hello</p>');",
+   "modern": "const p = document.createElement(\"p\");\np.textContent = \"Hello\";\ndocument.body.append(p);",
+   "lang": "js"
+  },
+  {
+   "id": "old-substr",
+   "type": "outdated",
+   "title": "substr() → slice()",
+   "kind": "js",
+   "tags": [
+    "substr",
+    "substring",
+    "slice",
+    "string",
+    "deprecated"
+   ],
+   "summary": "substr is a deprecated legacy method. slice(start, end) behaves predictably, including negative indexes.",
+   "wf": [
+    "string-substr"
+   ],
+   "mdn": "Web/JavaScript/Reference/Global_Objects/String/slice",
+   "outdated": "str.substr(2, 3);",
+   "modern": "str.slice(2, 5);",
+   "lang": "js"
+  },
+  {
+   "id": "old-escape",
+   "type": "outdated",
+   "title": "escape()/unescape() → encodeURIComponent",
+   "kind": "js",
+   "tags": [
+    "escape",
+    "unescape",
+    "encodeURIComponent",
+    "encodeURI",
+    "url",
+    "encode",
+    "query"
+   ],
+   "summary": "escape and unescape are removed from the standard. Use encodeURIComponent or URL/URLSearchParams.",
+   "wf": [
+    "escape-unescape"
+   ],
+   "mdn": null,
+   "outdated": "escape(text);",
+   "modern": "encodeURIComponent(text);\n// or build with URLSearchParams",
+   "lang": "js"
+  },
+  {
+   "id": "old-settimeout-string",
+   "type": "outdated",
+   "title": "Timers with string code → functions",
+   "kind": "js",
+   "tags": [
+    "setTimeout",
+    "string",
+    "eval",
+    "code",
+    "timer",
+    "pass",
+    "function"
+   ],
+   "summary": "Passing a string evaluates code like eval(), which is slow and blocked by CSP.",
+   "wf": [],
+   "mdn": "Web/API/Window/setTimeout",
+   "outdated": "setTimeout(\"update()\", 500);",
+   "modern": "setTimeout(update, 500);",
+   "lang": "js"
+  },
+  {
+   "id": "old-callbacks",
+   "type": "outdated",
+   "title": "Callback pyramids → promises",
+   "kind": "js",
+   "tags": [
+    "callback",
+    "hell",
+    "pyramid",
+    "nested",
+    "promise",
+    "promisify"
+   ],
+   "summary": "Promises flatten nested callbacks and let you handle errors in one place.",
+   "wf": [
+    "async-await"
+   ],
+   "mdn": null,
+   "outdated": "getUser(id, function (u) {\n  getOrders(u, function (orders) {\n    render(orders);\n  });\n});",
+   "modern": "const user = await getUser(id);\nrender(await getOrders(user));",
+   "lang": "js"
+  },
+  {
+   "id": "old-global-script",
+   "type": "outdated",
+   "title": "Global scripts → ES modules",
+   "kind": "js",
+   "tags": [
+    "global",
+    "scope",
+    "script",
+    "tags",
+    "namespace",
+    "iife",
+    "module",
+    "import",
+    "export",
+    "window"
+   ],
+   "summary": "Modules have their own scope, explicit dependencies and are deferred by default. No IIFE wrappers needed.",
+   "wf": [
+    "js-modules"
+   ],
+   "mdn": "Web/JavaScript/Guide/Modules",
+   "outdated": "<script src=\"cart.js\"></script>\n<script src=\"main.js\"></script>\n<!-- main.js relies on globals from cart.js -->",
+   "modern": "<script type=\"module\" src=\"main.js\"></script>\n// main.js\nimport { addToCart } from \"./cart.js\";",
+   "lang": "html"
+  },
+  {
+   "id": "old-ua-sniffing",
+   "type": "outdated",
+   "title": "User-agent sniffing → feature detection",
+   "kind": "js",
+   "tags": [
+    "user",
+    "agent",
+    "sniffing",
+    "navigator.userAgent",
+    "browser",
+    "detect",
+    "feature",
+    "detection",
+    "supports"
+   ],
+   "summary": "User-agent strings are unreliable and spoofed. Test for the feature you need.",
+   "wf": [
+    "user-agent-sniffing"
+   ],
+   "mdn": null,
+   "outdated": "if (navigator.userAgent.includes('Safari')) { useFallback(); }",
+   "modern": "if (\"IntersectionObserver\" in window) { observe(); } else { fallback(); }\nif (CSS.supports(\"selector(:has(a))\")) {}",
+   "lang": "js"
+  },
+  {
+   "id": "old-float-layout",
+   "type": "outdated",
+   "title": "float layouts → flexbox / grid",
+   "kind": "css",
+   "tags": [
+    "float",
+    "clear",
+    "layout",
+    "columns",
+    "clearfix",
+    "grid",
+    "flex",
+    "page"
+   ],
+   "summary": "Float was meant for wrapping text around images. Grid and flexbox handle layout without clearfix hacks.",
+   "wf": [
+    "grid",
+    "flexbox"
+   ],
+   "mdn": "Web/CSS/CSS_grid_layout",
+   "outdated": ".col { float: left; width: 33.33%; }\n.row::after { content: ''; display: table; clear: both; }",
+   "modern": ".row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-abs-center",
+   "type": "outdated",
+   "title": "position + transform centering → grid/inset",
+   "kind": "css",
+   "tags": [
+    "center",
+    "absolute",
+    "transform",
+    "translate",
+    "-50%",
+    "top",
+    "50%",
+    "left",
+    "50%",
+    "vertical",
+    "align"
+   ],
+   "summary": "Two lines of grid replace the translate hack, with no blurry text from half-pixels.",
+   "wf": [
+    "grid"
+   ],
+   "mdn": "Web/CSS/place-items",
+   "outdated": ".box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }",
+   "modern": ".parent { display: grid; place-items: center; }\n/* or, for an absolutely positioned child */\n.box { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-padding-hack",
+   "type": "outdated",
+   "title": "padding-top percentage hack → aspect-ratio",
+   "kind": "css",
+   "tags": [
+    "padding-top",
+    "56.25%",
+    "aspect",
+    "ratio",
+    "video",
+    "responsive",
+    "embed"
+   ],
+   "summary": "aspect-ratio expresses the shape directly.",
+   "wf": [
+    "aspect-ratio"
+   ],
+   "mdn": "Web/CSS/aspect-ratio",
+   "outdated": ".video { position: relative; padding-top: 56.25%; }\n.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; }",
+   "modern": ".video iframe { width: 100%; aspect-ratio: 16 / 9; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-sass-nesting",
+   "type": "outdated",
+   "title": "Sass nesting → native CSS nesting",
+   "kind": "css",
+   "tags": [
+    "sass",
+    "scss",
+    "nesting",
+    "preprocessor",
+    "ampersand",
+    "less",
+    "stylus"
+   ],
+   "summary": "Native nesting works in every current browser, so a build step isn't required for it.",
+   "wf": [
+    "nesting"
+   ],
+   "mdn": "Web/CSS/CSS_nesting",
+   "outdated": "// SCSS, needs a compiler\n.card { &:hover { ... } .title { ... } }",
+   "modern": ".card {\n  &:hover { background: #f5f5ff; }\n  .title { font-weight: 700; }\n}",
+   "lang": "css"
+  },
+  {
+   "id": "old-sass-variables",
+   "type": "outdated",
+   "title": "Preprocessor variables → custom properties",
+   "kind": "css",
+   "tags": [
+    "sass",
+    "$variable",
+    "less",
+    "@variable",
+    "custom",
+    "properties",
+    "var",
+    "theme",
+    "runtime"
+   ],
+   "summary": "Custom properties exist at runtime, cascade, and can be changed by JavaScript or a media query. Preprocessor variables are gone after compile.",
+   "wf": [
+    "custom-properties"
+   ],
+   "mdn": null,
+   "outdated": "$accent: #4f46e5;\n.btn { background: $accent; }",
+   "modern": ":root { --accent: #4f46e5; }\n.btn { background: var(--accent); }",
+   "lang": "css"
+  },
+  {
+   "id": "old-px-media",
+   "type": "outdated",
+   "title": "min-width/max-width pairs → range syntax",
+   "kind": "css",
+   "tags": [
+    "media",
+    "query",
+    "min-width",
+    "max-width",
+    "range",
+    "breakpoint",
+    "syntax"
+   ],
+   "summary": "Range syntax reads like math and avoids the off-by-one gaps of max-width: 899px.",
+   "wf": [
+    "media-query-range-syntax"
+   ],
+   "mdn": null,
+   "outdated": "@media (min-width: 600px) and (max-width: 899px) { ... }",
+   "modern": "@media (600px <= width < 900px) { ... }",
+   "lang": "css"
+  },
+  {
+   "id": "old-rgba",
+   "type": "outdated",
+   "title": "rgba()/hsla() → space-separated color functions",
+   "kind": "css",
+   "tags": [
+    "rgba",
+    "hsla",
+    "alpha",
+    "color",
+    "comma",
+    "legacy"
+   ],
+   "summary": "rgb() and hsl() accept alpha now. The old names are aliases.",
+   "wf": [
+    "rgb"
+   ],
+   "mdn": null,
+   "outdated": "color: rgba(0, 0, 0, 0.5);\nbackground: hsla(220, 90%, 56%, 0.8);",
+   "modern": "color: rgb(0 0 0 / 50%);\nbackground: hsl(220 90% 56% / 0.8);",
+   "lang": "css"
+  },
+  {
+   "id": "old-focus",
+   "type": "outdated",
+   "title": ":focus → :focus-visible",
+   "kind": "css",
+   "tags": [
+    "focus",
+    "outline",
+    "none",
+    "keyboard",
+    "mouse",
+    "focus-visible",
+    "remove",
+    "outline",
+    "accessibility"
+   ],
+   "summary": "focus-visible shows the ring when it helps (keyboard) and keeps it visible for accessibility.",
+   "wf": [
+    "focus-visible"
+   ],
+   "mdn": null,
+   "outdated": "button:focus { outline: 2px solid blue; }   /* shows on every mouse click */\n*:focus { outline: none; }  /* removes keyboard focus entirely! */",
+   "modern": "button:focus-visible { outline: 3px solid #4f46e5; outline-offset: 2px; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-prefix",
+   "type": "outdated",
+   "title": "Vendor prefixes → standard properties",
+   "kind": "css",
+   "tags": [
+    "vendor",
+    "prefix",
+    "-webkit-",
+    "-moz-",
+    "-ms-",
+    "autoprefixer",
+    "flex",
+    "transition",
+    "transform"
+   ],
+   "summary": "Flexbox, transitions, transforms, animations and grid have been unprefixed for years. Prefixes remain for a few properties like -webkit-line-clamp or backdrop-filter in older Safari.",
+   "wf": [],
+   "mdn": "Web/CSS/Vendor_Prefix",
+   "outdated": "-webkit-transition: all 0.3s;\n-moz-transition: all 0.3s;\n-webkit-transform: scale(1.1);\ndisplay: -webkit-flex;",
+   "modern": "transition: scale 0.3s;\nscale: 1.1;\ndisplay: flex;",
+   "lang": "css"
+  },
+  {
+   "id": "old-lr-margin",
+   "type": "outdated",
+   "title": "left/right → logical properties",
+   "kind": "css",
+   "tags": [
+    "margin-left",
+    "margin-right",
+    "padding-left",
+    "logical",
+    "inline",
+    "start",
+    "end",
+    "rtl"
+   ],
+   "summary": "Logical properties adapt to writing direction, so right-to-left layouts work without extra CSS.",
+   "wf": [
+    "logical-properties"
+   ],
+   "mdn": null,
+   "outdated": "margin-left: auto;\nmargin-right: auto;\npadding-left: 1rem;\ntext-align: left;",
+   "modern": "margin-inline: auto;\npadding-inline-start: 1rem;\ntext-align: start;",
+   "lang": "css"
+  },
+  {
+   "id": "old-vh",
+   "type": "outdated",
+   "title": "100vh on mobile → 100dvh",
+   "kind": "css",
+   "tags": [
+    "100vh",
+    "viewport",
+    "height",
+    "mobile",
+    "address",
+    "bar",
+    "dvh",
+    "svh",
+    "full",
+    "screen"
+   ],
+   "summary": "On phones 100vh is taller than the visible area. dvh follows the toolbar as it shows and hides.",
+   "wf": [
+    "viewport-unit-variants"
+   ],
+   "mdn": null,
+   "outdated": ".hero { height: 100vh; }",
+   "modern": ".hero { min-height: 100dvh; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-clearfix",
+   "type": "outdated",
+   "title": "clearfix hacks → display: flow-root",
+   "kind": "css",
+   "tags": [
+    "clearfix",
+    "clear",
+    "both",
+    "overflow",
+    "hidden",
+    "contain",
+    "floats",
+    "flow-root"
+   ],
+   "summary": "flow-root creates a block formatting context that contains floats cleanly.",
+   "wf": [
+    "display-flow-root"
+   ],
+   "mdn": "Web/CSS/display",
+   "outdated": ".group::after { content: ''; display: table; clear: both; }",
+   "modern": ".group { display: flow-root; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-important",
+   "type": "outdated",
+   "title": "!important wars → @layer",
+   "kind": "css",
+   "tags": [
+    "important",
+    "specificity",
+    "layer",
+    "cascade",
+    "override",
+    "framework",
+    "bootstrap"
+   ],
+   "summary": "Layers set priority by order rather than selector weight, which ends specificity arms races.",
+   "wf": [
+    "cascade-layers"
+   ],
+   "mdn": null,
+   "outdated": ".card .title { color: red !important; }",
+   "modern": "@layer base, components, overrides;\n@layer overrides { .title { color: red; } }",
+   "lang": "css"
+  },
+  {
+   "id": "old-hidden-text",
+   "type": "outdated",
+   "title": "Image replacement text-indent hacks → real text + visually hidden",
+   "kind": "css",
+   "tags": [
+    "text-indent",
+    "-9999px",
+    "image",
+    "replacement",
+    "sr-only",
+    "visually",
+    "hidden",
+    "screen",
+    "reader"
+   ],
+   "summary": "Use a real <img alt> or a visually-hidden class instead of pushing text off-screen.",
+   "wf": [],
+   "mdn": null,
+   "outdated": ".logo { text-indent: -9999px; background: url(logo.png); }",
+   "modern": "<a href=\"/\"><img src=\"logo.svg\" alt=\"Sleep Outside\" width=\"160\" height=\"40\"></a>\n/* or hide text visually but keep it for screen readers */\n.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }",
+   "lang": "css"
+  },
+  {
+   "id": "old-table-layout",
+   "type": "outdated",
+   "title": "Table-based layout → grid",
+   "kind": "html",
+   "tags": [
+    "table",
+    "layout",
+    "columns",
+    "nested",
+    "tables",
+    "spacer",
+    "gif",
+    "presentation"
+   ],
+   "summary": "Tables are for data. Layout tables are read out as data by screen readers and don't adapt to small screens.",
+   "wf": [
+    "grid",
+    "table-discouraged"
+   ],
+   "mdn": null,
+   "outdated": "<table width=\"100%\"><tr><td width=\"200\">Menu</td><td>Content</td></tr></table>",
+   "modern": "<div class=\"layout\"><nav>Menu</nav><main>Content</main></div>\n<style>.layout { display: grid; grid-template-columns: 200px 1fr; }</style>",
+   "lang": "html"
+  },
+  {
+   "id": "old-bg-image-hero",
+   "type": "outdated",
+   "title": "Background-image <div> for content images → <img>",
+   "kind": "html",
+   "tags": [
+    "background-image",
+    "div",
+    "image",
+    "content",
+    "alt",
+    "accessibility",
+    "img",
+    "tag"
+   ],
+   "summary": "Content images should be <img> so they have alt text, srcset, lazy loading and print correctly.",
+   "wf": [
+    "loading-lazy"
+   ],
+   "mdn": null,
+   "outdated": "<div class=\"photo\" style=\"background-image: url(tent.jpg)\"></div>",
+   "modern": "<img src=\"tent.jpg\" alt=\"Green tent at dusk\" width=\"800\" height=\"600\" loading=\"lazy\">",
+   "lang": "html"
+  },
+  {
+   "id": "old-center-font",
+   "type": "outdated",
+   "title": "<center>, <font>, <b>/<i> styling → CSS + semantics",
+   "kind": "html",
+   "tags": [
+    "center",
+    "font",
+    "big",
+    "strike",
+    "tt",
+    "marquee",
+    "obsolete",
+    "tag",
+    "presentational"
+   ],
+   "summary": "Presentational tags were removed from HTML. Use semantic elements for meaning and CSS for looks.",
+   "wf": [
+    "table-discouraged"
+   ],
+   "mdn": "Web/HTML/Element/center",
+   "outdated": "<center><font color=\"red\" size=\"5\">Sale!</font></center>",
+   "modern": "<p class=\"sale\">Sale!</p>\n<style>.sale { text-align: center; color: crimson; font-size: 1.5rem; }</style>",
+   "lang": "html"
+  },
+  {
+   "id": "old-div-soup",
+   "type": "outdated",
+   "title": "<div> soup → semantic elements",
+   "kind": "html",
+   "tags": [
+    "div",
+    "class",
+    "header",
+    "footer",
+    "nav",
+    "semantic",
+    "landmarks",
+    "span",
+    "clickable",
+    "button"
+   ],
+   "summary": "Semantic elements provide landmarks, reading order and better SEO with no extra code.",
+   "wf": [
+    "main",
+    "nav",
+    "header-footer"
+   ],
+   "mdn": null,
+   "outdated": "<div class=\"header\"><div class=\"nav\">…</div></div>\n<div class=\"main\">…</div>\n<div class=\"footer\">…</div>",
+   "modern": "<header><nav>…</nav></header>\n<main>…</main>\n<footer>…</footer>",
+   "lang": "html"
+  },
+  {
+   "id": "old-clickable-div",
+   "type": "outdated",
+   "title": "Clickable <div>/<span> → <button>",
+   "kind": "html",
+   "tags": [
+    "div",
+    "onclick",
+    "clickable",
+    "span",
+    "role",
+    "button",
+    "keyboard",
+    "focus",
+    "tabindex"
+   ],
+   "summary": "A button is focusable, activates with Enter and Space and is announced correctly. A div needs all of that rebuilt by hand.",
+   "wf": [
+    "button"
+   ],
+   "mdn": null,
+   "outdated": "<div class=\"btn\" onclick=\"save()\">Save</div>",
+   "modern": "<button type=\"button\" class=\"btn\">Save</button>",
+   "lang": "html"
+  },
+  {
+   "id": "old-script-type",
+   "type": "outdated",
+   "title": "type=\"text/javascript\" and language= → nothing",
+   "kind": "html",
+   "tags": [
+    "script",
+    "type",
+    "text/javascript",
+    "language",
+    "attribute",
+    "redundant",
+    "link",
+    "rel",
+    "stylesheet",
+    "type",
+    "text/css"
+   ],
+   "summary": "JavaScript and CSS are the defaults, so those type attributes are redundant noise.",
+   "wf": [],
+   "mdn": "Web/HTML/Element/script",
+   "outdated": "<script type=\"text/javascript\" src=\"app.js\"></script>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\">",
+   "modern": "<script src=\"app.js\" defer></script>\n<link rel=\"stylesheet\" href=\"style.css\">",
+   "lang": "html"
+  },
+  {
+   "id": "old-doctype",
+   "type": "outdated",
+   "title": "Long doctypes and http-equiv meta → <!doctype html>",
+   "kind": "html",
+   "tags": [
+    "doctype",
+    "xhtml",
+    "transitional",
+    "charset",
+    "http-equiv",
+    "content-type",
+    "x-ua-compatible",
+    "meta"
+   ],
+   "summary": "One short doctype triggers standards mode; <meta charset> is enough. X-UA-Compatible only mattered for old Internet Explorer.",
+   "wf": [],
+   "mdn": "Glossary/Doctype",
+   "outdated": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">",
+   "modern": "<!doctype html>\n<meta charset=\"utf-8\">",
+   "lang": "html"
+  },
+  {
+   "id": "old-placeholder-label",
+   "type": "outdated",
+   "title": "Placeholder as a label → <label>",
+   "kind": "html",
+   "tags": [
+    "placeholder",
+    "label",
+    "input",
+    "accessibility",
+    "form",
+    "field",
+    "disappear"
+   ],
+   "summary": "Placeholders vanish while typing, have low contrast and aren't reliably announced. Keep a visible label.",
+   "wf": [
+    "label",
+    "placeholder"
+   ],
+   "mdn": null,
+   "outdated": "<input type=\"text\" placeholder=\"Email address\">",
+   "modern": "<label for=\"email\">Email address</label>\n<input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"email\" placeholder=\"name@example.com\">",
+   "lang": "html"
+  },
+  {
+   "id": "old-text-for-everything",
+   "type": "outdated",
+   "title": "type=\"text\" for everything → specific input types",
+   "kind": "html",
+   "tags": [
+    "input",
+    "type",
+    "text",
+    "email",
+    "tel",
+    "number",
+    "date",
+    "url",
+    "keyboard",
+    "mobile",
+    "validation"
+   ],
+   "summary": "Specific types bring validation, the right mobile keyboard and autofill.",
+   "wf": [
+    "input-email-tel-url"
+   ],
+   "mdn": null,
+   "outdated": "<input type=\"text\" name=\"email\">\n<input type=\"text\" name=\"phone\">",
+   "modern": "<input type=\"email\" name=\"email\" autocomplete=\"email\">\n<input type=\"tel\" name=\"phone\" autocomplete=\"tel\">",
+   "lang": "html"
+  },
+  {
+   "id": "old-a-name",
+   "type": "outdated",
+   "title": "<a name=\"x\"> anchors → id",
+   "kind": "html",
+   "tags": [
+    "a",
+    "name",
+    "anchor",
+    "fragment",
+    "id",
+    "jump",
+    "link",
+    "target"
+   ],
+   "summary": "Any element can be a link target with id. The name attribute on <a> is obsolete.",
+   "wf": [],
+   "mdn": "Web/HTML/Element/a",
+   "outdated": "<a name=\"pricing\"></a>\n<h2>Pricing</h2>",
+   "modern": "<h2 id=\"pricing\">Pricing</h2>",
+   "lang": "html"
+  },
+  {
+   "id": "old-br-spacing",
+   "type": "outdated",
+   "title": "<br><br> for spacing → paragraphs and CSS",
+   "kind": "html",
+   "tags": [
+    "br",
+    "line",
+    "break",
+    "spacing",
+    "paragraphs",
+    "margin",
+    "empty",
+    "lines",
+    "nbsp"
+   ],
+   "summary": "<br> is for line breaks inside content (addresses, poems). Use <p> and margins for spacing.",
+   "wf": [
+    "br"
+   ],
+   "mdn": null,
+   "outdated": "First paragraph<br><br>Second paragraph<br><br><br>",
+   "modern": "<p>First paragraph</p>\n<p>Second paragraph</p>\n<style>p { margin-block: 1em; }</style>",
+   "lang": "html"
+  },
+  {
+   "id": "old-iframe-eager",
+   "type": "outdated",
+   "title": "Eager iframes and images → loading=\"lazy\"",
+   "kind": "html",
+   "tags": [
+    "iframe",
+    "youtube",
+    "embed",
+    "lazy",
+    "loading",
+    "performance",
+    "map",
+    "video"
+   ],
+   "summary": "Lazy-load below-the-fold embeds and always give an iframe a title.",
+   "wf": [
+    "loading-lazy"
+   ],
+   "mdn": null,
+   "outdated": "<iframe src=\"https://www.youtube.com/embed/abc\" width=\"560\" height=\"315\"></iframe>",
+   "modern": "<iframe src=\"https://www.youtube.com/embed/abc\" title=\"Setting up the tent\" width=\"560\" height=\"315\" loading=\"lazy\" allowfullscreen></iframe>",
+   "lang": "html"
+  },
+  {
+   "id": "old-js-modal",
+   "type": "outdated",
+   "title": "JavaScript modals → <dialog>",
+   "kind": "html",
+   "tags": [
+    "modal",
+    "popup",
+    "lightbox",
+    "overlay",
+    "div",
+    "z-index",
+    "focus",
+    "trap",
+    "alert",
+    "confirm"
+   ],
+   "summary": "<dialog> gives focus trapping, Escape, backdrop and top-layer stacking for free.",
+   "wf": [
+    "dialog"
+   ],
+   "mdn": "Web/HTML/Element/dialog",
+   "outdated": "<div class=\"overlay\"><div class=\"modal\">…</div></div>\n<!-- plus focus trapping, Escape handling, aria-modal… -->",
+   "modern": "<dialog id=\"d\">…<form method=\"dialog\"><button>Close</button></form></dialog>\n<script>document.querySelector(\"#d\").showModal();</script>",
+   "lang": "html"
+  },
+  {
+   "id": "old-accordion-js",
+   "type": "outdated",
+   "title": "JavaScript accordions → <details>",
+   "kind": "html",
+   "tags": [
+    "accordion",
+    "collapse",
+    "toggle",
+    "faq",
+    "show",
+    "hide",
+    "javascript",
+    "jquery"
+   ],
+   "summary": "<details> is keyboard-accessible, searchable and needs no script.",
+   "wf": [
+    "details"
+   ],
+   "mdn": "Web/HTML/Element/details",
+   "outdated": "<div class=\"acc\"><div class=\"head\" onclick=\"toggle(this)\">Question</div><div class=\"body\">Answer</div></div>",
+   "modern": "<details><summary>Question</summary><p>Answer</p></details>",
+   "lang": "html"
+  },
+  {
+   "id": "old-alert-prompt",
+   "type": "outdated",
+   "title": "alert()/confirm()/prompt() → in-page UI",
+   "kind": "js",
+   "tags": [
+    "alert",
+    "confirm",
+    "prompt",
+    "dialog",
+    "message",
+    "user",
+    "feedback",
+    "block",
+    "ui",
+    "toast"
+   ],
+   "summary": "Native alert boxes block the page, can't be styled and are suppressed in some contexts (iframes, background tabs).",
+   "wf": [
+    "dialog",
+    "alerts"
+   ],
+   "mdn": null,
+   "outdated": "if (confirm('Delete this item?')) remove(id);\nalert('Saved!');",
+   "modern": "<dialog id=\"confirm\">…</dialog>\nconfirmDialog.showModal();\n// and show status text in an aria-live region\nstatus.textContent = \"Saved.\";",
+   "lang": "js"
+  },
+  {
+   "id": "old-mutation-events",
+   "type": "outdated",
+   "title": "DOM mutation events → MutationObserver",
+   "kind": "js",
+   "tags": [
+    "DOMNodeInserted",
+    "mutation",
+    "events",
+    "observer",
+    "watch",
+    "dom",
+    "changes",
+    "deprecated"
+   ],
+   "summary": "Mutation events were removed from browsers. MutationObserver is asynchronous and fast.",
+   "wf": [
+    "mutationobserver",
+    "mutation-events"
+   ],
+   "mdn": null,
+   "outdated": "document.addEventListener('DOMNodeInserted', onChange);",
+   "modern": "new MutationObserver(onChange).observe(document.body, { childList: true, subtree: true });",
+   "lang": "js"
+  },
+  {
+   "id": "old-execcommand",
+   "type": "outdated",
+   "title": "document.execCommand → Clipboard API / Selection API",
+   "kind": "js",
+   "tags": [
+    "execCommand",
+    "copy",
+    "paste",
+    "contenteditable",
+    "rich",
+    "text",
+    "deprecated",
+    "clipboard"
+   ],
+   "summary": "execCommand is deprecated. The async Clipboard API is the supported way to copy.",
+   "wf": [
+    "execcommand",
+    "async-clipboard"
+   ],
+   "mdn": null,
+   "outdated": "document.execCommand('copy');",
+   "modern": "await navigator.clipboard.writeText(text);",
+   "lang": "js"
+  }
+ ]
+}

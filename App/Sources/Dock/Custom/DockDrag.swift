@@ -36,6 +36,12 @@ struct DockDwell {
     var task: Task<Void, Never>?
 }
 
+/// The line that shows where dropped files will land.
+struct DockDropLine: Equatable {
+    var center: CGPoint
+    var length: CGFloat
+}
+
 struct DockTileFramesKey: PreferenceKey {
     static let defaultValue: [UUID: CGRect] = [:]
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
@@ -286,20 +292,37 @@ extension FluenceDockController {
                 var slot = profile.items.count
                 if let tile, let index = profile.items.firstIndex(where: { $0.id == tile }) {
                     slot = index + 1
-                } else if let point {
-                    let vertical = model.metrics.vertical
-                    let nearest = model.tiles
-                        .filter { tile in !tile.transient && profile.items.contains { $0.id == tile.id } }
-                        .compactMap { tile in model.frames[tile.id].map { (tile.id, $0) } }
-                        .min { hypot($0.1.midX - point.x, $0.1.midY - point.y) < hypot($1.1.midX - point.x, $1.1.midY - point.y) }
-                    if let (id, frame) = nearest, let index = profile.items.firstIndex(where: { $0.id == id }) {
-                        let after = vertical ? point.y > frame.midY : point.x > frame.midX
-                        slot = after ? index + 1 : index
-                    }
+                } else if let point, let found = insertionSlot(near: point, in: model, items: profile.items) {
+                    slot = found.slot
                 }
                 profile.items.insert(contentsOf: added, at: min(slot, profile.items.count))
             }
         }
+    }
+}
+
+extension FluenceDockController {
+    /// Where files dropped at `point` (along the dock) would go among `items`, and the line that shows it: before or
+    /// after the nearest tile, by which side of its middle the pointer is on.
+    func insertionSlot(near point: CGPoint, in model: FluenceDockModel, items: [DockItem]) -> (slot: Int, line: DockDropLine)? {
+        let vertical = model.metrics.vertical
+        let candidates = model.tiles
+            .filter { tile in !tile.transient && items.contains { $0.id == tile.id } }
+            .compactMap { tile in model.frames[tile.id].map { (tile.id, $0) } }
+        let along = vertical ? point.y : point.x
+        let nearest = candidates.min {
+            abs((vertical ? $0.1.midY : $0.1.midX) - along) < abs((vertical ? $1.1.midY : $1.1.midX) - along)
+        }
+        guard let (id, frame) = nearest, let index = items.firstIndex(where: { $0.id == id }) else { return nil }
+        let after = along > (vertical ? frame.midY : frame.midX)
+        let gap = model.metrics.spacing / 2 + 1
+        let line: DockDropLine
+        if vertical {
+            line = DockDropLine(center: CGPoint(x: frame.midX, y: after ? frame.maxY + gap : frame.minY - gap), length: frame.width * 0.8)
+        } else {
+            line = DockDropLine(center: CGPoint(x: after ? frame.maxX + gap : frame.minX - gap, y: frame.midY), length: frame.height * 0.8)
+        }
+        return (after ? index + 1 : index, line)
     }
 }
 
@@ -310,10 +333,15 @@ struct DockAppsDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
     func dropEntered(info: DropInfo) { targeted = true }
-    func dropExited(info: DropInfo) { targeted = false }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+    func dropExited(info: DropInfo) { targeted = false; model.dropLine = nil }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let items = DockProfileStore.shared.profile(model.profile.id)?.items ?? []
+        model.dropLine = FluenceDockController.shared.insertionSlot(near: info.location, in: model, items: items)?.line
+        return DropProposal(operation: .copy)
+    }
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
+        model.dropLine = nil
         let point = info.location
         FileDrop.urls(from: info.itemProviders(for: [.fileURL])) { urls in
             FluenceDockController.shared.addApps(urls, near: point, in: model)

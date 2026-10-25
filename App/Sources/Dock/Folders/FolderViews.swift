@@ -21,9 +21,9 @@ extension BuiltInDockWidgets {
             tile: { AnyView(FolderTile(url: url, options: options)) },
             detail: {
                 switch effective() {
-                case .fan: AnyView(FolderFan(url: url, sort: options.sort))
-                case .list: AnyView(FolderList(url: url, sort: options.sort))
-                default: AnyView(FolderGrid(url: url, sort: options.sort))
+                case .fan: AnyView(FolderFan(source: .folder(url, sort: options.sort)))
+                case .list: AnyView(FolderList(source: .folder(url, sort: options.sort)))
+                default: AnyView(FolderGrid(source: .folder(url, sort: options.sort)))
                 }
             },
             detailSize: CGSize(width: 760, height: 820),
@@ -75,6 +75,10 @@ private struct FolderMenu: View {
     }
 
     var body: some View {
+        if let batch = FolderDrop.last, batch.folder.path == url.path {
+            Button("Undo \(batch.copied ? "Copy" : "Move") of \(batch.records.count) Item\(batch.records.count == 1 ? "" : "s")") { FolderDrop.undo() }
+            Divider()
+        }
         Section("Sort by") {
             Picker("Sort by", selection: binding(\.sort)) {
                 ForEach(FolderSort.allCases) { Text($0.title).tag($0) }
@@ -138,7 +142,9 @@ private struct FolderTile: View {
                     }
                 }
             } else {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high).scaledToFit()
+                // A little inside the slot (84%), as an app's icon is, so it can swell without touching its neighbours.
+                Image(nsImage: DockAppsModel.shared.fileIcon(path: url.path)).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: side * 0.84, height: side * 0.84)
             }
         }
         .frame(width: side, height: side)
@@ -163,7 +169,7 @@ struct FileThumbnail: View {
     @State private var image: NSImage?
 
     var body: some View {
-        Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: url.path))
+        Image(nsImage: image ?? DockAppsModel.shared.fileIcon(path: url.path))
             .resizable().interpolation(.high).scaledToFit()
             .task(id: url) {
                 let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size), scale: 2,
@@ -279,8 +285,7 @@ private func unitAnchor(edge: DockProfile.Edge, offset: CGFloat, size: CGSize) -
 /// A folder's items in a grid on a frosted bubble that springs out of the tile: thumbnails with names under them,
 /// a highlight under the pointer, and a way to open the folder.
 struct FolderGrid: View {
-    let url: URL
-    let sort: FolderSort
+    let source: FolderSource
     static let columns = 7
     static let cell = CGSize(width: 100, height: 100)
 
@@ -290,6 +295,9 @@ struct FolderGrid: View {
     @Environment(\.dockEdge) private var edge
     @Environment(\.dockAnchorOffset) private var offset
     @Environment(\.dismissDockPopover) private var dismiss
+
+    init(source: FolderSource) { self.source = source }
+    init(url: URL, sort: FolderSort) { self.source = .folder(url, sort: sort) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -310,24 +318,25 @@ struct FolderGrid: View {
             .opacity(shown ? 1 : 0)
         }
         .onAppear {
-            items = Array(FolderContents.items(in: url, sort: sort).prefix(120))
+            items = Array(source.items().prefix(120))
             withAnimation(.spring(duration: 0.34, bounce: 0.22)) { shown = true }
         }
+        .dockQuickLook(hovered: hovered)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(url.lastPathComponent) folder")
+        .accessibilityLabel("\(source.title) folder")
     }
 
     private var content: some View {
         VStack(spacing: 6) {
-            Text(url.lastPathComponent)
+            Text(source.title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width), spacing: 0),
-                                         count: max(1, min(Self.columns, items.count + 1))), spacing: 0) {
+                                         count: max(1, min(Self.columns, items.count + (source.openURL == nil ? 0 : 1)))), spacing: 0) {
                     ForEach(items, id: \.self) { item in cell(item) }
-                    openCell
+                    if source.openURL != nil { openCell }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -353,11 +362,14 @@ struct FolderGrid: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
+        .dockFileDrag(item, dismiss: dismiss)
         .accessibilityLabel(item.lastPathComponent)
+        .accessibilityHint("Opens it. Drag it out to move a copy, or press Space to preview.")
     }
 
     /// The last cell, as in the Dock: a ringed arrow that opens the folder in Finder.
     private var openCell: some View {
+        let url = source.openURL ?? URL(fileURLWithPath: "/")
         let isHovered = hovered == url
         return Button {
             NSWorkspace.shared.open(url)
@@ -398,8 +410,7 @@ struct FolderGrid: View {
 
 /// A folder's items as a menu-like list: icon and name, the row under the pointer in the accent colour.
 struct FolderList: View {
-    let url: URL
-    let sort: FolderSort
+    let source: FolderSource
     static let row: CGFloat = 26
 
     @State private var items: [URL] = []
@@ -409,6 +420,9 @@ struct FolderList: View {
     @Environment(\.dockAnchorOffset) private var offset
     @Environment(\.dismissDockPopover) private var dismiss
 
+    init(source: FolderSource) { self.source = source }
+    init(url: URL, sort: FolderSort) { self.source = .folder(url, sort: sort) }
+
     var body: some View {
         GeometryReader { proxy in
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -417,8 +431,10 @@ struct FolderList: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(items, id: \.self) { item in row(item.lastPathComponent, icon: NSWorkspace.shared.icon(forFile: item.path), target: item) }
-                        Divider().padding(.vertical, 4).opacity(0.4)
-                        row("Open in Finder", icon: nil, target: url)
+                        if let open = source.openURL {
+                            Divider().padding(.vertical, 4).opacity(0.4)
+                            row("Open in Finder", icon: nil, target: open, draggable: false)
+                        }
                     }
                     .padding(6)
                 }
@@ -429,14 +445,24 @@ struct FolderList: View {
             .opacity(shown ? 1 : 0)
         }
         .onAppear {
-            items = Array(FolderContents.items(in: url, sort: sort).prefix(60))
+            items = Array(source.items().prefix(60))
             withAnimation(.spring(duration: 0.26, bounce: 0.12)) { shown = true }
         }
+        .dockQuickLook(hovered: hovered)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(url.lastPathComponent) list")
+        .accessibilityLabel("\(source.title) list")
     }
 
-    private func row(_ name: String, icon: NSImage?, target: URL) -> some View {
+    @ViewBuilder
+    private func row(_ name: String, icon: NSImage?, target: URL, draggable: Bool = true) -> some View {
+        if draggable {
+            rowBody(name, icon: icon, target: target).dockFileDrag(target, dismiss: dismiss)
+        } else {
+            rowBody(name, icon: icon, target: target)
+        }
+    }
+
+    private func rowBody(_ name: String, icon: NSImage?, target: URL) -> some View {
         let isHovered = hovered == target
         return Button {
             NSWorkspace.shared.open(target)
@@ -463,8 +489,7 @@ struct FolderList: View {
 /// A folder's items fanned out from its tile along a curve, as the Dock does: the folder first, then the items in
 /// the order chosen, each with its name on a tilted pill, and "N More in Finder" at the end when they don't all fit.
 struct FolderFan: View {
-    let url: URL
-    let sort: FolderSort
+    let source: FolderSource
 
     private enum Entry: Hashable {
         case folder
@@ -479,6 +504,12 @@ struct FolderFan: View {
     @Environment(\.dockAnchorOffset) private var offset
     @Environment(\.dismissDockPopover) private var dismiss
 
+    init(source: FolderSource) { self.source = source }
+    init(url: URL, sort: FolderSort) { self.source = .folder(url, sort: sort) }
+
+    /// The folder row leads the fan only when there is a folder to open.
+    private var lead: Int { source.openURL == nil ? 0 : 1 }
+
     /// The longest a name's pill, its gap and half an icon can reach beside the fan.
     private static let labelReach: CGFloat = 232
     private static let step: CGFloat = 54
@@ -490,24 +521,25 @@ struct FolderFan: View {
             let span = edge.isVertical ? proxy.size.width - Self.labelReach : proxy.size.height
             // Rows that fit along the way out, less the folder itself and the "more" row.
             let rows = max(3, Int((span - 24) / Self.step))
-            let fitsAll = all.count + 1 <= rows
-            let visible = fitsAll ? all : Array(all.prefix(max(rows - 2, 1)))
+            let fitsAll = all.count + lead <= rows
+            let visible = fitsAll ? all : Array(all.prefix(max(rows - 1 - lead, 1)))
             let hidden = all.count - visible.count
             let anchor = anchorPoint(in: proxy.size)
             ZStack {
-                row(.folder, index: 0, anchor: anchor)
+                if lead == 1 { row(.folder, index: 0, anchor: anchor) }
                 ForEach(Array(visible.enumerated()), id: \.element) { index, item in
-                    row(.item(item), index: index + 1, anchor: anchor)
+                    row(.item(item), index: index + lead, anchor: anchor)
                 }
-                if hidden > 0 { row(.more(hidden), index: visible.count + 1, anchor: anchor) }
+                if hidden > 0 && lead == 1 { row(.more(hidden), index: visible.count + lead, anchor: anchor) }
             }
         }
         .onAppear {
-            all = FolderContents.items(in: url, sort: sort)
+            all = source.items()
             withAnimation { shown = true }
         }
+        .dockQuickLook(hovered: { if case .item(let item) = hovered { item } else { nil } }())
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(url.lastPathComponent) fan")
+        .accessibilityLabel("\(source.title) fan")
     }
 
     /// Where the fan starts: beside the tile it came from.
@@ -542,8 +574,9 @@ struct FolderFan: View {
         let current = shown ? target : anchor
         let isHovered = hovered == entry
         let labelOnLeading = edge != .left
+        let url = source.openURL ?? URL(fileURLWithPath: "/")
         let name: String = switch entry {
-        case .folder: url.lastPathComponent
+        case .folder: source.title
         case .item(let item): item.lastPathComponent
         case .more(let count): "\(count) More in Finder"
         }
@@ -584,6 +617,7 @@ struct FolderFan: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in hovered = inside ? entry : (hovered == entry ? nil : hovered) }
+        .modifier(FanDrag(entry: entry, dismiss: dismiss))
         .scaleEffect(shown ? 1 : 0.35)
         .opacity(shown ? 1 : 0)
         .position(current)
@@ -591,8 +625,18 @@ struct FolderFan: View {
         .accessibilityLabel(name)
     }
 
+    /// Items drag out; the folder and "more" rows don't.
+    private struct FanDrag: ViewModifier {
+        let entry: Entry
+        let dismiss: @MainActor @Sendable () -> Void
+        func body(content: Content) -> some View {
+            if case .item(let item) = entry { content.dockFileDrag(item, dismiss: dismiss) } else { content }
+        }
+    }
+
     @ViewBuilder
     private func face(_ entry: Entry) -> some View {
+        let url = source.openURL ?? URL(fileURLWithPath: "/")
         switch entry {
         case .folder:
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high).scaledToFit()

@@ -77,7 +77,8 @@ final class DockBarController {
         [PortedDockWidgets.volumeMatrix, PortedDockWidgets.audioMatrix,
          PortedDockWidgets.peripheralMatrix, PortedDockWidgets.quickNote, BuiltInDockWidgets.askAI,
          BuiltInDockWidgets.scenes, BuiltInDockWidgets.shelf, BuiltInDockWidgets.ports,
-         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi, BuiltInDockWidgets.calendar, BuiltInDockWidgets.battery]
+         BuiltInDockWidgets.networkDoctor, BuiltInDockWidgets.focusLedger, BuiltInDockWidgets.lofi, BuiltInDockWidgets.calendar, BuiltInDockWidgets.battery, BuiltInDockWidgets.canvas]
+            + [BuiltInDockWidgets.nowPlaying, BuiltInDockWidgets.notifications, BuiltInDockWidgets.recents]
             + ExternalDockWidgetHost.shared.widgets
             + folders().map(BuiltInDockWidgets.folder)
     }
@@ -88,14 +89,27 @@ final class DockBarController {
         return paths.map { URL(fileURLWithPath: $0) }
     }
 
+    static let optedInKey = "dockWidgetOptedIn"
+
+    /// Widgets made for the Fluence Dock (see `BuiltInDockWidgets.dockOnlyIDs`) stay off in the widget bar until
+    /// they are switched on there.
     func isWidgetEnabled(_ id: String) -> Bool {
-        !(UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? []).contains(id)
+        if (UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? []).contains(id) { return false }
+        if BuiltInDockWidgets.dockOnlyIDs.contains(id) {
+            return (UserDefaults.standard.stringArray(forKey: Self.optedInKey) ?? []).contains(id)
+        }
+        return true
     }
 
     func setWidget(_ id: String, enabled: Bool) {
         var disabled = Set(UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? [])
         if enabled { disabled.remove(id) } else { disabled.insert(id) }
         UserDefaults.standard.set(disabled.sorted(), forKey: Self.disabledKey)
+        if BuiltInDockWidgets.dockOnlyIDs.contains(id) {
+            var opted = Set(UserDefaults.standard.stringArray(forKey: Self.optedInKey) ?? [])
+            if enabled { opted.insert(id) } else { opted.remove(id) }
+            UserDefaults.standard.set(opted.sorted(), forKey: Self.optedInKey)
+        }
         layout()
     }
 

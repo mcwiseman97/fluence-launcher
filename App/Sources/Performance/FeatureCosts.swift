@@ -41,7 +41,7 @@ enum MeteredFeature: String, CaseIterable, Identifiable, Sendable {
     case quitOnLastWindow, dockBar, focusLedger, lofi, fluenceDock
     case inputRouter, gestures, edgeSliders, hop, keyboardCleaning
     case windowSwitcher, dragSnap, displayControls, appearanceSchedule
-    case notchCore, notchLive, notchNotifications, notchMessages, notchAIUsage, notchMedia, notchWeather, notchWellness
+    case notchCore, notchLive, notchNotifications, notchMedia, notchWeather, notchWellness
     case jarvis, screenshot, recorder
     case systemStats
     case clipboardHelper, caffeine
@@ -53,7 +53,7 @@ enum MeteredFeature: String, CaseIterable, Identifiable, Sendable {
         case .smoothScroll, .typingAssist, .finderCut, .hyperKey, .inputRouter, .gestures, .edgeSliders, .hop, .keyboardCleaning: .input
         case .windowSwipe, .greenButton, .quitOnLastWindow, .windowSwitcher, .dragSnap, .displayControls, .appearanceSchedule: .windows
         case .textActions, .radial: .selection
-        case .notchCore, .notchLive, .notchNotifications, .notchMessages, .notchAIUsage, .notchMedia, .notchWeather, .notchWellness: .notch
+        case .notchCore, .notchLive, .notchNotifications, .notchMedia, .notchWeather, .notchWellness: .notch
         case .jarvis: .jarvis
         case .screenshot, .recorder: .screenshot
         case .dockBar, .focusLedger, .lofi, .fluenceDock, .systemStats: .dock
@@ -88,8 +88,6 @@ enum MeteredFeature: String, CaseIterable, Identifiable, Sendable {
         case .notchCore: "Notch: pointer, profiles and clock"
         case .notchLive: "Notch: live activities, focus, brightness"
         case .notchNotifications: "Notch: notification banners"
-        case .notchMessages: "Notch: Messages"
-        case .notchAIUsage: "Notch: AI usage"
         case .notchMedia: "Notch: music and audio spectrum"
         case .notchWeather: "Notch: weather"
         case .notchWellness: "Notch: wellness"
@@ -129,8 +127,6 @@ enum MeteredFeature: String, CaseIterable, Identifiable, Sendable {
         case .notchCore: "capsule.tophalf.filled"
         case .notchLive: "waveform.badge.magnifyingglass"
         case .notchNotifications: "bell.badge"
-        case .notchMessages: "message"
-        case .notchAIUsage: "chart.bar"
         case .notchMedia: "music.note"
         case .notchWeather: "cloud.sun"
         case .notchWellness: "heart"
@@ -164,7 +160,7 @@ enum MeteredFeature: String, CaseIterable, Identifiable, Sendable {
         case .keyboardCleaning: "tool-system"
         case .windowSwitcher: "tool-window-switcher"
         case .dragSnap, .displayControls, .appearanceSchedule: "tool-displays"
-        case .notchCore, .notchLive, .notchNotifications, .notchMessages, .notchAIUsage, .notchMedia, .notchWeather, .notchWellness: "notch"
+        case .notchCore, .notchLive, .notchNotifications, .notchMedia, .notchWeather, .notchWellness: "notch"
         case .jarvis: "jarvis"
         case .screenshot, .recorder: "screenshot"
         case .clipboardHelper: "tool-clipboard"
@@ -378,8 +374,6 @@ final class FeatureCosts {
         case .notchCore, .notchMedia, .notchWellness: NotchDisplays.isEnabled
         case .notchLive: NotchDisplays.isEnabled && NotchPreferences.shared.data.showActivitiesInStrip
         case .notchNotifications: NotchDisplays.isEnabled && NotchPreferences.shared.data.captureSystemNotifications
-        case .notchMessages: NotchDisplays.isEnabled && NotchPreferences.shared.data.messagesEnabled
-        case .notchAIUsage: NotchDisplays.isEnabled && NotchPreferences.shared.data.showAIUsageWhileBuilding
         case .notchWeather: NotchDisplays.isEnabled && WeatherService.shared.hasPlace
         case .jarvis: ToolSettings.shared.isEnabled(.jarvis)
         case .screenshot: ToolSettings.shared.isEnabled(.screenshot)

@@ -60,9 +60,13 @@ struct LauncherView: View {
         }
         .id(themeChoice + schemeChoice)
         .animation(.smooth, value: appearance.mode)
-        .frame(width: LauncherPanel.contentSize.width, height: LauncherPanel.contentSize.height)
+        .modifier(LauncherSurfaceSize(sizing: navigation.sizing))
         .padding(LauncherPanel.margin)
         .themeRoot()
+        .onChange(of: navigation.path, initial: true) {
+            navigation.resizePanel?(navigation.preferredPanelSize.cgSize)
+            CrashLogger.shared.noteScreen(navigation.crashLogScreen)
+        }
         // The menu bar icon opens Settings through this.
         .onAppear { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
         .task { AppDelegate.shared?.openSettingsHandler = { openWindow(id: SettingsView.windowID) } }
@@ -190,7 +194,7 @@ private enum LauncherResult: Identifiable, Hashable {
         switch self {
         case .tool(let tool, _): "tool:" + tool.id
         case .system(let command, _): "system:" + command.id
-        case .calculation(let result): "calc:" + result.display
+        case .calculation(let result): "calc:" + result.display + "|" + result.caption
         case .reminder(let item): "reminder:" + item.id
         case .newReminder: "reminder:new"
         case .script(let command, _): "script:" + command.id
@@ -213,7 +217,8 @@ private enum LauncherResult: Identifiable, Hashable {
         case .define(let word): .define(word, fromDictionary: false)
         case .openURL(let url): .url(url)
         case .webSearch, .askAI: nil
-        case .command, .tool, .system, .calculation, .reminder, .newReminder, .script, .shortcut, .shell: nil
+        case .calculation(let result): result.copyText.isEmpty ? nil : .calculation(result)
+        case .command, .tool, .system, .reminder, .newReminder, .script, .shortcut, .shell: nil
         }
     }
 
@@ -317,7 +322,9 @@ private struct LauncherRootView: View {
         let matching: [LauncherResult] = needle.count >= 3 && RemindersSettings.showUpcoming && RemindersStore.shared.access == .granted
             ? RemindersStore.shared.incomplete.filter { $0.title.lowercased().contains(needle) }.prefix(3).map(LauncherResult.reminder) : []
         // An answer to arithmetic or a conversion comes first, above the matches.
-        if let answer = InlineMath.evaluate(navigation.query) { return [.calculation(answer)] + ranked + matching }
+        let answers = CalculatorHistory.isHistoryQuery(navigation.query)
+            ? CalculatorHistory.rows : InlineMath.evaluateAll(navigation.query, ans: CalculatorHistory.lastValue)
+        if !answers.isEmpty { return answers.map(LauncherResult.calculation) + ranked + matching }
         if !matching.isEmpty { return ranked + matching }
         // Fallbacks appear only when nothing matched, so they never compete
         // with (or reshuffle) real results while typing.
@@ -529,8 +536,10 @@ private struct LauncherRootView: View {
         case .shell(let command):
             if let failure = TerminalCommand.run(command) { navigation.show(failure) } else { dismiss() }
         case .calculation(let answer):
+            guard !answer.copyText.isEmpty else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(answer.copyText, forType: .string)
+            CalculatorHistory.record(answer)
             dismiss()
         }
     }
@@ -554,7 +563,7 @@ private struct LauncherRootView: View {
         case .askAI: .symbol("sparkles")
         case .tool(let tool, _): .symbol(tool.symbol)
         case .system(let command, _): .symbol(command.symbol)
-        case .calculation: .symbol("equal.circle.fill")
+        case .calculation(let answer): .symbol(answer.symbol)
         case .reminder(let item): .symbol(item.isOverdue ? "exclamationmark.circle" : "checklist")
         case .newReminder: .symbol("plus.circle")
         case .script(let command, _): .symbol(command.icon)
@@ -608,8 +617,10 @@ private struct ExtensionCommandView: View {
                     Image(systemName: "chevron.left")
                         .font(.title3.weight(.semibold))
                         .frame(width: 48, height: 48)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Circle())
                 .themedControl(.circle)
                 .accessibilityLabel("Back")
 

@@ -171,6 +171,10 @@ final class ExternalDockWidgetHost {
         let manifestURL = source.appendingPathComponent("extension.json")
         let manifest = try JSONDecoder().decode(DockWidgetPackageManifest.self, from: Data(contentsOf: manifestURL))
         guard manifest.runtime == "dockWidget" else { throw CocoaError(.fileReadCorruptFile) }
+        // The id names a folder that is deleted and replaced below, so it can only be one plain path component.
+        guard !manifest.id.isEmpty, manifest.id.count <= 128, !manifest.id.hasPrefix("."),
+              manifest.id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
+        else { throw CocoaError(.fileReadCorruptFile) }
         let destination = Self.directory.appendingPathComponent(manifest.id)
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }

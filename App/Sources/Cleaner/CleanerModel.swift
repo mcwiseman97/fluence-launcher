@@ -113,6 +113,7 @@ final class CleanerModel {
         timer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { _ in
             MainActor.assumeIsolated { CleanerModel.shared.runAutomaticIfDue() }
         }
+        timer?.tolerance = 120
         runAutomaticIfDue()
     }
 

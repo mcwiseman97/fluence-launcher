@@ -61,7 +61,7 @@ enum JarvisMore {
     ]
     static let names = Set(catalog.map(\.name))
 
-    private static let blockedNames = [".ssh", ".aws", ".gnupg", "Keychains", ".env", "id_rsa", "id_ed25519", ".netrc", "credentials", ".npmrc", ".pypirc", "Cookies"]
+    static let blockedNames = [".ssh", ".aws", ".gnupg", "Keychains", ".env", "id_rsa", "id_ed25519", ".netrc", "credentials", ".npmrc", ".pypirc", "Cookies"]
 
     static func risk(_ tool: String, _ args: [String: String]) -> JarvisRisk {
         switch tool {
@@ -184,7 +184,7 @@ enum JarvisMore {
             return "Music returned an error: " + String(result.error.prefix(200))
 
         case "contacts_lookup":
-            let name = (args["name"] ?? "").replacingOccurrences(of: "\"", with: "")
+            let name = (args["name"] ?? "").replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "")
             guard !name.isEmpty else { return "Whose contact?" }
             let script = "tell application \"Contacts\" to set found to people whose name contains \"\(name)\"\nset out to \"\"\nrepeat with p in (items 1 thru (count of found) of found)\nset out to out & (name of p) & \": \"\nrepeat with ph in phones of p\nset out to out & (value of ph) & \" \"\nend repeat\nrepeat with em in emails of p\nset out to out & (value of em) & \" \"\nend repeat\nset out to out & \"\\n\"\nend repeat\nreturn out"
             let result = await JarvisTools.runProcess("/usr/bin/osascript", ["-e", script], timeout: 10)

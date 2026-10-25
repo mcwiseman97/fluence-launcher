@@ -261,8 +261,10 @@ struct RadialMenuView: View {
 @MainActor
 enum RadialIcons {
     private static let cache = NSCache<NSString, NSImage>()
+    static func clear() { cache.removeAllObjects() }
 
     static func icon(forAppAt path: String) -> NSImage {
+        IdleOffloader.shared.touch("radialIcons")
         if let cached = cache.object(forKey: path as NSString) { return cached }
         let icon = NSWorkspace.shared.icon(forFile: path)
         icon.size = NSSize(width: 32, height: 32)

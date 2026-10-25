@@ -33,9 +33,7 @@ enum AnnotationEditor {
         window.minSize = NSSize(width: 420, height: 380)
         window.center()
         windows[shot.id] = window
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-            MainActor.assumeIsolated { windows[shot.id] = nil }
-        }
+        window.onceClosed { windows[shot.id] = nil }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -838,6 +836,21 @@ private struct WrapLayout: Layout {
                 x = originX + item.size.width + spacing
             }
             y += line.height + lineSpacing
+        }
+    }
+}
+
+
+extension NSWindow {
+    /// Runs `handler` the first time this window is about to close, then removes the observer, so closed editors
+    /// don't leave registrations (and everything their handlers capture) behind.
+    @MainActor func onceClosed(_ handler: @escaping @MainActor () -> Void) {
+        final class Token: @unchecked Sendable { var value: NSObjectProtocol? }
+        let token = Token()
+        token.value = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: self, queue: .main) { _ in
+            if let observer = token.value { NotificationCenter.default.removeObserver(observer) }
+            token.value = nil
+            MainActor.assumeIsolated { handler() }
         }
     }
 }

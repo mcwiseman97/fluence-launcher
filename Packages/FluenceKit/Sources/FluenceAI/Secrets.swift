@@ -52,7 +52,7 @@ public struct KeychainSecretStore: SecretStore {
         guard update == errSecItemNotFound else { throw KeychainError(status: update) }
         var add = base
         add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let status = SecItemAdd(add as CFDictionary, nil)
         if status != errSecSuccess { throw KeychainError(status: status) }
     }

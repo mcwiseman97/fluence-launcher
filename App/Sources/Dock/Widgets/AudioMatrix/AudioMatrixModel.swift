@@ -5,8 +5,29 @@ import CoreAudio
 struct ApplicationSetting: Codable, Equatable {
     var gain: Float = 1
     var outputUID: String? = nil
+    /// Silences the app without losing its volume setting.
+    var muted = false
+    /// What the relay is told: a muted app plays at zero.
+    var effectiveGain: Float { muted ? 0 : gain }
+    var isNeutral: Bool { effectiveGain == 1 && outputUID == nil }
+    init(gain: Float = 1, outputUID: String? = nil, muted: Bool = false) { self.gain = gain; self.outputUID = outputUID; self.muted = muted }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        gain = try c.decodeIfPresent(Float.self, forKey: .gain) ?? 1
+        outputUID = try c.decodeIfPresent(String.self, forKey: .outputUID)
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+    }
 }
 @MainActor final class AudioMatrixModel: ObservableObject {
+    /// One model serves the Dock widget and the Volume Mixer tool, so two sets of taps never fight over one app.
+    static let shared: AudioMatrixModel = {
+        let model = AudioMatrixModel()
+        model.configure(DockWidgetContext.make(widgetID: "audio-matrix"))
+        return model
+    }()
+    static let mixingDefaultsKey = "audioMixerEnabled"
+    /// How many Volume Mixer views are showing; they need the fast meter updates the Dock popup gets.
+    private var toolViewers = 0
     @Published var endpoints: [AudioEndpoint] = []
     @Published var applications: [AudioApplication] = []
     @Published var settings: [String: ApplicationSetting] = [:]
@@ -45,23 +66,34 @@ struct ApplicationSetting: Codable, Equatable {
         self.context = context
         if let data = try? Data(contentsOf: context.dataDirectory.appendingPathComponent("applications.json")),
            let saved = try? JSONDecoder().decode([String: ApplicationSetting].self, from: data) {
-            settings = saved.mapValues { ApplicationSetting(gain: $0.gain.isFinite ? min(1, max(0, $0.gain)) : 1, outputUID: $0.outputUID) }
+            settings = saved.mapValues { ApplicationSetting(gain: $0.gain.isFinite ? min(1, max(0, $0.gain)) : 1, outputUID: $0.outputUID, muted: $0.muted) }
         }
         refresh()
     }
     func start() { guard !visible else { return }; visible = true; schedule(); refresh() }
     func hide() { visible = false; schedule() }
+    /// The Volume Mixer view appeared or went away.
+    func toolAppeared() { toolViewers += 1; schedule(); refresh() }
+    func toolDisappeared() { toolViewers = max(0, toolViewers - 1); schedule() }
+    /// Called at launch: routes only come back if mixing was left on (the permission was granted when it was first enabled).
+    func resumeIfEnabled() {
+        guard UserDefaults.standard.bool(forKey: Self.mixingDefaultsKey), !mixingEnabled,
+              settings.values.contains(where: { !$0.isNeutral }) else { return }
+        enableMixing(true)
+    }
     private func schedule() {
         poll?.cancel(); poll = nil
-        guard visible || mixingEnabled else { return }
+        guard visible || mixingEnabled || toolViewers > 0 else { return }
         poll = Task { [weak self] in
             while !Task.isCancelled {
                 // Level meters need half-second updates only while the popup shows them; otherwise the apps list
                 // is re-read every few seconds so mixing still follows new audio apps.
                 let mixing = await MainActor.run { [weak self] in self?.mixingEnabled ?? false }
-                await WidgetPolling.sleep(widget: "audio-matrix", fast: 0.5, slow: mixing ? 2 : 6)
+                let watched = await MainActor.run { [weak self] in (self?.toolViewers ?? 0) > 0 }
+                if watched { try? await Task.sleep(for: .milliseconds(500)) }
+                else { await WidgetPolling.sleep(widget: "audio-matrix", fast: 0.5, slow: mixing ? 2 : 6) }
                 guard !Task.isCancelled, let self else { return }
-                let open = WidgetPolling.isOpen("audio-matrix")
+                let open = watched || WidgetPolling.isOpen("audio-matrix")
                 self.refresh(discover: !open || Date().timeIntervalSince(self.lastDiscovery) >= 2)
             }
         }
@@ -88,6 +120,7 @@ struct ApplicationSetting: Codable, Equatable {
     }
     func enableMixing(_ enabled: Bool) {
         mixingEnabled = enabled; error = nil; failedRoutes.removeAll()
+        UserDefaults.standard.set(enabled, forKey: Self.mixingDefaultsKey)
         if !enabled { releaseRoutes() }
         schedule(); refresh()
     }
@@ -98,7 +131,7 @@ struct ApplicationSetting: Codable, Equatable {
         for app in applications {
             let setting = settings[app.id] ?? ApplicationSetting()
             // A neutral application follows its native output, without an unnecessary tap.
-            guard setting.gain != 1 || setting.outputUID != nil else { routes.removeValue(forKey: app.id)?.close(); continue }
+            guard !setting.isNeutral else { routes.removeValue(forKey: app.id)?.close(); continue }
             let output = setting.outputUID.flatMap { uid in outputs.first { $0.uid == uid } } ?? (setting.outputUID == nil ? outputs.first { $0.id == defaultOutput } : nil)
             guard let output else {
                 routes.removeValue(forKey: app.id)?.close()
@@ -107,17 +140,18 @@ struct ApplicationSetting: Codable, Equatable {
             }
             if let route = routes[app.id], route.processes == app.processes,
                route.outputUID == output.uid, route.outputID == output.id {
-                route.setGain(setting.gain); continue
+                route.setGain(setting.effectiveGain); continue
             }
             routes.removeValue(forKey: app.id)?.close()
             guard !failedRoutes.contains(app.id) else { continue }
-            do { routes[app.id] = try ApplicationRoute(processes: app.processes, output: output, gain: setting.gain) }
+            do { routes[app.id] = try ApplicationRoute(processes: app.processes, output: output, gain: setting.effectiveGain) }
             catch { failedRoutes.insert(app.id); self.error = error.localizedDescription }
         }
     }
-    func update(_ app: AudioApplication, gain: Float? = nil, output: String?? = nil) {
+    func update(_ app: AudioApplication, gain: Float? = nil, output: String?? = nil, muted: Bool? = nil) {
         var value = settings[app.id] ?? ApplicationSetting()
-        if let gain { value.gain = min(1, max(0, gain)) }
+        if let gain { value.gain = min(1, max(0, gain)); if gain > 0 { value.muted = false } }
+        if let muted { value.muted = muted }
         if let output { value.outputUID = output }
         settings[app.id] = value; failedRoutes.remove(app.id)
         save(); if mixingEnabled { reconcile() }

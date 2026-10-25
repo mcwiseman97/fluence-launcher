@@ -16,6 +16,16 @@ final class DockWindowPreviews {
     private var lastInside = Date()
     private weak var dock: FluenceDockModel?
     private(set) var tileID: UUID?
+    /// Opened from the keyboard: the previews stay until closed, wherever the pointer is.
+    private var keyboardDriven = false
+    var isShowing: Bool { panel != nil }
+
+    /// The title of the window the keyboard has chosen.
+    var selectedTitle: String? {
+        guard let model, model.windows.indices.contains(model.selection) else { return nil }
+        let window = model.windows[model.selection]
+        return window.title.isEmpty ? window.app : window.title
+    }
 
     /// Estimated memory footprint in bytes of the preview panel and its thumbnails.
     var memoryFootprint: UInt64 {
@@ -53,6 +63,7 @@ final class DockWindowPreviews {
     }
 
     func close() {
+        keyboardDriven = false
         pending?.cancel()
         watcher?.invalidate()
         watcher = nil
@@ -65,13 +76,36 @@ final class DockWindowPreviews {
         tileID = nil
     }
 
-    private func show(_ tile: DockTile, in dock: FluenceDockModel, rect: NSRect, screen: NSRect) {
+    /// Shows an app's windows at once for keyboard control, with the first chosen. Returns how many there are.
+    @discardableResult
+    func showForKeyboard(_ tile: DockTile, in dock: FluenceDockModel, rect: NSRect, screen: NSRect) -> Int {
+        show(tile, in: dock, rect: rect, screen: screen, keyboard: true)
+        return model.map { min($0.windows.count, 6) } ?? 0
+    }
+
+    func moveSelection(_ delta: Int) {
+        guard let model else { return }
+        let count = min(model.windows.count, 6)
+        guard count > 0 else { return }
+        model.selection = ((model.selection + delta) % count + count) % count
+    }
+
+    /// Raises the chosen window. Returns false if there was none.
+    func activateSelection() -> Bool {
+        guard let model, model.windows.indices.contains(model.selection) else { return false }
+        let window = model.windows[model.selection]
+        close()
+        WindowSwitcher.shared.activate(window)
+        return true
+    }
+
+    private func show(_ tile: DockTile, in dock: FluenceDockModel, rect: NSRect, screen: NSRect, keyboard: Bool = false) {
         FeatureMeter.shared.time(.fluenceDock) {
             close()
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: tile.item.ref).first else { return }
             let model = SwitcherModel()
             model.load(only: app.processIdentifier, startOnSecond: false)
-            model.selection = -1
+            model.selection = keyboard ? 0 : -1
             // An app with no window on this desktop has nothing to preview; its tile keeps its plain label.
             guard !model.windows.isEmpty else { return }
             let shown = Array(model.windows.prefix(6))
@@ -107,6 +141,7 @@ final class DockWindowPreviews {
         tileRect = rect
         dock.previewing = tile.id
         lastInside = Date()
+        keyboardDriven = keyboard
 
         // The previews stay while the pointer is on the tile, on them, or crossing between the two.
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
@@ -116,7 +151,7 @@ final class DockWindowPreviews {
     }
 
     private func check() {
-        guard let panel else { return }
+        guard let panel, !keyboardDriven, !DockMenuTracking.active else { return }
         let pointer = NSEvent.mouseLocation
         // On the tile, on the previews, or in the gap between them.
         let inside = panel.frame.insetBy(dx: -4, dy: -4).contains(pointer) || tileRect.insetBy(dx: -2, dy: -2).contains(pointer)
@@ -142,7 +177,8 @@ private struct DockWindowPreviewStrip: View {
         let live = Set(model.windows.map(\.id))
         HStack(spacing: 8) {
             ForEach(windows.filter { live.contains($0.id) }) { window in
-                Button { choose(window) } label: { face(window) }
+                let chosen = model.windows.indices.contains(model.selection) && model.windows[model.selection].id == window.id
+                Button { choose(window) } label: { face(window, chosen: chosen) }
                     .buttonStyle(.plain)
                     .onHover { inside in
                         if inside { hovered = window.id } else if hovered == window.id { hovered = nil }
@@ -159,8 +195,8 @@ private struct DockWindowPreviewStrip: View {
         .accessibilityLabel("Windows")
     }
 
-    private func face(_ window: SwitchWindow) -> some View {
-        let isHovered = hovered == window.id
+    private func face(_ window: SwitchWindow, chosen: Bool) -> some View {
+        let isHovered = hovered == window.id || chosen
         return VStack(spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.black.opacity(0.35))

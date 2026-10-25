@@ -57,6 +57,8 @@ enum BluetoothStateWarning {
     private(set) var enabled = false
     func start() {
         guard !enabled else { refresh(force: true); return }
+        // Test copies set this so a throwaway bundle id never raises the system Bluetooth prompt.
+        guard ProcessInfo.processInfo.environment["FLUENCE_TEST_NO_BLUETOOTH"] == nil else { return }
         guard Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil else {
             onError?("Fluence Launcher must declare NSBluetoothAlwaysUsageDescription in its app Info.plist before Bluetooth battery discovery can run.")
             return

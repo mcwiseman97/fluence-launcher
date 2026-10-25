@@ -189,6 +189,9 @@ private struct MiniView: View {
                 Text(agent.state == .acting ? "On it…" : "Thinking…").font(.system(size: 12))
             }
             .bubbleStyle(tint: nil)
+        } else if agent.state == .speaking {
+            Button { agent.stop() } label: { Label("Stop speaking", systemImage: "stop.fill").font(.system(size: 12)) }
+                .buttonStyle(.plain).bubbleStyle(tint: nil).accessibilityIdentifier("mini-stop-speaking")
         } else if let text = state.bubble {
             ScrollView {
                 Text(text).font(.system(size: 13)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -226,7 +229,7 @@ private struct MiniView: View {
             .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
             .contentShape(Rectangle())
             .onTapGesture {
-                state.composing.toggle()
+                if agent.state == .speaking { agent.stop() } else { state.composing.toggle() }
             }
             .contextMenu {
                 Button("Open the full window") { JarvisController.shared.openWindow() }

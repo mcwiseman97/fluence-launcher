@@ -17,8 +17,5 @@
     <!-- Fluence Notch's weather can use this Mac's location when that is switched on. -->
     <key>com.apple.security.personal-information.location</key>
     <true/>
-    <!-- Fluence Notch's Messages page shows contact names instead of numbers. -->
-    <key>com.apple.security.personal-information.addressbook</key>
-    <true/>
 </dict>
 </plist>

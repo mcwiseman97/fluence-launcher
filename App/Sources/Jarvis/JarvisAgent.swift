@@ -150,6 +150,12 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
         - "put Chrome next to Notes" → arrange_windows.
         - "get rid of that file on my desktop called notes" → search_files, then ask before move_to_trash if more than one match.
         - "what's going on with my computer" → system_health.
+        - "audit this page" or "is this page accessible" with a browser in front → page_audit with no url (it reads the \
+          front tab), then read back the items to fix, briefly. "Fix number 2" afterwards → page_audit_fix. Code → code_audit.
+        - Fluence's own tools (Page Audit, Code Audit, Responsive Preview, Image Prep, Smart Rename, Disk Explorer, Whiteboard, Markdown, \
+          Git, Web Reference, the Cheatsheet and more): use their commands, or open_tool to just open one. list_tools shows them all. \
+          Renaming files, trashing, optimizing and applying code fixes are finished by the person in the tool's own screen: \
+          set it up, report what it would do, and tell them to review and confirm there. Never try to do those with run_shell instead.
         - "tidy up" with no object → ask what to tidy, in one short question.
         When asked what you can do, or whether you can do something, answer only from the tool list above and what \
         find_tools returns. Do not claim you can't do something until find_tools has found nothing for it, and if no \
@@ -404,7 +410,7 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
             lines.append(JarvisLine(kind: .action, text: summary))
         }
         let result = await JarvisTools.run(tool, args)
-        if JarvisExtras.untrustedSources.contains(tool) { readOutsideContent = true }
+        if JarvisExtras.untrustedSources.contains(tool) || JarvisToolBridge.untrustedNames.contains(tool) { readOutsideContent = true }
         if routineDepth == 0, !Self.notRoutineSteps.contains(tool) { requestSteps.append(JarvisRoutineStep(tool: tool, args: args)) }
         lines.append(JarvisLine(kind: .result, text: String(result.prefix(400))))
         saveLines()
@@ -434,6 +440,7 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
     }
 
     private func stopSpeaking() {
+        answerAsksQuestion = false
         speechTask?.cancel()
         speechTask = nil
         player?.stop()
@@ -519,6 +526,7 @@ final class JarvisAgent: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDel
 
     /// Starts or stops dictation: Jarvis's own, or Superwhisper when that is chosen in settings.
     func toggleDictation(handsFree: Bool = false) {
+        if state == .speaking { stop() }
         if JarvisDictation.usesBuiltIn {
             JarvisDictation.shared.toggle(send: handsFree)
             return

@@ -5,6 +5,7 @@ import FluenceExtensions
 import FluenceTools
 import SwiftData
 import SwiftUI
+import WebKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -45,12 +46,148 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { FluenceActions.handle(url) }
+        for url in urls {
+            if url.isFileURL { openMarkdownFile(url) } else { FluenceActions.handle(url) }
+        }
+    }
+
+    /// A file handed to the app (Open With, or Fluence chosen as the default for .md): shown in the Markdown tool.
+    private func openMarkdownFile(_ url: URL) {
+        let delay = panel == nil ? 1.2 : 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated {
+            self.openTool("markdown", immediately: true)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                await MarkdownController.shared.open(url)
+            }
+        } }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let log = CrashLogger.shared
+        if !log.quitConfirmed, log.isCommandQ {
+            // ⌘Q sits next to the keys used for typing and is easy to hit by mistake, so it always asks. Quitting from
+            // the menu bar, the launcher menu or Restart doesn't.
+            let editing = editorHasFocus
+            log.noteGuard("⌘Q pressed; waiting for an answer (\(editing ? "a text editor had focus" : "no editor"), focus: \(focusDescription))")
+            askToQuit(editing: editing)
+            return .terminateCancel
+        }
+        log.noteQuit(log.describeQuit() + ", focus: \(focusDescription)")
+        return .terminateNow
+    }
+
+    /// True while the window receiving keys is typing into a text or code editor (not a one-line field).
+    /// Fluence is an accessory app, so `NSApp.keyWindow` is often nil even while a panel or window takes keys;
+    /// the key press's own window, or any window that is key, is used instead.
+    private var editorHasFocus: Bool {
+        let event = NSApp.currentEvent
+        let window = (event?.type == .keyDown ? event?.window : nil) ?? NSApp.keyWindow ?? NSApp.windows.first { $0.isKeyWindow }
+        return Self.isEditor(window?.firstResponder)
+    }
+
+    /// What had the keyboard when a quit came in, for the quit log.
+    private var focusDescription: String {
+        let event = NSApp.currentEvent
+        let window = (event?.type == .keyDown ? event?.window : nil) ?? NSApp.keyWindow ?? NSApp.windows.first { $0.isKeyWindow }
+        guard let window else { return "no key window" }
+        return "\(type(of: window)) / \(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none")"
+    }
+
+    static func isEditor(_ responder: NSResponder?) -> Bool {
+        switch responder {
+        case let text as NSTextView: !text.isFieldEditor
+        case is WKWebView: true
+        default: false
+        }
+    }
+
+    /// `--quit-guard-selftest`: checks the editor detection against a real, non-active panel and exits.
+    static func quitGuardSelfTest() {
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        let field = NSTextField(frame: NSRect(x: 0, y: 110, width: 200, height: 24))
+        let panel = NSPanel(contentRect: NSRect(x: 100, y: 100, width: 200, height: 140), styleMask: [.nonactivatingPanel, .titled], backing: .buffered, defer: false)
+        panel.contentView?.addSubview(text)
+        panel.contentView?.addSubview(field)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(text)
+        let editor = shared?.editorHasFocus ?? false
+        let appKeyWindowNil = NSApp.keyWindow == nil
+        panel.makeFirstResponder(field)
+        let fieldResult = shared?.editorHasFocus ?? true
+        print("QUITGUARD selftest: editor=\(editor) (want true), oneLineField=\(fieldResult) (want false), NSApp.keyWindow nil=\(appKeyWindowNil)")
+        exit(editor && !fieldResult ? 0 : 1)
+    }
+
+    /// Asks "Quit Fluence?", with Cancel as the default so a held or stray key can't confirm it.
+    private func askToQuit(editing: Bool) {
+        let title = "Quit Fluence?"
+        let message = editing ? "You were typing in an editor. Quitting closes everything open in Fluence."
+            : "You pressed ⌘Q. To quit without this question, use the menu bar icon."
+        let quit = {
+            CrashLogger.shared.quitConfirmed = true
+            NSApp.terminate(nil)
+        }
+        if let panel, panel.isKeyWindow {
+            navigation.confirmation = PendingConfirmation(title: title, message: message, confirmTitle: "Quit", action: { quit() }, cancelsOnReturn: true)
+        } else {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = message
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Quit")
+            alert.buttons[0].keyEquivalent = "\r"
+            alert.buttons[1].keyEquivalent = ""
+            if alert.runModal() == .alertSecondButtonReturn { quit() }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        WatchEngine.shared.saveNow()
+        if CanvasStore.shared.loaded { CanvasStore.shared.saveNow() }
+        if JournalController.isLoaded { JournalController.shared.flush() }
+        ReaderController.shared.library.saveNow()
+        guard MarkdownController.isLoaded else { return }
+        MarkdownController.shared.saveIfNeeded()
+        MarkdownController.shared.flush()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MemoryRelief.capGlyphCache()
+        // Caches that only exist to be quick next time are let go after a minute without use.
+        let offloader = IdleOffloader.shared
+        offloader.register("searchIcons") { MainActor.assumeIsolated { FileIconCache.clear() } }
+        offloader.register("radialIcons") { MainActor.assumeIsolated { RadialIcons.clear() } }
+        offloader.register("wallhavenImages") { MainActor.assumeIsolated { WallhavenThumbnails.shared.clear() } }
+        offloader.register("captureThumbs") { MainActor.assumeIsolated { HistoryThumbnails.clear() } }
+        offloader.register("gifPreviews") { MainActor.assumeIsolated { GifImageCache.clear() } }
+        offloader.register("clipboardThumbs") { MainActor.assumeIsolated { Thumbnails.releaseAll() } }
+        // One-time setup: `open -n App --env FLUENCE_CANVAS_SEED_TOKEN=… --args --canvas-seed-token` saves the Canvas token to
+        // this app's own Keychain item (so it can read it back without a prompt) and quits before anything else starts.
+        if CommandLine.arguments.contains("--canvas-seed-token") {
+            let token = ProcessInfo.processInfo.environment["FLUENCE_CANVAS_SEED_TOKEN"] ?? ""
+            exit(CanvasKeychain.setToken(token) ? 0 : 1)
+        }
+        CrashLogger.shared.start()
+        if CommandLine.arguments.contains("--quit-guard-selftest") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { Self.quitGuardSelfTest() } } }
+        UpdateService.shared.start()
         AppearanceMode.migrateLegacy()
         if CommandLine.arguments.contains("--chain-selftest") { CommandChain.selfTest() }
+        if CommandLine.arguments.contains("--webdev-selftest") { WDSelfTest.run() }
+        if CommandLine.arguments.contains("--connections-selftest") { ConnectionSelfTest.run() }
+        if CommandLine.arguments.contains("--journal-selftest") { JournalSelfTest.run() }
+        if CommandLine.arguments.contains("--canvas-selftest") { CanvasSelfTest.run(live: CommandLine.arguments.contains("--canvas-live")) }
+        // Test runs: `--reader-add <file>` (repeatable) adds books to the Reader library at launch.
+        do {
+            let args = CommandLine.arguments
+            let files = args.indices.filter { args[$0] == "--reader-add" && args.indices.contains($0 + 1) }.map { URL(fileURLWithPath: args[$0 + 1]) }
+            if !files.isEmpty { Task { @MainActor in ReaderLibrary.shared.load(); await ReaderLibrary.shared.add(files) } }
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--reader-selftest"), CommandLine.arguments.indices.contains(i + 1) { ReaderSelfTest.run(folder: CommandLine.arguments[i + 1]) }
+        if let i = CommandLine.arguments.firstIndex(of: "--webwatch-selftest") {
+            WatchSelfTest.run(server: CommandLine.arguments.indices.contains(i + 1) ? CommandLine.arguments[i + 1] : nil)
+        }
+        if CommandLine.arguments.contains("--jarvis-tools-selftest") { JarvisToolsSelfTest.run() }
         if CommandLine.arguments.contains("--radial-selftest") { RadialModel.shared.selfTest() }
         let panel = LauncherPanel(
             rootView: { [unowned self] in
@@ -62,6 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     .modelContainer(dataContainer)
             }
         )
+        panel.sizing = navigation.sizing
+        navigation.resizePanel = { [weak panel] size in panel?.resize(to: size) }
         panel.onEscape = { [weak self] in self?.handleEscape() }
         panel.onResignKey = { [weak self] in
             // Choosing a screenshot area takes the keys for a moment; the launcher stays so it can be captured.
@@ -77,17 +216,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if enabled { ClipboardMonitor.shared.start() } else { ClipboardMonitor.shared.stop() }
             }
             if id == LauncherTool.hop.id { HopChord.shared.apply() }
+            if id == LauncherTool.webWatcher.id { if enabled { WatchEngine.shared.start() } else { WatchEngine.shared.stop() } }
+            if id == LauncherTool.canvas.id { if enabled { CanvasStore.shared.applyBackgroundSetting() } else { CanvasNotifier.clearScheduled() } }
             self?.syncHotKeys()
         }
         statusItem = StatusItemController(appDelegate: self)
         syncHotKeys()
         HyperKeyService.shared.apply()
+        FluenceMemory.shared.startRecording()
+        // Freed memory is only handed back to macOS when asked (and only the launcher panel asked). Leaving the app
+        // after using Settings, the menu bar panel or any other window now does the same.
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MemoryRelief.scheduleIdleTrim() }
+        }
+        if ToolSettings.shared.isEnabled(.webWatcher) { WatchEngine.shared.start() }
+        if ToolSettings.shared.isEnabled(.canvas), CanvasKeychain.hasToken { CanvasStore.shared.applyBackgroundSetting() }
+        if ToolSettings.shared.isEnabled(.volumeMixer) {
+            // Later, so a slow audio-permission check can never hold up the launch.
+            Task { try? await Task.sleep(for: .seconds(4)); AudioMatrixModel.shared.resumeIfEnabled() }
+        }
         CommandTabService.shared.apply()
         GestureService.shared.apply()
         HopChord.shared.apply()
         BatteryModel.shared.startIfAlertsWanted()
         EdgeSliderService.shared.apply()
         SwipePadService.shared.seedShortcut()
+        CheatsheetController.shared.seedShortcut()
+        // Test runs: `--show-cheatsheet` opens the Cheatsheet once launch has finished.
+        if CommandLine.arguments.contains("--show-cheatsheet") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { CheatsheetController.shared.show() } }
+        }
         if CommandLine.arguments.contains("--swipepad-sim") { SwipePadSim.run() }
         if CommandLine.arguments.contains("--swipepad-selftest") { DispatchQueue.global().async { SwipeDecoderSelfTest.run() } }
         if CommandLine.arguments.contains("--edge-selftest") { EdgeSelfTest.run() }
@@ -236,6 +394,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let id = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.openTool(id) } }
         }
+        // Test runs: `--canvas-window` opens Canvas in its own window.
+        if CommandLine.arguments.contains("--canvas-window") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { CanvasWindow.show() } }
+        }
         // Test runs: `--text-actions-test palette|bar "some text"` shows the palette or bar for that text.
         if let index = CommandLine.arguments.firstIndex(of: "--text-actions-test"), CommandLine.arguments.indices.contains(index + 2) {
             let mode = CommandLine.arguments[index + 1], text = CommandLine.arguments[index + 2]
@@ -298,6 +460,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = CommandLine.arguments.firstIndex(of: "--file-actions-selftest"), CommandLine.arguments.indices.contains(index + 1) {
             FileActionsSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
+        // Test runs: `--smart-rename-selftest <folder>` exercises Smart Rename's engine, file operations and undo in that
+        // folder (with its own journal there), then quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--smart-rename-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            SmartRenameSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--whiteboard-selftest <folder>` exercises the Whiteboard's geometry, gestures, undo, clipboard and saving
+        // on scratch boards in that folder, then quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--whiteboard-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            WhiteboardSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--markdown-selftest <folder>` exercises the Markdown engine, its safety rules, files and drafts in that
+        // folder (with its own draft store there), then quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--markdown-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            MarkdownSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--markdown-inline-test` opens the Markdown window on the preview, changes the page as typing would, and
+        // logs what reached the document.
+        if CommandLine.arguments.contains("--markdown-inline-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { MarkdownInlineTest.run() } }
+        }
+        // Test runs: `--disk-explorer-selftest <folder>` exercises Disk Explorer's scanner, safety rules, moves and undo on
+        // scratch files in that folder (with its own journal there), then quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--disk-explorer-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            DiskExplorerSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--disk-explorer-window <journal-file> [folder]` shows Disk Explorer in an ordinary window with a throw-away
+        // journal, scanning the folder if one is given.
+        if let index = CommandLine.arguments.firstIndex(of: "--disk-explorer-window"), CommandLine.arguments.indices.contains(index + 1) {
+            let journal = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            let folder = CommandLine.arguments.indices.contains(index + 2) && !CommandLine.arguments[index + 2].hasPrefix("-") ? CommandLine.arguments[index + 2] : nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { DiskExplorerTestWindow.show(scan: folder, journal: journal, navigation: self.navigation)
+                if let script = CommandLine.arguments.firstIndex(of: "--disk-explorer-script"), CommandLine.arguments.indices.contains(script + 1) { DiskExplorerTestWindow.script(into: URL(fileURLWithPath: CommandLine.arguments[script + 1])) } } }
+        }
+        if let index = CommandLine.arguments.firstIndex(of: "--smart-rename-window") {
+            let paths = Array(CommandLine.arguments[(index + 1)...].prefix { !$0.hasPrefix("-") })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { SmartRenameTestWindow.show(paths: paths, navigation: self.navigation)
+                if let script = CommandLine.arguments.firstIndex(of: "--smart-rename-script"), CommandLine.arguments.indices.contains(script + 1) { SmartRenameTestWindow.script(into: URL(fileURLWithPath: CommandLine.arguments[script + 1])) } } }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
         }
@@ -306,7 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
                 exit(0)
             }
             source.resume()
@@ -363,6 +563,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Fluence Notch: open, snooze and move between modules.
             for (id, action) in NotchDisplays.shortcutActions() {
                 if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
+            }
+            // Fluence Dock: control it with the keyboard (only while the dock is on).
+            if FluenceDockController.shared.isEnabled {
+                for (id, action) in FluenceDockController.shared.shortcutActions() {
+                    if let shortcut = store.map.bindings[id] { wanted[id] = (shortcut, action) }
+                }
             }
             // Swipe Pad: enter or leave swipe mode (only while it is switched on in Settings).
             if SwipePadService.shared.isEnabled {
@@ -427,15 +633,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         navigation.path.append(.tool(id))
     }
 
+    /// Shows a tool's screen without the toggle in `openTool`: one that is already showing is left as it is.
+    func ensureToolOpen(_ id: String) {
+        if let panel, panel.isVisible, navigation.path.last == .tool(id) { return }
+        openTool(id, immediately: true)
+    }
+
     /// Releases the shortcut, starts a fresh copy of the app, then quits this one.
     func restart() {
         hotKeys.removeAll()
+        CrashLogger.shared.restarting = true
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.arguments = Array(CommandLine.arguments.dropFirst()).filter { $0 != "--show-launcher" }
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
             Task { @MainActor in
-                if error == nil { NSApp.terminate(nil) } else { AppDelegate.shared?.syncHotKeys() }
+                if error == nil { NSApp.terminate(nil) } else { CrashLogger.shared.restarting = false; AppDelegate.shared?.syncHotKeys() }
             }
         }
     }
@@ -524,9 +737,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func hideLauncher() {
         panel?.orderOut(nil)
+        panel?.restoreStandardSize()
         navigation.panelDidHide()
         panel?.scheduleContentRelease()
         MemoryRelief.schedule()
+        MemoryRelief.scheduleIdleTrim()
     }
 
     /// Escape walks back up the navigation stack before closing the panel.

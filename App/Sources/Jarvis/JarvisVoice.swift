@@ -57,6 +57,46 @@ enum JarvisVoice {
                 || fm.fileExists(atPath: voiceFolder.appendingPathComponent("kokoro-v1.0.onnx").path))
     }
 
+    /// Runs a speech-generation process and ends it right away if the surrounding task is cancelled (the person
+    /// stopped Jarvis), so a long answer's synthesis doesn't keep using the CPU and memory.
+    private static func runKillable(executable: String, arguments: [String], timeout: TimeInterval) async -> Int32 {
+        let box = ProcessBox()
+        return await withTaskCancellationHandler {
+            await Task.detached(priority: .userInitiated) { () -> Int32 in
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = arguments
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                process.standardInput = FileHandle.nullDevice
+                guard box.start(process) else { return -1 }
+                let killer = DispatchWorkItem { box.terminate() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+                process.waitUntilExit()
+                killer.cancel()
+                return process.terminationStatus
+            }.value
+        } onCancel: { box.terminate() }
+    }
+
+    private final class ProcessBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+        func start(_ p: Process) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if cancelled { return false }
+            guard (try? p.run()) != nil else { return false }
+            process = p
+            return true
+        }
+        func terminate() {
+            lock.lock(); defer { lock.unlock() }
+            cancelled = true
+            if let process, process.isRunning { process.terminate() }
+        }
+    }
+
     /// WAV audio for `text` from the local Kokoro model. The model is loaded for this one answer and the process
     /// exits straight after, so nothing stays in memory.
     static func synthesizeKokoro(_ text: String) async throws -> Data {
@@ -71,21 +111,9 @@ enum JarvisVoice {
         let voice = UserDefaults.standard.string(forKey: kokoroVoiceKey).flatMap { $0.isEmpty ? nil : $0 } ?? "af_heart"
         let speed = UserDefaults.standard.double(forKey: kokoroSpeedKey)
         let python = kokoroPython.path, script = kokoroScript.path
-        let status: Int32 = await Task.detached(priority: .userInitiated) { () -> Int32 in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: python)
-            process.arguments = [script, "--text-file", input.path, "--out", output.path, "--voice", voice,
-                                 "--speed", String(speed > 0.5 ? min(speed, 1.6) : 1.0)]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            process.standardInput = FileHandle.nullDevice
-            guard (try? process.run()) != nil else { return -1 }
-            let killer = DispatchWorkItem { process.terminate() }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: killer)
-            process.waitUntilExit()
-            killer.cancel()
-            return process.terminationStatus
-        }.value
+        let status = await runKillable(executable: python, arguments: [script, "--text-file", input.path, "--out", output.path, "--voice", voice,
+                                                                        "--speed", String(speed > 0.5 ? min(speed, 1.6) : 1.0)], timeout: 60)
+        try Task.checkCancellation()
         guard status == 0, let data = try? Data(contentsOf: output), data.count > 1000 else { throw Failure.empty }
         return data
     }
@@ -107,22 +135,10 @@ enum JarvisVoice {
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-\(UUID().uuidString).mp3")
         let voice = azureVoice
         defer { try? FileManager.default.removeItem(at: output) }
-        let status: Int32 = await Task.detached(priority: .userInitiated) { () -> Int32 in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            // Arguments go in as separate items (never through a shell), and the text is attached to its flag so a
-            // leading dash can't be taken for another option.
-            process.arguments = ["--voice", voice, "--text=" + clean, "--write-media", output.path]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            process.standardInput = FileHandle.nullDevice
-            guard (try? process.run()) != nil else { return -1 }
-            let killer = DispatchWorkItem { process.terminate() }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 25, execute: killer)
-            process.waitUntilExit()
-            killer.cancel()
-            return process.terminationStatus
-        }.value
+        // Arguments go in as separate items (never through a shell), and the text is attached to its flag so a
+        // leading dash can't be taken for another option.
+        let status = await runKillable(executable: path, arguments: ["--voice", voice, "--text=" + clean, "--write-media", output.path], timeout: 25)
+        try Task.checkCancellation()
         guard status == 0, let data = try? Data(contentsOf: output), data.count > 500 else { throw Failure.empty }
         return data
     }

@@ -121,6 +121,17 @@ final class FluenceDockModel {
     @ObservationIgnored var dwell: DockDwell?
     @ObservationIgnored var reorderedAt = Date.distantPast
     @ObservationIgnored var lastDragEnd = Date.distantPast
+    /// Keyboard control is on this dock, and the tile it is on.
+    var keyboardActive = false
+    var keyFocus: UUID?
+    /// How far along the dock (in `DockSpace`) the pointer is, for the tiles that swell towards it; nil when away.
+    var pointerAlong: CGFloat?
+    /// Where files held over the dock would land: a position along the dock in `DockSpace`.
+    var dropLine: DockDropLine?
+    @ObservationIgnored var pointerAppliedAt = Date.distantPast
+    @ObservationIgnored var pointerTrailing: DispatchWorkItem?
+    @ObservationIgnored var typeAhead = ""
+    @ObservationIgnored var typeAheadAt = Date.distantPast
 
     init(profile: DockProfile) { self.profile = profile }
 
@@ -134,7 +145,7 @@ final class FluenceDockController {
     static let shared = FluenceDockController()
     static let enabledKey = "fluenceDockEnabled"
 
-    @MainActor private final class Instance {
+    @MainActor final class Instance {
         let panel = FluenceDockPanel()
         let model: FluenceDockModel
         var screenFrame = NSRect.zero
@@ -154,13 +165,14 @@ final class FluenceDockController {
     private(set) var editingProfile: UUID?
     /// The monitors connected now, with the profile each shows. Settings lists these.
     private(set) var connected: [DockDisplay] = []
-    @ObservationIgnored private var instances: [String: Instance] = [:]
+    @ObservationIgnored var instances: [String: Instance] = [:]
     var firstDockModel: FluenceDockModel? { instances.values.first?.model }
     func dockModel(forProfile id: UUID) -> FluenceDockModel? { instances.values.first { $0.model.profile.id == id }?.model }
     @ObservationIgnored private var popover: DockPopoverPanel?
-    @ObservationIgnored private var openWidgetID: String?
+    @ObservationIgnored var openWidgetID: String?
     @ObservationIgnored private var tray: DockEditTrayPanel?
     @ObservationIgnored private var transientIDs: [String: UUID] = [:]
+    @ObservationIgnored var keyboard = DockKeyboardState()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var fullScreenTick = 0
     @ObservationIgnored private var mouseMonitors: [Any] = []
@@ -173,7 +185,7 @@ final class FluenceDockController {
     @ObservationIgnored private var fullScreenTimer: Timer?
 
     private let store = DockProfileStore.shared
-    private let apps = DockAppsModel.shared
+    let apps = DockAppsModel.shared
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
@@ -257,12 +269,16 @@ final class FluenceDockController {
                     }
                     trackApps()
                 }
+                DockMenuTracking.install()
                 apps.start()
                 layout()
                 runMergeSelfTestIfAsked()
                 runDragSelfTestIfAsked()
                 runPageSelfTestIfAsked()
                 runFolderDropSelfTestIfAsked()
+                runFeatureSelfTestIfAsked()
+                seedFocusShortcut()
+                ShortcutStore.shared.onChange?()
                 if fullScreenTimer == nil {
                     let timer = Timer(timeInterval: 1.6, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkFullScreen() } }
                     timer.tolerance = 0.5
@@ -276,9 +292,14 @@ final class FluenceDockController {
                 }
             } else {
                 setEditing(nil)
+                exitKeyboard(restoring: false)
                 closePopover(relayout: false)
                 instances.values.forEach { $0.panel.orderOut(nil) }
                 instances = [:]
+                NowPlayingService.shared.setDockLease(false)
+                NotificationHub.shared.setDockLease(false)
+                DockAppIntel.shared.wantsSpaces = false
+                ShortcutStore.shared.onChange?()
                 apps.stop()
                 stopMouseTracking()
                 fullScreenTimer?.invalidate()
@@ -308,9 +329,23 @@ final class FluenceDockController {
     }
 
     /// Lays the docks out again whenever an app starts or quits, since running apps can add tiles.
+    /// When the service last reported no track at all; nil while there is one (playing or paused).
+    @ObservationIgnored private var noTrackSince: Date?
+
+    /// Nothing is loaded and has been for a couple of seconds, so a change of song doesn't make the tile blink.
+    private var nowPlayingIsGone: Bool {
+        guard NowPlayingService.shared.track == nil else { noTrackSince = nil; return false }
+        if noTrackSince == nil {
+            noTrackSince = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { [weak self] in self?.layout() }
+        }
+        return Date().timeIntervalSince(noTrackSince ?? Date()) > 2
+    }
+
     private func trackApps() {
         withObservationTracking {
             _ = apps.running
+            _ = NowPlayingService.shared.track != nil
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.layout()
@@ -331,9 +366,20 @@ final class FluenceDockController {
 
     // MARK: Layout
 
+    /// A layout asked for while a menu was open, run once it has closed.
+    @ObservationIgnored private var layoutDeferred = false
+
+    func layoutIfDeferred() {
+        guard layoutDeferred else { return }
+        layoutDeferred = false
+        layout()
+    }
+
     func layout() {
         FeatureMeter.shared.time(.fluenceDock) {
             guard isEnabled else { return }
+            // Laying out hands every tile fresh state, which rebuilds an open right-click menu under the pointer.
+            guard !DockMenuTracking.active else { layoutDeferred = true; return }
             let screens = DockDisplayIdentity.current()
             store.remember(screens.map(\.display))
             if connected != screens.map(\.display) { connected = screens.map(\.display) }
@@ -356,6 +402,8 @@ final class FluenceDockController {
                     switch item.kind {
                     case .widget:
                         guard let widget = widgets[item.ref] else { return nil }
+                        // Now Playing is there only while something is loaded: a paused track stays, nothing playing goes.
+                        if item.ref == "nowplaying", !editing, nowPlayingIsGone { return nil }
                         return DockTile(item: item, widget: widget)
                     case .folder:
                         return DockTile(item: item, widget: Self.appFolderWidget(item, in: profile.id))
@@ -469,6 +517,28 @@ final class FluenceDockController {
                         guard let self, let model else { return false }
                         return self.scrolled(event, in: model)
                     }
+                    host.onPointer = { [weak model, weak host] point in
+                        guard let model, let host, model.profile.features.magnify else { return }
+                        let metrics = model.metrics
+                        let edge = model.profile.edge
+                        // The swell answers only to the pointer on the bar itself (and a little beyond it, more once
+                        // it is swollen, so the raised part of an icon still holds it), never the clear space around.
+                        var inside = false
+                        if let point {
+                            let slack: CGFloat = model.pointerAlong == nil ? 4 : 22
+                            switch edge {
+                            case .bottom:
+                                let bottom = host.bounds.height - metrics.margin
+                                inside = point.y >= bottom - metrics.thickness - slack && point.y <= bottom + slack
+                            case .left:
+                                inside = point.x >= metrics.margin - slack && point.x <= metrics.margin + metrics.thickness + slack
+                            case .right:
+                                let right = host.bounds.width - metrics.margin
+                                inside = point.x >= right - metrics.thickness - slack && point.x <= right + slack
+                            }
+                        }
+                        model.pointerMoved(along: inside ? point.map { metrics.vertical ? $0.y : $0.x } : nil)
+                    }
                     panel.contentView = host
                 } else if model.page != profile.page, model.pageCount > 1 || profile.pages.count > 1 {
                     turningPage = true
@@ -516,6 +586,11 @@ final class FluenceDockController {
             }
             if reservations().isEmpty { DockSpaceKeeper.shared.stop() } else { DockSpaceKeeper.shared.start() }
             apps.wantsBadges = anyBadges
+            // The notch's now-playing and notification services are held open for the tiles that read them.
+            let widgetRefs = Set(instances.values.flatMap { $0.model.profile.allItems.filter { $0.kind == .widget }.map(\.ref) })
+            NowPlayingService.shared.setDockLease(widgetRefs.contains("nowplaying"))
+            NotificationHub.shared.setDockLease(widgetRefs.contains("notifications"))
+            DockAppIntel.shared.wantsSpaces = DockSpaces.privateEnabled && instances.values.contains { $0.model.profile.features.spaceIndicators }
             if anyAutoHide { startMouseTracking() } else { stopMouseTracking() }
             positionTray()
         }
@@ -647,11 +722,12 @@ final class FluenceDockController {
     /// Shows a tucked-away dock when the pointer reaches its screen edge, and tucks it away again shortly after
     /// the pointer leaves, unless something is open or being edited.
     private func pointerMoved() {
+        guard !DockMenuTracking.active else { return }
         FeatureMeter.shared.time(.fluenceDock) {
             let point = NSEvent.mouseLocation
             for instance in instances.values {
                 let model = instance.model
-                guard instance.autoHides, !model.editing else { continue }
+                guard instance.autoHides, !model.editing, !model.keyboardActive else { continue }
                 let frame = instance.panel.frame
                 let screen = instance.screenFrame
                 let atEdge: Bool
@@ -686,7 +762,7 @@ final class FluenceDockController {
     /// for, so the front window is asked directly.
     private func checkFullScreen(force: Bool = false) {
         FeatureMeter.shared.time(.fluenceDock) {
-            guard isEnabled, !instances.isEmpty else { return }
+            guard isEnabled, !instances.isEmpty, !DockMenuTracking.active else { return }
             fullScreenTick &+= 1
             // A panel that is never the active window isn't always told the pointer has left a tile, which would
             // leave that tile's label and magnification on. The pointer's place settles it.
@@ -739,7 +815,7 @@ final class FluenceDockController {
         }
     }
 
-    private func setTucked(_ tucked: Bool, _ instance: Instance) {
+    func setTucked(_ tucked: Bool, _ instance: Instance) {
         guard instance.model.tuckedAway != tucked else { return }
         instance.lastInside = Date()
         withAnimation(FluenceMotion.resize) { instance.model.tuckedAway = tucked }
@@ -937,27 +1013,67 @@ final class FluenceDockController {
     func appHover(_ tile: DockTile, in model: FluenceDockModel, hovering: Bool) {
         FeatureMeter.shared.time(.fluenceDock) {
             let previews = DockWindowPreviews.shared
+            let running = apps.isRunning(tile.item.ref)
+            // What the right-click menu will list is read as the pointer arrives, so it is ready when asked for.
+            guard !DockMenuTracking.active else { return }
+            if hovering, running, !model.editing {
+                DockAppIntel.shared.refreshWindows()
+                DockAppIntel.shared.refreshMenus(for: tile.item.ref)
+            }
             guard hovering, model.drag == nil, model.profile.features.windowPreviews, !model.editing, openWidgetID == nil, !model.tuckedAway,
-                  apps.isRunning(tile.item.ref),
+                  !model.keyboardActive, running,
                   let instance = instances.values.first(where: { $0.model === model }),
-                  let center = model.metrics.centers(model.tiles)[tile.id] else {
+                  let rect = tileScreenRect(tile, in: model) else {
                 previews.pointerLeft(tile)
                 return
             }
-            let metrics = model.metrics
-            let dock = instance.panel.frame
-            let length = metrics.length(tile)
-            let rect: NSRect
-            switch model.profile.edge {
-            case .bottom:
-                rect = NSRect(x: dock.minX + model.contentInset + center - length / 2, y: dock.minY + metrics.margin, width: length, height: metrics.thickness)
-            case .left:
-                rect = NSRect(x: dock.minX + metrics.margin, y: dock.maxY - model.contentInset - center - length / 2, width: metrics.thickness, height: length)
-            case .right:
-                rect = NSRect(x: dock.maxX - metrics.margin - metrics.thickness, y: dock.maxY - model.contentInset - center - length / 2, width: metrics.thickness, height: length)
-            }
             previews.pointerEntered(tile, in: model, rect: rect, screen: instance.visibleFrame)
         }
+    }
+
+    /// A tile's place on the screen.
+    func tileScreenRect(_ tile: DockTile, in model: FluenceDockModel) -> NSRect? {
+        guard let instance = instances.values.first(where: { $0.model === model }),
+              let center = model.metrics.centers(model.tiles)[tile.id] else { return nil }
+        let metrics = model.metrics
+        let dock = instance.panel.frame
+        let length = metrics.length(tile)
+        switch model.profile.edge {
+        case .bottom:
+            return NSRect(x: dock.minX + model.contentInset + center - length / 2, y: dock.minY + metrics.margin, width: length, height: metrics.thickness)
+        case .left:
+            return NSRect(x: dock.minX + metrics.margin, y: dock.maxY - model.contentInset - center - length / 2, width: metrics.thickness, height: length)
+        case .right:
+            return NSRect(x: dock.maxX - metrics.margin - metrics.thickness, y: dock.maxY - model.contentInset - center - length / 2, width: metrics.thickness, height: length)
+        }
+    }
+
+    /// The screen a dock is on.
+    func screen(for model: FluenceDockModel) -> NSScreen? {
+        guard let instance = instances.values.first(where: { $0.model === model }) else { return nil }
+        return NSScreen.screens.first { $0.frame == instance.screenFrame }
+    }
+
+    /// Where a small floating message (an undo toast) goes: beside the dock under the pointer, or the first dock.
+    func toastFrame(size: CGSize) -> NSRect {
+        let pointer = NSEvent.mouseLocation
+        let instance = instances.values.first { $0.screenFrame.contains(pointer) } ?? instances.values.first
+        guard let instance else {
+            let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+            return NSRect(x: visible.midX - size.width / 2, y: visible.minY + 90, width: size.width, height: size.height)
+        }
+        let dock = instance.panel.frame
+        let screen = instance.visibleFrame
+        let metrics = instance.model.metrics
+        var origin: CGPoint
+        switch instance.model.profile.edge {
+        case .bottom: origin = CGPoint(x: pointer.x - size.width / 2, y: dock.minY + metrics.margin + metrics.thickness + 14)
+        case .left: origin = CGPoint(x: dock.minX + metrics.margin + metrics.thickness + 14, y: pointer.y - size.height / 2)
+        case .right: origin = CGPoint(x: dock.maxX - metrics.margin - metrics.thickness - 14 - size.width, y: pointer.y - size.height / 2)
+        }
+        origin.x = min(max(origin.x, screen.minX + 8), screen.maxX - size.width - 8)
+        origin.y = min(max(origin.y, screen.minY + 8), screen.maxY - size.height - 8)
+        return NSRect(origin: origin, size: size)
     }
 
     // MARK: Changes made from the dock
@@ -1023,8 +1139,17 @@ final class FluenceDockPanel: NSPanel {
         setAccessibilityLabel("Fluence Dock")
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Only while keyboard control is on: the dock never takes the keyboard otherwise.
+    var allowsKey = false
+    var onResignKey: (() -> Void)?
+
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
+
+    override func resignKey() {
+        super.resignKey()
+        onResignKey?()
+    }
 }
 
 /// The panel of things to add that floats beside the dock while it is being edited.

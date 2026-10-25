@@ -42,6 +42,7 @@ struct FluenceDockSettings: View {
                 profileSection(profile)
                 lookSection(profile)
                 featuresSection(profile)
+                DockExtrasSettings(profileID: profile.id)
                 tilesSection(profile)
             }
         }
@@ -220,7 +221,7 @@ struct FluenceDockSettings: View {
                 .accessibilityIdentifier("fdock-feature-labels")
             Toggle("Window previews when the pointer rests on a running app", isOn: binding(profile, \.features.windowPreviews))
                 .accessibilityIdentifier("fdock-feature-previews")
-            Toggle("Magnify the tile under the pointer", isOn: binding(profile, \.features.magnify))
+            Toggle("Magnify icons towards the pointer", isOn: binding(profile, \.features.magnify))
                 .accessibilityIdentifier("fdock-feature-magnify")
             Toggle("Unread badges on apps", isOn: binding(profile, \.features.badges))
                 .accessibilityIdentifier("fdock-feature-badges")

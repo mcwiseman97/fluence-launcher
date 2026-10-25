@@ -47,7 +47,7 @@ enum JarvisTools {
     /// The output volume before the last change Jarvis made, for "undo that".
     static var previousVolume: Int?
 
-    static var allTools: [Tool] { catalog + JarvisFluenceTools.catalog + JarvisExtras.catalog + JarvisMore.catalog }
+    static var allTools: [Tool] { catalog + JarvisFluenceTools.catalog + JarvisExtras.catalog + JarvisMore.catalog + JarvisToolBridge.catalog }
 
     // MARK: Apps by name
 
@@ -186,7 +186,7 @@ enum JarvisTools {
     private static let coreTools: Set<String> = [
         "now", "open_url", "search_web", "open_app", "open_file", "search_files", "set_timer", "add_reminder", "list_reminders",
         "calendar_today", "copy_to_clipboard", "read_clipboard", "run_shell", "window_layout", "set_volume", "set_brightness", "get_brightness", "set_dark_mode",
-        "music", "lofi", "screenshot", "selected_text", "front_context", "read_url", "remember", "find_tools", "quit_app",
+        "music", "lofi", "screenshot", "selected_text", "front_context", "read_url", "remember", "find_tools", "quit_app", "open_tool", "list_tools",
     ]
 
     /// A short list for the model: the core tools plus any whose name or description shares a word with the request or
@@ -194,14 +194,18 @@ enum JarvisTools {
     static func toolList(for request: String, used: Set<String>) -> String {
         let words = request.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 }
         let stems = Set(words.map { String($0.prefix(5)) })
-        var chosen: [Tool] = []
+        var always: [Tool] = []
+        var matched: [(tool: Tool, score: Int)] = []
         for tool in allTools {
-            if coreTools.contains(tool.name) || used.contains(tool.name) { chosen.append(tool); continue }
+            if coreTools.contains(tool.name) || used.contains(tool.name) { always.append(tool); continue }
             let haystack = (tool.name.replacingOccurrences(of: "_", with: " ") + " " + tool.description).lowercased()
-            let hay = haystack.split { !$0.isLetter }.map { String($0.prefix(5)) }
-            if !stems.isDisjoint(with: hay) { chosen.append(tool) }
+            let hay = Set(haystack.split { !$0.isLetter }.map { String($0.prefix(5)) })
+            let score = stems.intersection(hay).count
+            if score > 0 { matched.append((tool, score)) }
         }
-        return chosen.prefix(45).map { "- \($0.name)(\($0.arguments)): \($0.description)" }.joined(separator: "\n")
+        // Tools that share the most words with the request come first, so a long tool list never cuts off the best fit.
+        let best = matched.enumerated().sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }.map(\.element.tool)
+        return (always + best).prefix(48).map { "- \($0.name)(\($0.arguments)): \($0.description)" }.joined(separator: "\n")
     }
 
     static var toolList: String {
@@ -210,7 +214,7 @@ enum JarvisTools {
 
     /// Plain-language description of a call, for the confirmation card and the transcript.
     static func describe(_ tool: String, _ args: [String: String]) -> String {
-        if let text = JarvisFluenceTools.describe(tool, args) ?? JarvisExtras.describe(tool, args) ?? JarvisMore.describe(tool, args) { return text }
+        if let text = JarvisFluenceTools.describe(tool, args) ?? JarvisExtras.describe(tool, args) ?? JarvisMore.describe(tool, args) ?? JarvisToolBridge.describe(tool, args) { return text }
         switch tool {
         case "run_shell": return "Run: " + (args["command"] ?? "")
         case "run_script": return "Run the script “\(args["name"] ?? "")”" + ((args["args"]?.isEmpty ?? true) ? "" : " with \(args["args"]!)")
@@ -246,6 +250,7 @@ enum JarvisTools {
         if JarvisFluenceTools.names.contains(tool) { return JarvisFluenceTools.risk(tool, args) }
         if JarvisExtras.names.contains(tool) { return JarvisExtras.risk(tool, args) }
         if JarvisMore.names.contains(tool) { return JarvisMore.risk(tool, args) }
+        if JarvisToolBridge.names.contains(tool) { return JarvisToolBridge.risk(tool, args) }
         switch tool {
         case "run_shell": return JarvisSafety.shell(args["command"] ?? "")
         case "move_to_trash":
@@ -283,10 +288,11 @@ enum JarvisTools {
     }
 
     private static func runUnrecorded(_ tool: String, _ args: [String: String]) async -> String {
-        if JarvisExtras.isPrivate, JarvisExtras.privateBlocked.contains(tool) { return "Private mode is on, so I won't read that." }
+        if JarvisExtras.isPrivate, JarvisExtras.privateBlocked.contains(tool) || JarvisToolBridge.privateBlockedNames.contains(tool) { return "Private mode is on, so I won't read that." }
         if JarvisFluenceTools.names.contains(tool) { return await JarvisFluenceTools.run(tool, args) }
         if JarvisExtras.names.contains(tool) { return await JarvisExtras.run(tool, args) }
         if JarvisMore.names.contains(tool) { return await JarvisMore.run(tool, args) }
+        if JarvisToolBridge.names.contains(tool) { return await JarvisToolBridge.run(tool, args) }
         switch tool {
         case "now":
             let f = DateFormatter()

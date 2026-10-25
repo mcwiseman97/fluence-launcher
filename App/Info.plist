@@ -6,6 +6,21 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Fluence Launcher</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Markdown Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -42,10 +57,15 @@
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocSpaceEfficient</key>
+		<string>1</string>
+	</dict>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source. Fluence Notch sends a reply through Messages when you answer a text there.</string>
+	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output, and so Fluence Notch's visualizer can follow the music that is playing. Audio is never recorded or saved.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
@@ -54,8 +74,6 @@
 	<string>Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Fluence Launcher shows your day in the Calendar widget on the Dock bar, with the next event, a month view and each day's agenda.</string>
-	<key>NSContactsUsageDescription</key>
-	<string>Fluence Notch can show the names of the people who text you instead of their numbers. Contacts are read on this Mac only.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Fluence Notch shows the weather where you are when you turn on “Use this Mac's location”. Only the coordinates are sent, to Open-Meteo.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -68,5 +86,30 @@
 	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Fluence Launcher turns what you say to Jarvis into text using Apple's on-device speech recognition.</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Markdown Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>net.daringfireball.markdown</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>md</string>
+					<string>markdown</string>
+					<string>mdown</string>
+					<string>mkd</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>text/markdown</string>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

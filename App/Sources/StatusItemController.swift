@@ -12,6 +12,9 @@ final class StatusItemController: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private weak var appDelegate: AppDelegate?
     private var panel: MenuBarPanelController?
+    /// What the button currently shows. `refresh()` runs on every defaults write, and rebuilding the symbol each time
+    /// fills CoreUI's and CoreGraphics' glyph caches with entries that are never reused.
+    private var shown = ""
 
     static var rightClickToggles: Bool {
         UserDefaults.standard.object(forKey: leftClickTogglesKey) as? Bool ?? true
@@ -53,6 +56,9 @@ final class StatusItemController: NSObject {
         let caffeine = CaffeineService.shared
         let symbol = caffeine.isActive ? caffeine.iconSymbol : MenuBarIcon.resolved(
             UserDefaults.standard.string(forKey: MenuBarIcon.storageKey) ?? MenuBarIcon.defaultSymbol)
+        let signature = "\(symbol)|\(caffeine.isActive)|\(caffeine.isActive ? caffeine.iconColor.rawValue : "")|\(Self.rightClickToggles)"
+        guard signature != shown else { return }
+        shown = signature
         var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Fluence Launcher")
         if caffeine.isActive {
             // Orange while Caffeine is on. A colored symbol can't be a template, so the system won't recolor it.

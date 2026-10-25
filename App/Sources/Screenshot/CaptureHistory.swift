@@ -111,7 +111,7 @@ final class CaptureHistory {
 enum HistoryThumbnails {
     private static let cache = NSCache<NSURL, NSImage>()
 
-    static func cached(_ url: URL) -> NSImage? { cache.object(forKey: url as NSURL) }
+    static func cached(_ url: URL) -> NSImage? { IdleOffloader.shared.touch("captureThumbs"); return cache.object(forKey: url as NSURL) }
 
     static func load(_ url: URL) async -> NSImage? {
         if let hit = cached(url) { return hit }

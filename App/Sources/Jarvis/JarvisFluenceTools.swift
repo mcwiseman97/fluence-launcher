@@ -348,7 +348,7 @@ enum JarvisMemory {
         let stamp = ISO8601DateFormatter().string(from: Date())
         // Things you typed or copied can be private, so the log keeps only that they happened, not what they said.
         let redactArgs: Set<String> = ["type_text", "note_add", "snippet_save", "remember", "copy_to_clipboard", "mail_draft", "schedule_ask", "run_shell", "alias_add", "read_aloud"]
-        let redactResult: Set<String> = JarvisExtras.untrustedSources.union(["read_clipboard", "clipboard_history", "notes_search", "snippets_search", "snippet_copy", "contacts_lookup", "list_reminders", "calendar_today", "calendar_range", "morning_brief", "now"])
+        let redactResult: Set<String> = JarvisExtras.untrustedSources.union(JarvisToolBridge.untrustedNames).union(["read_clipboard", "clipboard_history", "notes_search", "snippets_search", "snippet_copy", "contacts_lookup", "list_reminders", "calendar_today", "calendar_range", "morning_brief", "now"])
         let shown = redactArgs.contains(tool) ? "(\(args.values.reduce(0) { $0 + $1.count }) characters)" : args.map { "\($0.key)=\(String($0.value.prefix(80)))" }.sorted().joined(separator: " ")
         let result = redactResult.contains(tool) ? "returned \(outcome.count) characters" : String(outcome.replacingOccurrences(of: "\n", with: " ").prefix(120))
         let line = "\(stamp) \(tool) \(shown) -> \(result)"

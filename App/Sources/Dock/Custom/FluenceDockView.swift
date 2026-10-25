@@ -84,6 +84,20 @@ struct FluenceDockView: View {
         .environment(\.colorScheme, profile.glass == .clear ? (model.contentScheme ?? currentScheme) : .dark)
         .environment(\.dockContentScheme, profile.glass == .clear ? model.contentScheme : nil)
         .animation(.easeInOut(duration: 0.25), value: model.contentScheme)
+        .overlay {
+            // Where files held over the dock would land.
+            if let line = model.dropLine {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: vertical ? line.length : 3, height: vertical ? 3 : line.length)
+                    .shadow(color: Color.accentColor.opacity(0.6), radius: 4)
+                    .position(line.center)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(FluenceMotion.hover, value: model.dropLine)
         .coordinateSpace(name: DockSpace.name)
         .onPreferenceChange(DockTileFramesKey.self) { model.frames = $0 }
         .accessibilityElement(children: .contain)
@@ -174,17 +188,7 @@ private struct DockTileView: View {
     private var item: DockItem { tile.item }
     private var controller: FluenceDockController { .shared }
 
-    private var title: String {
-        switch item.kind {
-        case .app: apps.name(for: item)
-        case .widget: tile.widget?.title ?? "Widget"
-        case .trash: "Trash"
-        case .folder: item.name ?? "Folder"
-        case .running: "Running Apps"
-        case .spacer: "Spacer"
-        case .divider: "Divider"
-        }
-    }
+    private var title: String { tile.title }
 
     var body: some View {
         let metrics = model.metrics
@@ -199,6 +203,15 @@ private struct DockTileView: View {
             if dragged {
                 shape.fill(.white.opacity(model.drag?.mergeTarget == nil ? 0.16 : 0.05))
                     .overlay(shape.strokeBorder(.white.opacity(model.drag?.mergeTarget == nil ? 0.4 : 0.12), lineWidth: 1))
+                    .overlay(alignment: metrics.vertical ? .top : .leading) {
+                        // The drop line: the tile goes in here.
+                        if model.drag?.mergeTarget == nil {
+                            Capsule().fill(Color.accentColor)
+                                .frame(width: metrics.vertical ? art * 0.8 : 3, height: metrics.vertical ? 3 : art * 0.8)
+                                .shadow(color: Color.accentColor.opacity(0.6), radius: 3)
+                                .offset(x: metrics.vertical ? 0 : -(metrics.spacing / 2 + 1.5), y: metrics.vertical ? -(metrics.spacing / 2 + 1.5) : 0)
+                        }
+                    }
                     .frame(width: tile.item.kind == .widget ? length : art, height: tile.item.kind == .widget ? size : art)
                     .transition(.opacity)
             }
@@ -240,8 +253,11 @@ private struct DockTileView: View {
         let edge = model.profile.edge
         let size = metrics.tile
         let length = metrics.length(tile)
-        let isHovered = model.hovered == tile.id && !model.editing && model.drag == nil
+        let focused = model.keyboardActive && model.keyFocus == tile.id
+        let isHovered = (model.hovered == tile.id && !model.editing && model.drag == nil && !model.keyboardActive) || focused
         let interactive = item.kind == .app || item.kind == .widget || item.kind == .trash || item.kind == .folder
+        let motionApp = item.kind == .app
+        let mine = apps.attention(for: item)
         // An open folder's preview already shows its name, so no icon shows a hover name until it closes.
         let folderOpen = model.openWidgetID.map { $0.hasPrefix("folder:") || $0.hasPrefix("appfolder:") } == true
         let anchor: UnitPoint = edge == .bottom ? .bottom : (edge == .left ? .leading : .trailing)
@@ -254,8 +270,11 @@ private struct DockTileView: View {
                 }
             }
             .allowsHitTesting(!model.editing)
-            .scaleEffect(features.magnify && isHovered && interactive ? 1.2 : 1, anchor: anchor)
-            .animation(FluenceMotion.pop, value: isHovered)
+            .modifier(DockAppMotion(launching: motionApp && model.profile.features.launchBounce && apps.launching.contains(item.ref),
+                                    attention: motionApp && model.profile.features.attentionBounce ? mine : 0,
+                                    edge: edge, size: size))
+            .modifier(DockMagnify(model: model, tileID: tile.id, enabled: features.magnify && tile.magnifies(vertical: metrics.vertical),
+                                  anchor: anchor, size: size))
             .overlay(alignment: edge == .bottom ? .bottom : (edge == .left ? .leading : .trailing)) {
                 if item.kind == .app, features.runningIndicators, apps.isRunning(item.ref) {
                     Circle().fill(.primary.opacity(0.85)).frame(width: 4, height: 4)
@@ -264,6 +283,32 @@ private struct DockTileView: View {
                 }
             }
             .overlay(alignment: .topTrailing) { badge(features) }
+            .overlay(alignment: .topLeading) {
+                if item.kind == .app, features.spaceIndicators, !model.editing, apps.isRunning(item.ref) {
+                    DockSpaceMarks(model: model, bundleID: item.ref, name: title)
+                }
+            }
+            .overlay {
+                // The keyboard's choice, and the digit that jumps to it.
+                if model.keyboardActive, interactive {
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                            .strokeBorder(Color.accentColor, lineWidth: focused ? 3 : 0)
+                            .padding(-2)
+                        if let slot = slotNumber {
+                            Text(slot)
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(width: 16, height: 16)
+                                .background(focused ? Color.accentColor : Color(white: 0.16).opacity(0.92), in: Circle())
+                                .offset(x: -4, y: -4)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
             .overlay(alignment: .top) {
                 if isHovered, interactive, features.hoverLabels, edge == .bottom, model.previewing != tile.id, !folderOpen {
                     Text(title)
@@ -275,7 +320,7 @@ private struct DockTileView: View {
                         .background(Color(white: 0.13).opacity(0.94), in: Capsule())
                         .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                         .fixedSize()
-                        .offset(y: -(features.magnify ? 44 : 36))
+                        .offset(y: -(features.magnify ? 36 + size * 0.38 : 36))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -290,7 +335,34 @@ private struct DockTileView: View {
             .contextMenu { menu }
             .accessibilityElement(children: model.editing ? .contain : .combine)
             .accessibilityLabel(title)
+            .accessibilityValue(accessibilityState)
+            .accessibilityHint(slotHint)
+            .accessibilityAddTraits(focused ? .isSelected : [])
+            .modifier(WidgetAccessibilityActions(widget: tile.widget))
             .accessibilityIdentifier("fdock-" + item.kind.rawValue + (item.ref.isEmpty ? "" : "-" + item.ref))
+    }
+
+    // MARK: Accessibility and keyboard
+
+    /// "1"–"9" and "0" for the first ten tiles the keyboard can reach.
+    private var slotNumber: String? {
+        guard let index = model.tiles.filter(\.isInteractive).firstIndex(where: { $0.id == tile.id }), index < 10 else { return nil }
+        return index == 9 ? "0" : "\(index + 1)"
+    }
+
+    private var slotHint: String {
+        let all = model.tiles.filter(\.isInteractive)
+        guard let index = all.firstIndex(where: { $0.id == tile.id }) else { return "" }
+        return "\(index + 1) of \(all.count)"
+    }
+
+    /// Running state or the widget's live value, read after the name.
+    private var accessibilityState: String {
+        switch item.kind {
+        case .app: apps.isRunning(item.ref) ? "Running" : ""
+        case .widget: tile.widget?.accessibilityValue?() ?? ""
+        default: ""
+        }
     }
 
     // MARK: Faces
@@ -311,6 +383,16 @@ private struct DockTileView: View {
         case .widget, .folder:
             if let widget = tile.widget {
                 let wide = item.wide && !model.metrics.vertical
+                if wide, widget.inlineInteractive, let inline = widget.inline {
+                    // Controls of its own on the face (transport buttons): drawn at the tile's true size and not
+                    // wrapped in the tile's button, which would swallow their clicks.
+                    inline()
+                        .environment(\.dockTileSide, size)
+                        .environment(\.dockOpenPopup, { if controller.clickAllowed(in: model) { controller.toggle(widget, in: model) } })
+                        .frame(width: length, height: size)
+                        .clipped()
+                        .modifier(DockTileDropModifier(widget: widget))
+                } else {
                 Button { if controller.clickAllowed(in: model) { controller.toggle(widget, in: model) } } label: {
                     Group {
                         if wide {
@@ -329,8 +411,9 @@ private struct DockTileView: View {
                     .clipped()
                     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(DockTileButtonStyle())
+                .modifier(FolderPlate(plain: item.kind == .folder || widget.id.hasPrefix("folder:")))
                 .modifier(DockTileDropModifier(widget: widget))
+                }
             }
         case .trash:
             TrashFace(apps: apps, targeted: dropTargeted, size: size)
@@ -424,19 +507,7 @@ private struct DockTileView: View {
         let profile = model.profile.id
         switch item.kind {
         case .app:
-            let running = apps.isRunning(item.ref)
-            Button(running ? "Show" : "Open") { apps.activate(item, hideIfFront: false) }
-            if running {
-                Button("Hide") { apps.hide(item.ref) }
-                if item.ref != "com.apple.finder" { Button("Quit") { apps.quit(item.ref) } }
-            }
-            Button("Show in Finder") { apps.revealInFinder(item) }
-            Divider()
-            if tile.transient {
-                Button("Keep in Dock") { controller.pin(item, in: profile) }
-            } else {
-                Button("Remove from Dock") { controller.remove(item, from: profile) }
-            }
+            DockAppMenu(model: model, tile: tile)
         case .widget:
             if let widget = tile.widget {
                 ForEach(widget.menuActions) { action in
@@ -677,5 +748,34 @@ private struct TrashFace: View {
 
     private func can(_ name: NSImage.Name) -> some View {
         Image(nsImage: NSImage(named: name) ?? NSImage()).resizable().interpolation(.high).scaledToFit()
+    }
+}
+
+/// A widget's menu actions as VoiceOver actions on its tile (Play / Pause, Clear All).
+private struct WidgetAccessibilityActions: ViewModifier {
+    let widget: DockWidget?
+
+    func body(content: Content) -> some View { apply(AnyView(content)) }
+
+    private func apply(_ content: AnyView) -> AnyView {
+        guard let widget else { return content }
+        var view = content
+        for action in widget.menuActions {
+            view = AnyView(view.accessibilityAction(named: Text(action.title)) { widget.performAction?(action.id) })
+        }
+        return view
+    }
+}
+
+/// Folders and stacks have no highlight plate under the pointer, like app icons: they only dim a little while pressed.
+private struct FolderPlate: ViewModifier {
+    let plain: Bool
+
+    func body(content: Content) -> some View {
+        if plain {
+            content.buttonStyle(DockAppButtonStyle())
+        } else {
+            content.buttonStyle(DockTileButtonStyle())
+        }
     }
 }

@@ -20,6 +20,11 @@ final class DockAppsModel {
     private(set) var frontmost: String?
     /// App name → the badge the macOS Dock shows for it ("3", "•").
     private(set) var badges: [String: String] = [:]
+    /// Apps the dock has asked to open that aren't up yet; their tiles bounce.
+    private(set) var launching: Set<String> = []
+    /// App name → how many times its badge has risen or changed; a tile hops when its count moves.
+    private(set) var attention: [String: Int] = [:]
+    @ObservationIgnored private var badgesPrimed = false
     private(set) var trashHasItems = false
     /// How many things the Trash holds, as far as the folder's link count says.
     private(set) var trashCount = 0
@@ -123,13 +128,34 @@ final class DockAppsModel {
             if list != running { running = list }
             let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             if front != frontmost { frontmost = front }
+            settleLaunching(apps)
         }
     }
 
+    /// An app stops bouncing once it has finished opening.
+    private func settleLaunching(_ apps: [NSRunningApplication]? = nil) {
+        guard !launching.isEmpty else { return }
+        let up = Set((apps ?? NSWorkspace.shared.runningApplications).filter(\.isFinishedLaunching).compactMap(\.bundleIdentifier))
+        let remaining = launching.subtracting(up)
+        if remaining != launching { launching = remaining }
+    }
+
     private func slowRefresh() {
+        guard !DockMenuTracking.active else { return }
         FeatureMeter.shared.time(.fluenceDock) {
+            settleLaunching()
             let fresh = wantsBadges ? Self.readBadges() : [:]
-            if fresh != badges { badges = fresh }
+            if fresh != badges {
+                // A badge that appeared or changed on an app that isn't in front asks for attention.
+                if badgesPrimed {
+                    let front = frontmost.map { name(forBundleID: $0) }
+                    for (app, text) in fresh where badges[app] != text && app != front {
+                        attention[app, default: 0] += 1
+                    }
+                }
+                badges = fresh
+            }
+            if wantsBadges { badgesPrimed = true }
         }
     }
 
@@ -209,7 +235,21 @@ final class DockAppsModel {
         return image
     }
 
+    /// A file or folder's icon, drawn once into one sharp bitmap and kept. Asking the system for it on every redraw gave a
+    /// fresh, lower-resolution image each time, which looked soft and flickered as the pointer crossed the tile.
+    func fileIcon(path: String) -> NSImage {
+        let key = "file:" + path
+        if let cached = icons[key] { return cached }
+        let image = Self.flattened(NSWorkspace.shared.icon(forFile: path))
+        icons[key] = image
+        return image
+    }
+
     func badge(for item: DockItem) -> String? { badges[name(for: item)] }
+
+    func attention(for item: DockItem) -> Int { attention[name(for: item)] ?? 0 }
+
+    private func name(forBundleID id: String) -> String { running.first { $0.bundleID == id }?.name ?? id }
 
     // MARK: Acting on apps
 
@@ -227,7 +267,13 @@ final class DockAppsModel {
             return
         }
         guard let url = url(for: item) else { NSSound.beep(); return }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        // The tile bounces until the app is up; a launch that never finishes stops bouncing after a while.
+        launching.insert(item.ref)
+        let id = item.ref
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.launching.remove(id) }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
+            if error != nil { DispatchQueue.main.async { self?.launching.remove(id) } }
+        }
     }
 
     func open(_ files: [URL], with item: DockItem) {

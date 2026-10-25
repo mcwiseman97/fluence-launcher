@@ -1,5 +1,6 @@
 import AppKit
 import FluenceApps
+import FluenceTools
 import SwiftUI
 
 extension AppEntry {
@@ -146,6 +147,20 @@ enum FileAction: String {
     }
 }
 
+/// Actions for an answer from the calculator.
+enum CalculationAction: String {
+    case copy, paste, copyWorking, clearHistory
+
+    static let menu: [MenuAction] = [
+        MenuAction(id: copy.rawValue, title: "Copy Result", symbol: "doc.on.doc", chip: "↩"),
+        MenuAction(id: paste.rawValue, title: "Paste to Front App", symbol: "arrow.down.doc", chip: "⌘↩",
+                   shortcut: KeyboardShortcut(.return, modifiers: .command)),
+        MenuAction(id: copyWorking.rawValue, title: "Copy with Working", symbol: "text.alignleft", chip: "⌘⇧C",
+                   shortcut: KeyboardShortcut("c", modifiers: [.command, .shift])),
+        MenuAction(id: clearHistory.rawValue, title: "Clear Calculator History", symbol: "trash", chip: "", isDestructive: true),
+    ]
+}
+
 /// The gear button's menu.
 enum LauncherAction: String {
     case about, settings, restart, quit
@@ -177,9 +192,12 @@ enum ActionsTarget: Equatable {
     /// The gear button's menu.
     case launcher
     case clipboard(UUID)
+    /// An answer from the calculator row.
+    case calculation(InlineResult)
 
     var title: String {
         switch self {
+        case .calculation(let result): result.display
         case .clipboard: "Clipboard item"
         case .launcher: "Fluence Launcher"
         case .file(let hit): hit.name
@@ -207,6 +225,7 @@ enum ActionsTarget: Equatable {
             [LauncherAction.about, .settings, .restart, .quit].map(\.menuAction)
         case .clipboard(let id):
             ClipboardActions.entry(id).map(ClipboardActions.menu(for:)) ?? []
+        case .calculation: CalculationAction.menu
         }
     }
 }
@@ -499,6 +518,15 @@ struct AppActionRunner {
         case .clipboard(let id):
             navigation.actionsTarget = nil
             ClipboardActions.run(action.id, on: id, dismiss: dismiss)
+        case .calculation(let result):
+            guard let action = CalculationAction(rawValue: action.id) else { return }
+            navigation.actionsTarget = nil
+            if action == .clearHistory { CalculatorHistory.clear(); return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(action == .copyWorking ? result.equation : result.copyText, forType: .string)
+            CalculatorHistory.record(result)
+            if action == .paste { _ = ClipboardActions.sendPasteKeystroke() }
+            dismiss()
         case .launcher:
             guard let action = LauncherAction(rawValue: action.id) else { return }
             navigation.actionsTarget = nil

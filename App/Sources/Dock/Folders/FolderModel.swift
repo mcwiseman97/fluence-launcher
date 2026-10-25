@@ -80,9 +80,26 @@ enum FolderContents {
 // MARK: Dropping files on a folder
 
 /// Files dropped on a folder's tile go into the folder: moved, or copied while Option is held. Nothing is ever
-/// overwritten; a name already taken gets " 2", " 3" and so on, as Finder does.
+/// overwritten; a name already taken gets " 2", " 3" and so on, as Finder does. The last drop can be undone from the
+/// toast that appears, or from the tile's right-click menu.
 @MainActor
 enum FolderDrop {
+    struct Record {
+        let original: URL
+        let destination: URL
+    }
+
+    struct Batch {
+        let folder: URL
+        let records: [Record]
+        let copied: Bool
+        let date: Date
+    }
+
+    /// The most recent drop that did something, until it is undone or goes stale.
+    private(set) static var last: Batch?
+    private static let undoWindow: TimeInterval = 600
+
     static func transfer(_ files: [URL], into folder: URL) {
         let copy = NSEvent.modifierFlags.contains(.option)
         let target = folder.standardizedFileURL
@@ -94,15 +111,65 @@ enum FolderDrop {
         Task.detached(priority: .userInitiated) {
             let result = perform(files, into: target, copy: copy)
             await MainActor.run {
-                if result.failures > 0 || result.done == 0 { NSSound.beep() }
-                if result.failures > 0 { NSLog("Fluence Dock: %d of %d dropped item(s) could not be %@ into %@", result.failures, result.failures + result.done, copy ? "copied" : "moved", target.lastPathComponent) }
+                if result.failures > 0 || result.records.isEmpty { NSSound.beep() }
+                if result.failures > 0 { NSLog("Fluence Dock: %d of %d dropped item(s) could not be %@ into %@", result.failures, result.failures + result.records.count, copy ? "copied" : "moved", target.lastPathComponent) }
+                guard !result.records.isEmpty else { return }
+                let batch = Batch(folder: target, records: result.records, copied: copy, date: Date())
+                last = batch
+                let count = result.records.count
+                let what = count == 1 ? "“\(result.records[0].destination.lastPathComponent)”" : "\(count) items"
+                DockToast.shared.show("\(copy ? "Copied" : "Moved") \(what) to \(target.lastPathComponent)", actionTitle: "Undo") { undo() }
             }
         }
     }
 
-    private nonisolated static func perform(_ files: [URL], into target: URL, copy: Bool) -> (done: Int, failures: Int) {
+    /// Puts the last drop back: moved files return to where they came from, copies go to the Trash. A file that has
+    /// since changed place or whose original spot is taken is handled without overwriting anything.
+    static func undo() {
+        guard let batch = last, Date().timeIntervalSince(batch.date) < undoWindow else { last = nil; return }
+        last = nil
+        if batch.copied {
+            let copies = batch.records.map(\.destination).filter { FileManager.default.fileExists(atPath: $0.path) }
+            guard !copies.isEmpty else { return }
+            NSWorkspace.shared.recycle(copies) { _, error in
+                if let error { NSLog("Fluence Dock: undo copy: %@", error.localizedDescription) }
+            }
+            DockToast.shared.show("Moved the copies to the Trash", duration: 4)
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let restored = restore(batch.records)
+            await MainActor.run {
+                if restored < batch.records.count { NSSound.beep() }
+                DockToast.shared.show(restored == 0 ? "Nothing could be put back" : "Put back \(restored) item\(restored == 1 ? "" : "s")", duration: 4)
+            }
+        }
+    }
+
+    private nonisolated static func restore(_ records: [Record]) -> Int {
         let manager = FileManager()
-        var done = 0, failures = 0
+        var done = 0
+        for record in records.reversed() {
+            guard manager.fileExists(atPath: record.destination.path) else { continue }
+            let home = record.original.deletingLastPathComponent()
+            var isDirectory: ObjCBool = false
+            guard manager.fileExists(atPath: home.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            var back = record.original
+            if manager.fileExists(atPath: back.path) { back = uniqueURL(for: back.lastPathComponent, in: home, manager: manager) }
+            do {
+                try manager.moveItem(at: record.destination, to: back)
+                done += 1
+            } catch {
+                NSLog("Fluence Dock: undo move: %@", error.localizedDescription)
+            }
+        }
+        return done
+    }
+
+    private nonisolated static func perform(_ files: [URL], into target: URL, copy: Bool) -> (records: [Record], failures: Int) {
+        let manager = FileManager()
+        var records: [Record] = []
+        var failures = 0
         let targetPath = target.resolvingSymlinksInPath().path
         for file in files where file.isFileURL {
             let source = file.standardizedFileURL
@@ -117,12 +184,12 @@ enum FolderDrop {
             }
             do {
                 if copy { try manager.copyItem(at: source, to: destination) } else { try manager.moveItem(at: source, to: destination) }
-                done += 1
+                records.append(Record(original: source, destination: destination))
             } catch {
                 failures += 1
             }
         }
-        return (done, failures)
+        return (records, failures)
     }
 
     /// "Report.pdf" → "Report 2.pdf", the first free name.

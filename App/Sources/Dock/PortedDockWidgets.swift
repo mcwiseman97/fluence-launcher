@@ -32,8 +32,7 @@ enum PortedDockWidgets {
     }()
 
     static let audioMatrix: DockWidget = {
-        let model = AudioMatrixModel()
-        model.configure(DockWidgetContext.make(widgetID: "audio-matrix"))
+        let model = AudioMatrixModel.shared
         @MainActor func surface(_ surface: DockWidgetSurface) -> AnyView {
             AnyView(AudioMatrixView(surface: surface, model: model))
         }

@@ -6,8 +6,10 @@ import SwiftUI
 @MainActor
 enum FileIconCache {
     private static let cache = NSCache<NSString, NSImage>()
+    static func clear() { cache.removeAllObjects() }
 
     static func icon(for url: URL) -> NSImage {
+        IdleOffloader.shared.touch("searchIcons")
         if let cached = cache.object(forKey: url.path as NSString) { return cached }
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         icon.size = NSSize(width: 32, height: 32)

@@ -25,6 +25,9 @@ struct BarberSnapshot: Sendable {
     var chevron: CGRect?
     var divider: CGRect?
     var alwaysDivider: CGRect?
+    /// True when the item made as the chevron sits left of the one made as the divider. `chevron` and `divider` above
+    /// are by position (the right one is the chevron), so either order works.
+    var swapped = false
 }
 
 /// Reads and rearranges the menu bar through Accessibility.
@@ -90,6 +93,10 @@ enum BarberScanner {
                 guard rect.minX >= 0 else { continue }
                 snapshot.items.append(BarberItem(id: id, bundleID: bundleID, name: name, pid: app.processIdentifier, frame: rect, isSystem: isSystem))
             }
+        }
+        if let made = snapshot.chevron, let other = snapshot.divider, other.minX >= 0, made.minX >= 0 {
+            snapshot.swapped = made.minX < other.minX
+            if snapshot.swapped { snapshot.chevron = other; snapshot.divider = made }
         }
         snapshot.items.sort { $0.frame.minX < $1.frame.minX }
         return snapshot

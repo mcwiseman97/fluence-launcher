@@ -169,6 +169,7 @@ final class SettingsBackup {
         timer = Timer.scheduledTimer(withTimeInterval: 10 * 60, repeats: true) { _ in
             MainActor.assumeIsolated { SettingsBackup.shared.backUpToICloud(force: false) }
         }
+        timer?.tolerance = 60
     }
 
     func stopICloud() {

@@ -133,7 +133,7 @@ private struct PanelSurfaceModifier: ViewModifier {
         if theme.frosted {
             // The same frosted material and rim as the widgets that open from the Dock, with no halo around the panel.
             content
-                .background { FrostedSurface(cornerRadius: theme.panelRadius) }
+                .background { FrostedSurface(cornerRadius: shape.cornerSize.width) }
         } else if !theme.opaque {
             content.glassSurface(style, in: shape)
         } else {

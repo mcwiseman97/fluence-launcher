@@ -62,7 +62,7 @@ final class MenuBarPanelController {
 // MARK: - Content
 
 private enum MenuBarTab: String, CaseIterable, Identifiable {
-    case features, dock, system, cleaner, uninstall
+    case features, dock, system, updates, cleaner, uninstall
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -71,6 +71,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         case .cleaner: "Cleaner"
         case .uninstall: "Uninstall"
         case .system: "System"
+        case .updates: "Updates"
         }
     }
     var symbol: String {
@@ -80,6 +81,7 @@ private enum MenuBarTab: String, CaseIterable, Identifiable {
         case .cleaner: "sparkles"
         case .uninstall: "trash"
         case .system: "waveform.path.ecg"
+        case .updates: "arrow.down.circle"
         }
     }
 }
@@ -112,6 +114,7 @@ struct MenuBarPanelView: View {
                 case .cleaner: CleanerTab()
                 case .uninstall: UninstallTab()
                 case .system: SystemTab()
+                case .updates: UpdatesTab()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -176,6 +179,11 @@ struct MenuBarPanelView: View {
                 Button { tab = item } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.symbol).font(.system(size: 16, weight: .medium))
+                            .overlay(alignment: .topTrailing) {
+                                if item == .updates, UpdateService.shared.pendingCount > 0 {
+                                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: 5, y: -3)
+                                }
+                            }
                         Text(item.title).font(.system(size: 11, weight: .medium))
                     }
                     .frame(maxWidth: .infinity)
@@ -295,8 +303,23 @@ private struct NotchSwitchRow: View {
 private struct BarberSwitchRow: View {
     @State private var barber = BarberService.shared
     var body: some View {
-        FeatureRowChrome(symbol: "scissors", title: "Hide menu bar icons (Barber)", id: "menubar-switch-barber",
-                         isOn: Binding(get: { barber.enabled }, set: { barber.enabled = $0 }))
+        VStack(spacing: 0) {
+            FeatureRowChrome(symbol: "scissors", title: "Hide menu bar icons (Barber)", id: "menubar-switch-barber",
+                             isOn: Binding(get: { barber.enabled }, set: { barber.enabled = $0 }))
+            // The way back to every hidden icon, even if the chevron is out of reach.
+            if barber.enabled {
+                HStack(spacing: 8) {
+                    Button("Show all icons now") { barber.showAllNow() }
+                        .accessibilityIdentifier("menubar-barber-show-all")
+                    Button("Hidden icons…") { barber.showHiddenIconsMenu() }
+                        .accessibilityIdentifier("menubar-barber-hidden")
+                    Spacer(minLength: 0)
+                }
+                .controlSize(.small)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
     }
 }
 

@@ -100,6 +100,14 @@ struct DockProfile: Codable, Identifiable, Equatable {
         var windowPreviews = true
         /// Labels, glyphs and dots switch between light and dark to suit the wallpaper behind the dock.
         var adaptContrast = false
+        /// Keyboard control: the dock's shortcut focuses it, and arrows, Return, Space and digits drive it.
+        var keyboardControl = true
+        /// An app's tile bounces while it opens.
+        var launchBounce = true
+        /// A tile hops when its app gains or raises a badge.
+        var attentionBounce = true
+        /// A mark on an app's tile when it has windows on other Spaces (numbered when the private-API setting is on).
+        var spaceIndicators = false
 
         init() {}
 
@@ -119,6 +127,10 @@ struct DockProfile: Codable, Identifiable, Equatable {
             keepWindowsClear = (try? box.decode(Bool.self, forKey: .keepWindowsClear)) ?? base.keepWindowsClear
             windowPreviews = (try? box.decode(Bool.self, forKey: .windowPreviews)) ?? base.windowPreviews
             adaptContrast = (try? box.decode(Bool.self, forKey: .adaptContrast)) ?? base.adaptContrast
+            keyboardControl = (try? box.decode(Bool.self, forKey: .keyboardControl)) ?? base.keyboardControl
+            launchBounce = (try? box.decode(Bool.self, forKey: .launchBounce)) ?? base.launchBounce
+            attentionBounce = (try? box.decode(Bool.self, forKey: .attentionBounce)) ?? base.attentionBounce
+            spaceIndicators = (try? box.decode(Bool.self, forKey: .spaceIndicators)) ?? base.spaceIndicators
         }
     }
 
@@ -361,12 +373,15 @@ final class DockProfileStore {
         }
         var seen = Set<UUID>()
         profiles = saved.profiles.filter { seen.insert($0.id).inserted }.prefix(40).map { var p = $0; p.repair(); return p }
+        let hadProfiles = !profiles.isEmpty
         if profiles.isEmpty { profiles = [DockDefaults.starterProfile()] }
         defaultProfileID = saved.defaultProfile.flatMap { id in profiles.contains { $0.id == id } ? id : nil } ?? profiles[0].id
         let valid = Set(profiles.map(\.id.uuidString))
         assignments = saved.assignments.filter { $0.key.count < 200 && ($0.value == Self.noDock || valid.contains($0.value)) }
         var seenDisplays = Set<String>()
         knownDisplays = saved.displays.filter { !$0.id.isEmpty && $0.id.count < 200 && seenDisplays.insert($0.id).inserted }.prefix(40).map { $0 }
+        // What was on disk when the app started is kept as a backup before this session changes anything.
+        if hadProfiles { DockBackups.record(snapshot(), in: backupDirectory, force: true) }
     }
 
     private func changed() {
@@ -392,9 +407,62 @@ final class DockProfileStore {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(saved).write(to: fileURL, options: .atomic)
+            DockBackups.record(snapshot(), in: backupDirectory, force: false)
         } catch {
             NSLog("Fluence Dock: couldn't save profiles: %@", error.localizedDescription)
         }
+    }
+
+    // MARK: Snapshots
+
+    /// Where the rolling backups live, beside the profiles file.
+    var backupDirectory: URL { fileURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true) }
+
+    /// Everything that makes up the docks, for export and backup: the profiles, which monitor shows which, and the
+    /// folder tiles the profiles refer to.
+    func snapshot() -> DockLayoutSnapshot {
+        let bar = DockBarController.shared
+        var snapshot = DockLayoutSnapshot(profiles: profiles)
+        snapshot.defaultProfile = defaultProfileID
+        snapshot.assignments = assignments
+        snapshot.displays = knownDisplays
+        let used = Set(profiles.flatMap(\.allItems).filter { $0.kind == .widget && $0.ref.hasPrefix("folder:") }.map { String($0.ref.dropFirst("folder:".count)) })
+        snapshot.folders = bar.folders().map(\.path).filter { used.contains($0) }
+        snapshot.folderOptions = Dictionary(uniqueKeysWithValues: snapshot.folders.map { ($0, bar.options(for: URL(fileURLWithPath: $0))) })
+        return snapshot
+    }
+
+    /// Puts a snapshot in place. Replacing swaps every profile and assignment; otherwise each profile is added beside
+    /// the ones already here, under a fresh identity and an unused name. Returns the profile to show.
+    @discardableResult
+    func apply(_ snapshot: DockLayoutSnapshot, replacing: Bool) -> UUID? {
+        let bar = DockBarController.shared
+        // Folder tiles come back first, so the profiles that use them find them.
+        for path in snapshot.folders {
+            let url = URL(fileURLWithPath: path)
+            guard bar.registerFolder(url) != nil else { continue }
+            if let options = snapshot.folderOptions[path] { bar.setOptions(options, for: url) }
+        }
+        guard replacing else {
+            var first: UUID?
+            for profile in snapshot.profiles.prefix(max(0, 40 - profiles.count)) {
+                let added = addProfile(named: profile.name, copying: profile)
+                first = first ?? added.id
+            }
+            return first
+        }
+        var seen = Set<UUID>()
+        let fresh = snapshot.profiles.filter { seen.insert($0.id).inserted }.prefix(40).map { var p = $0; p.repair(); return p }
+        guard !fresh.isEmpty else { return nil }
+        profiles = Array(fresh)
+        defaultProfileID = snapshot.defaultProfile.flatMap { id in profiles.contains { $0.id == id } ? id : nil } ?? profiles[0].id
+        let valid = Set(profiles.map(\.id.uuidString))
+        assignments = snapshot.assignments.filter { $0.key.count < 200 && ($0.value == Self.noDock || valid.contains($0.value)) }
+        var known = Set<String>()
+        knownDisplays = (snapshot.displays + knownDisplays).filter { !$0.id.isEmpty && $0.id.count < 200 && known.insert($0.id).inserted }.prefix(40).map { $0 }
+        changed()
+        saveNow()
+        return defaultProfileID
     }
 
     // MARK: Profiles

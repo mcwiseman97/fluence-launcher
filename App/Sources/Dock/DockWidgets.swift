@@ -21,6 +21,11 @@ struct DockWidget: Identifiable {
     /// A wider tile with room for a line of live values. Widgets that have one can be switched to it in Settings.
     var inline: (@MainActor () -> AnyView)?
     var inlineWidth: CGFloat = 240
+    /// The wide face has controls of its own (transport buttons, say), so the Fluence Dock draws it without wrapping
+    /// it in the tile's button; the face opens the popup itself through `dockOpenPopup`.
+    var inlineInteractive = false
+    /// What VoiceOver reads after the tile's name: its live state ("Playing Song by Artist").
+    var accessibilityValue: (@MainActor () -> String)?
     /// How wide the tile grows while its popup is open. Widgets without their own wide face get a standard one.
     var expandedWidth: CGFloat { inline == nil ? 176 : inlineWidth }
     /// Called when the app quits, so a widget can release anything it holds (audio routes, devices).

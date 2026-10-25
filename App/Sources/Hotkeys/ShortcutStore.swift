@@ -53,6 +53,7 @@ final class ShortcutStore {
         for action in WindowShortcut.all { result[action.key] = "Window: " + action.title }
         result.merge(NotchController.shortcutTitles) { current, _ in current }
         result.merge(SwipePadService.shortcutTitles) { current, _ in current }
+        result.merge(FluenceDockController.shortcutTitles) { current, _ in current }
         return result
     }
 

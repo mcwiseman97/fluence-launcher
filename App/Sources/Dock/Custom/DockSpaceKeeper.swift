@@ -121,7 +121,7 @@ final class DockSpaceKeeper {
 
     /// A window moved or resized, or an app came forward: that window is trimmed at once, not at the next tick.
     private func windowChanged(_ element: AXUIElement) {
-        guard isRunning, NSEvent.pressedMouseButtons == 0 else { return }
+        guard isRunning, NSEvent.pressedMouseButtons == 0, !DockMenuTracking.active else { return }
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
         if let until = quiet[pid], Date() < until { return }
@@ -148,7 +148,7 @@ final class DockSpaceKeeper {
 
     /// A window in the middle of a drag is never fought: nothing happens until the mouse button is up.
     private func tick() {
-        guard NSEvent.pressedMouseButtons == 0, let front = NSWorkspace.shared.frontmostApplication else { return }
+        guard NSEvent.pressedMouseButtons == 0, !DockMenuTracking.active, let front = NSWorkspace.shared.frontmostApplication else { return }
         trim(front.processIdentifier, focusedOnly: true)
         trimBackgroundWindows(frontmost: front.processIdentifier)
     }

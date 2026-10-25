@@ -8,17 +8,20 @@ struct ConverterScreen: View {
     let dismiss: () -> Void
 
     var body: some View {
-        ItemListScreen(prompt: "Calculate or convert: 2*(3+4), 5 km to mi, 100 usd to eur", empty: "Type a sum or a conversion",
-                       leading: "Currency uses fixed offline rates") { query in
+        ItemListScreen(prompt: "Try 243 - 24%, sqrt(2)*5, tip 20% on 85, 255 to hex, 12 stone in kg, 200 eur in usd", empty: "Type a sum or a conversion",
+                       leading: "Units, live currency and time zones") { query in
             var rows: [ToolItem] = []
-            if let answer = InlineMath.evaluate(query) {
-                rows.append(ToolItem(id: "answer", title: answer.display, subtitle: answer.caption + " · ↩ copies the result",
-                                     icon: .symbol("equal.circle.fill")) { copyToPasteboard(answer.copyText); dismiss() })
+            let answers = InlineMath.evaluateAll(query, ans: CalculatorHistory.lastValue)
+            if !answers.isEmpty {
+                for (index, answer) in answers.enumerated() {
+                    rows.append(ToolItem(id: "answer\(index)", title: answer.display, subtitle: answer.caption + " · ↩ copies the result",
+                                         icon: .symbol(answer.symbol)) { copyToPasteboard(answer.copyText); CalculatorHistory.record(answer); dismiss() })
+                }
             } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                rows.append(ToolItem(id: "none", title: "Can't work that out", subtitle: "Try 12*(3+4), 20% of 150, 72 f to c or 5 km to mi",
+                rows.append(ToolItem(id: "none", title: "Can't work that out", subtitle: "Try 20% of 150, 243 - 24%, sqrt(2), 255 to hex, 12 stone in kg or 200 eur in usd",
                                      icon: .symbol("questionmark.circle")) {})
             }
-            let examples = ["12 * (3 + 4)", "20% of 150", "5 km to mi", "72 f to c", "2 h to min", "100 usd to eur", "1 gb to mb", "10 lb to kg"]
+            let examples = ["12 * (3 + 4)", "243 - 24%", "20% of 150", "15% off 80", "sqrt(144) + 2^5", "tip 20% on 85 split 3", "255 to hex", "average of 4, 8, 15", "5!", "5 km to mi", "72 f to c", "2 h to min", "100 usd to eur", "12 stone in kg", "3pm EST in Tokyo", "now in London"]
             for example in examples where InlineMath.evaluate(example) != nil && example != query {
                 let result = InlineMath.evaluate(example)!
                 rows.append(ToolItem(id: "ex:" + example, title: example, subtitle: result.display, icon: .symbol("function")) {
@@ -32,10 +35,11 @@ struct ConverterScreen: View {
 
 extension LauncherTool {
     @MainActor static let converter = LauncherTool(
-        id: "converter", title: "Calculator & Converter", summary: "Sums, unit conversions and (offline-rate) currency",
+        id: "converter", title: "Calculator & Converter", summary: "Sums, units, live currency and time zones",
         symbol: "plusminus.circle", tint: .orange,
-        keywords: ["calculator", "calc", "math", "convert", "converter", "unit", "currency", "units"],
-        screen: { dismiss in AnyView(ConverterScreen(dismiss: dismiss)) }
+        keywords: ["calculator", "calc", "math", "convert", "converter", "unit", "currency", "units", "time zone", "timezone"],
+        screen: { dismiss in AnyView(ConverterScreen(dismiss: dismiss)) },
+        jarvis: [.convert]
     )
 }
 

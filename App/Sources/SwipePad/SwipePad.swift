@@ -756,7 +756,7 @@ final class SwipePadService {
         guard SwipeDecoder.pathLength(measured) >= 0.07 else { tap(path); return }
         guard path.count >= 4 else { return }
         let words = SwipeDecoder.shared.decode(path)
-        NSLog("swipepad: decoded %@ from %d points", words.joined(separator: ", "), path.count)
+        NSLog("swipepad: decoded %d candidate(s) from %d points", words.count, path.count)  // never log what was typed
         guard var word = words.first else { model.show(candidates: []); return }
         if capitalizeNext { word = word.prefix(1).uppercased() + word.dropFirst() }
         capitalizeNext = false
@@ -773,7 +773,6 @@ final class SwipePadService {
     private func tap(_ path: [(x: Double, y: Double)]) {
         let x = path.map(\.x).reduce(0, +) / Double(path.count), y = path.map(\.y).reduce(0, +) / Double(path.count)
         let key = SwipeKeyboard.key(atX: x, y: y)
-        NSLog("swipepad: tap %@", String(key))
         model.show(candidates: [String(key)])
         guard canType else { return }
         switch key {

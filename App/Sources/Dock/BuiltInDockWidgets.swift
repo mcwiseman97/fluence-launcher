@@ -38,3 +38,16 @@ extension EnvironmentValues {
         set { self[DismissDockPopoverKey.self] = newValue }
     }
 }
+
+private struct DockOpenPopupKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable () -> Void = {}
+}
+
+extension EnvironmentValues {
+    /// Opens (or closes) the popup of the widget whose face this is. Set by the Fluence Dock for faces that are
+    /// `inlineInteractive`.
+    var dockOpenPopup: @MainActor @Sendable () -> Void {
+        get { self[DockOpenPopupKey.self] }
+        set { self[DockOpenPopupKey.self] = newValue }
+    }
+}

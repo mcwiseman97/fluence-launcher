@@ -43,7 +43,7 @@ enum SettingsRegistry {
     static var panes: [SettingsPane] {
         let all = [.general, .appearance, .shortcuts, .gestures, .radial, .appsAndSearch, .fluenceDock, .dockBar, .notch, .extensions, .extensionStore]
             + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.barber, .finderCut, .quitOnClose, .dmgInstall, .smoothScroll, .trackpadEdges, .swipePad]
-            + [.scripts, .backup, .performance, .about]
+            + [.scripts, .backup, .performance, .crashLogs, .about]
         var placed: [SettingsPane] = []
         for group in groups {
             for id in group.ids {
@@ -85,7 +85,7 @@ enum SettingsRegistry {
         SettingsGroup(title: "System & Time", summary: "System commands, running processes, the network, timers and meetings.",
                       ids: ["tool-system", "tool-processes", "tool-network", "tool-timers", "tool-join-meeting"]),
         SettingsGroup(title: "App", summary: "Fluence itself: backups, resource use and version.",
-                      ids: ["backup", "performance", "about"]),
+                      ids: ["backup", "performance", "crash-logs", "about"]),
     ]
 
     /// Words that find a page in Settings search beyond its title and subtitle.
@@ -111,6 +111,7 @@ enum SettingsRegistry {
         "barber": ["menu bar", "icons", "hide"],
         "backup": ["export", "import", "icloud", "sync", "restore"],
         "performance": ["quiet mode", "cpu", "memory", "battery"],
+        "crash-logs": ["crash", "log", "quit", "closed unexpectedly", "diagnostic"],
         "about": ["version", "license", "credits"],
     ]
 }

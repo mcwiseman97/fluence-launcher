@@ -115,6 +115,7 @@ enum GifImageCache {
     }()
 
     static func data(for url: URL) async -> Data? {
+        IdleOffloader.shared.touch("gifPreviews")
         if let hit = cache.object(forKey: url as NSURL) { return hit as Data }
         guard let (data, _) = try? await URLSession.shared.data(from: url), data.count > 100 else { return nil }
         cache.setObject(data as NSData, forKey: url as NSURL, cost: data.count)
@@ -133,10 +134,14 @@ enum GifInsertion {
     /// Downloads the GIF, then pastes it into the app in front (or only copies it when nothing there takes text).
     static func insert(_ item: GifItem, forcePaste: Bool = false, then done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         Task { @MainActor in
-            guard let (data, _) = try? await URLSession.shared.data(from: item.fullURL), data.count > 100 else { done(false); return }
+            guard item.fullURL.scheme?.lowercased() == "https",
+                  let (data, _) = try? await URLSession.shared.data(from: item.fullURL), data.count > 100, data.count <= 40_000_000
+            else { done(false); return }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FluenceGifs", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent("\(item.id).gif")
+            // The id comes from the network, so only plain characters may become part of the file name.
+            let safeID = String(item.id.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }.prefix(64))
+            let file = folder.appendingPathComponent("\(safeID.isEmpty ? UUID().uuidString : safeID).gif")
             guard (try? data.write(to: file)) != nil else { done(false); return }
 
             let pasteboard = NSPasteboard.general
