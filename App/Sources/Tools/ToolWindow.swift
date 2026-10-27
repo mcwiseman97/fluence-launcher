@@ -10,7 +10,7 @@ final class ToolWindow: NSObject, NSWindowDelegate {
     private let navigation = LauncherNavigation()
     private let title: String
     private let size: NSSize
-    private let minSize: NSSize
+    private var minSize: NSSize
     private let autosaveName: String
     private let content: (_ close: @escaping () -> Void) -> AnyView
     var onClose: (() -> Void)?
@@ -32,6 +32,24 @@ final class ToolWindow: NSObject, NSWindowDelegate {
     }
 
     func close() { window?.close() }
+
+    /// Changes the smallest size the window can be resized to, and (when `resize` is set) the window's size too, keeping
+    /// its top-left corner and staying on screen. A window that is not open picks the new size up when it opens.
+    func apply(size newSize: NSSize, minSize newMin: NSSize, resize: Bool) {
+        minSize = newMin
+        guard let window, window.isVisible else { return }
+        window.minSize = newMin
+        guard resize else { return }
+        var frame = window.frame
+        frame.origin.y += frame.height - newSize.height
+        frame.size = newSize
+        if let area = (window.screen ?? NSScreen.main)?.visibleFrame {
+            frame.size.width = min(frame.width, area.width); frame.size.height = min(frame.height, area.height)
+            frame.origin.x = min(max(frame.minX, area.minX), area.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, area.minY), area.maxY - frame.height)
+        }
+        window.setFrame(frame, display: true, animate: true)
+    }
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),

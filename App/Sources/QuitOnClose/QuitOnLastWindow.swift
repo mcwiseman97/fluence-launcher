@@ -299,7 +299,7 @@ final class QuitOnLastWindow {
         }
     }
 
-    private func shouldQuit(_ app: NSRunningApplication) -> Bool {
+    func shouldQuit(_ app: NSRunningApplication) -> Bool {
         guard let id = app.bundleIdentifier else { return false }
         if Self.protected.contains(id) || exceptions.contains(id) { return false }
         return !app.isTerminated

@@ -174,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppearanceMode.migrateLegacy()
         if CommandLine.arguments.contains("--chain-selftest") { CommandChain.selfTest() }
         if CommandLine.arguments.contains("--webdev-selftest") { WDSelfTest.run() }
+        if CommandLine.arguments.contains("--jsexamples-selftest") { WDDemoSelfTest.start() }
         if CommandLine.arguments.contains("--connections-selftest") { ConnectionSelfTest.run() }
         if CommandLine.arguments.contains("--journal-selftest") { JournalSelfTest.run() }
         if CommandLine.arguments.contains("--canvas-selftest") { CanvasSelfTest.run(live: CommandLine.arguments.contains("--canvas-live")) }
@@ -283,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuitOnLastWindow.shared.sync()
         DMGAutoInstall.shared.sync()
         GreenButtonMaximize.shared.sync()
+        RedButtonQuit.shared.sync()
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
         LiveRates.shared.start()
@@ -437,6 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 RadialMenuController.shared.sync()
                 TitleBarSwipe.shared.sync()
                 GreenButtonMaximize.shared.sync()
+                RedButtonQuit.shared.sync()
                 TypingAssist.shared.sync()
                 TextActionsController.shared.sync()
                 DragSnap.shared.sync()
@@ -447,6 +450,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = CommandLine.arguments.firstIndex(of: "--clipboard-soak"), CommandLine.arguments.indices.contains(index + 1),
            let count = Int(CommandLine.arguments[index + 1]) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { ClipboardMonitor.shared.soak(count: min(count, 200)) } }
+        }
+        // Test runs: `--clipboard-seed <folder>` fills the history with samples; `--clipboard-window` opens the window.
+        if let index = CommandLine.arguments.firstIndex(of: "--clipboard-seed"), CommandLine.arguments.indices.contains(index + 1) {
+            let folder = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { ClipboardMonitor.shared.seedSamples(in: folder) } }
+        }
+        if CommandLine.arguments.contains("--clipboard-window") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { ClipboardWindow.show() } }
         }
         // Test runs: `--shelf-add <file>` puts a file on the Shelf, so its actions can be tried on scratch files.
         if let index = CommandLine.arguments.firstIndex(of: "--shelf-add"), CommandLine.arguments.indices.contains(index + 1) {
@@ -519,6 +530,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // The clipboard watcher runs only while Clipboard History is on.
         ClipboardMonitor.shared.context = dataContainer.mainContext
+        ClipboardMonitor.shared.migrateHistory()
         if ToolSettings.shared.isEnabled(.clipboard) { ClipboardMonitor.shared.start() }
 
         // Lets a second copy (e.g. a test build) open its panel without the

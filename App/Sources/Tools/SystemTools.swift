@@ -248,6 +248,7 @@ struct WindowsOptions: View {
     @AppStorage(WindowManager.topHalfRepeatKey) private var topHalfTwice = true
     @AppStorage(TitleBarSwipe.enabledKey) private var swipeEnabled = true
     @AppStorage(GreenButtonMaximize.enabledKey) private var greenMaximizes = true
+    @AppStorage(RedButtonQuit.enabledKey) private var redQuits = false
     @AppStorage(DragSnap.enabledKey) private var dragSnap = false
     @State private var results: [WindowManager.SelfTestResult] = []
     @State private var testing = false
@@ -289,8 +290,10 @@ struct WindowsOptions: View {
         Section {
             Toggle("The green button maximizes instead of entering full screen", isOn: $greenMaximizes)
                 .accessibilityIdentifier("windows-green-maximize")
-        } header: { Text("Green Button") } footer: {
-            Text("Clicking a window's green button fills the screen's usable area and never switches to full screen. Hold ⇧ while clicking for true full screen. A window that is already full screen still leaves it normally.")
+            Toggle("The red button quits the app when it closes the last window", isOn: $redQuits)
+                .accessibilityIdentifier("windows-red-quit")
+        } header: { Text("Traffic buttons") } footer: {
+            Text("Green: clicking it fills the screen's usable area and never switches to full screen; hold ⇧ for true full screen, and a window that is already full screen still leaves it normally. Red: closing a window quits its app only when no other window of that app is open, the same rule as Quit on Last Window, including its Exceptions list.")
         }
         Section {
             Toggle("Swipe on a title bar to snap the window", isOn: $swipeEnabled)

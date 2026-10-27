@@ -62,18 +62,9 @@ final class Watcher: NSObject, ClipboardWatcherProtocol, @unchecked Sendable {
         let source = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         guard !ClipboardPolicy.shouldIgnore(types: types, sourceApp: source, extraIgnoredApps: ignoredApps) else { return }
 
+        guard let payload = ClipboardReader.read(pasteboard) else { return }
         let client = connection.remoteObjectProxyWithErrorHandler { _ in } as? ClipboardClientProtocol
-        if let text = pasteboard.string(forType: .string), !text.isEmpty {
-            client?.clipboardDidChange(text: text, imagePNG: nil, sourceApp: source)
-        } else if let png = pasteboardPNG(pasteboard) {
-            client?.clipboardDidChange(text: nil, imagePNG: png, sourceApp: source)
-        }
-    }
-
-    private func pasteboardPNG(_ pasteboard: NSPasteboard) -> Data? {
-        if let png = pasteboard.data(forType: .png) { return png }
-        guard let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
+        client?.clipboardDidChange(text: payload.text, imagePNG: payload.imagePNG, filePaths: payload.filePaths, sourceApp: source, sourceURL: payload.sourceURL)
     }
 }
 

@@ -19,6 +19,7 @@ enum WDCatalog {
         WDToolInfo(id: "wd-css", title: "CSS Tools", blurb: "Live playground, easing editor, colors, contrast, palettes, flex & grid builder", symbol: "paintbrush.pointed", tint: .pink),
         WDToolInfo(id: "wd-html", title: "HTML Scratchpad", blurb: "Live preview, accessibility checker, boilerplate for forms and pages", symbol: "chevron.left.slash.chevron.right", tint: .orange),
         WDToolInfo(id: "wd-js", title: "JavaScript Lab", blurb: "Sandboxed console with DOM preview, regex tester, JSON formatter", symbol: "terminal", tint: .yellow),
+        WDToolInfo(id: "wd-demos", title: "JS Examples", blurb: "Runnable vanilla JavaScript demos by category and difficulty: practical, games, DOM, async, animation", symbol: "curlybraces.square", tint: .yellow),
         WDToolInfo(id: "wd-api", title: "API Tester", blurb: "Saved requests, JSON viewer, fetch() snippet generator", symbol: "paperplane", tint: .blue),
         WDToolInfo(id: "wd-mock", title: "Mock API", blurb: "A local fake backend with full CRUD for building fetch code", symbol: "server.rack", tint: .brown),
         WDToolInfo(id: "wd-forms", title: "Form Tester", blurb: "Try good and bad input against your form's validation", symbol: "checklist.checked", tint: .teal),
@@ -270,7 +271,7 @@ struct WDHubOptions: View {
             Text("Git and Project Runner look for repositories and npm projects up to two levels inside these folders. Nothing is changed unless you press a button.")
         }
         Section("Tools") {
-            Label("Each tool is also a launcher command: type snippet, reference, git, runner, css, html, console, regex, json, api, mock, form, audit, responsive, image, svg, lorem or checklist.", systemImage: "magnifyingglass")
+            Label("Each tool is also a launcher command: type snippet, reference, git, runner, css, html, console, regex, json, examples, api, mock, form, audit, responsive, image, svg, lorem or checklist.", systemImage: "magnifyingglass")
         }
     }
 }

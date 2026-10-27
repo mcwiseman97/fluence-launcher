@@ -11,6 +11,8 @@ struct LauncherPanelSize: Hashable {
     static let medium = LauncherPanelSize(width: 800, height: 600)
     static let document = LauncherPanelSize(width: 760, height: 620)
     static let wide = LauncherPanelSize(width: 960, height: 640)
+    /// The clipboard's six columns: much wider than tall, so the panel grows left and right.
+    static let columns = LauncherPanelSize(width: 1240, height: 560)
     static let large = LauncherPanelSize(width: 1000, height: 680)
 
     var cgSize: NSSize { NSSize(width: width, height: height) }

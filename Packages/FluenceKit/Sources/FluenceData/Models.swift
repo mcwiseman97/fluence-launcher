@@ -40,7 +40,7 @@ public enum NoteTitle {
 @Model
 public final class ClipboardEntry {
     public var id: UUID = UUID()
-    /// "text" or "image".
+    /// "text", "image" or "files".
     public var kind: String = "text"
     public var text: String?
     @Attribute(.externalStorage) public var imageData: Data?
@@ -57,10 +57,29 @@ public final class ClipboardEntry {
     /// Pixel size of an image, 0 for text.
     public var imageWidth: Int = 0
     public var imageHeight: Int = 0
+    /// The column the item sorts into (`ClipCategory.rawValue`); empty only on history from before columns, until it is migrated.
+    public var category: String = ""
+    /// The language of code ("swift", "python", …).
+    public var language: String?
+    /// The files or folders a "files" item stands for, in the order they were copied. Only paths are kept, never their contents.
+    public var filePaths: [String] = []
+    /// A color item's value as "#RRGGBB" or "#RRGGBBAA", for its swatch and sorting.
+    public var colorHex: String?
+    /// "image", "video" or "audio" for media; "folder" for a single folder.
+    public var mediaKind: String?
+    /// How many tracking parameters were taken out of a link when it was recorded.
+    public var cleanedParams: Int = 0
 
     public init() {}
 
-    public var contentKind: ContentKind { kind == "image" ? .image : ContentKind.detect(text ?? "") }
+    public var clipCategory: ClipCategory { ClipCategory(rawValue: category) ?? .text }
+    public var contentKind: ContentKind {
+        switch kind {
+        case "image": .image
+        case "files": .path
+        default: ContentKind.detect(text ?? "")
+        }
+    }
     public var stats: TextStats? { text.map(TextStats.init) }
 }
 

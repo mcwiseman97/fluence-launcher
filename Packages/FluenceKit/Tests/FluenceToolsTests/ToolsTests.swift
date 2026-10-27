@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import FluenceXPC
@@ -379,6 +380,39 @@ struct MiscToolTests {
         #expect(ClipboardPolicy.shouldIgnore(types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"], sourceApp: nil))
         #expect(ClipboardPolicy.shouldIgnore(types: ["public.utf8-plain-text"], sourceApp: "com.1password.1password"))
         #expect(!ClipboardPolicy.shouldIgnore(types: ["public.utf8-plain-text"], sourceApp: "com.apple.Safari"))
+    }
+
+    @Test func clipboardReaderSeesFilesTextAndPictures() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("fluence-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+
+        board.clearContents()
+        #expect(ClipboardReader.read(board) == nil)
+
+        // Finder puts the file URL and its name as text; the files win.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("reader-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let a = folder.appendingPathComponent("a.txt"), b = folder.appendingPathComponent("b.png")
+        try Data("x".utf8).write(to: a); try Data("y".utf8).write(to: b)
+        board.clearContents()
+        board.writeObjects([a as NSURL, b as NSURL])
+        board.setString("a.txt", forType: .string)
+        let files = try #require(ClipboardReader.read(board))
+        #expect(files.filePaths.map { ($0 as NSString).lastPathComponent } == ["a.txt", "b.png"])
+        #expect(files.text == nil)
+
+        board.clearContents()
+        board.setString("hello", forType: .string)
+        board.setString("https://example.com/page", forType: NSPasteboard.PasteboardType("org.chromium.source-url"))
+        let text = try #require(ClipboardReader.read(board))
+        #expect(text.text == "hello" && text.filePaths.isEmpty && text.sourceURL == "https://example.com/page")
+
+        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in NSColor.red.setFill(); rect.fill(); return true }
+        board.clearContents()
+        board.writeObjects([image])
+        let picture = try #require(ClipboardReader.read(board))
+        #expect(picture.imagePNG != nil && picture.text == nil)
     }
 }
 

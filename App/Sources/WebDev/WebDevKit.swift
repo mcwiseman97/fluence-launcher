@@ -289,8 +289,15 @@ enum WDStyle {
 }
 
 private struct WDWindowedKey: EnvironmentKey { static let defaultValue = false }
+private struct WDBackActionKey: EnvironmentKey { nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil }
 extension EnvironmentValues {
     /// True when a toolkit screen is shown in its own window rather than inside the launcher panel.
+    /// Set by a screen that has an inner page (a demo opened from a list): the page's back button then returns there
+    /// instead of leaving the tool.
+    var wdBackAction: (() -> Void)? {
+        get { self[WDBackActionKey.self] }
+        set { self[WDBackActionKey.self] = newValue }
+    }
     var wdWindowed: Bool {
         get { self[WDWindowedKey.self] }
         set { self[WDWindowedKey.self] = newValue }
@@ -320,11 +327,14 @@ struct WDPage<Trailing: View, Content: View>: View {
     @ViewBuilder var trailing: () -> Trailing
     @ViewBuilder var content: () -> Content
     @Environment(\.wdWindowed) private var windowed
+    @Environment(\.wdBackAction) private var backAction
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                if !windowed { BackButton() }
+                if !windowed {
+                    if let backAction { WDInnerBackButton(action: backAction) } else { BackButton() }
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.title3.weight(.semibold))
                     Text(subtitle).font(.caption).foregroundStyle(WDStyle.secondary).lineLimit(1)
@@ -545,3 +555,20 @@ final class WDPrefs {
 }
 
 func wdPlural(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+
+/// The round back button, for a screen whose back step stays inside the tool.
+struct WDInnerBackButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.title3.weight(.semibold))
+                .frame(width: 48, height: 48)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Circle())
+        .themedControl(.circle)
+        .accessibilityLabel("Back")
+    }
+}

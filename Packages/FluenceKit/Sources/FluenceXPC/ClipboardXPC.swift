@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// The Mach service name of the clipboard watcher, which is also its bundle identifier.
@@ -17,8 +18,9 @@ public let clipboardWatcherServiceName = "com.mcwiseman.FluenceLauncher.Clipboar
 
 /// What the clipboard watcher tells the launcher.
 @objc public protocol ClipboardClientProtocol {
-    /// A new item was copied. Exactly one of `text` and `imagePNG` is set.
-    func clipboardDidChange(text: String?, imagePNG: Data?, sourceApp: String?)
+    /// A new item was copied. One of `text`, `imagePNG` and `filePaths` is set (files take precedence: Finder also
+    /// puts the file's name on the pasteboard as text). `sourceURL` is the page a browser copied from, when it says.
+    func clipboardDidChange(text: String?, imagePNG: Data?, filePaths: [String], sourceApp: String?, sourceURL: String?)
 }
 
 /// Decides what must never be recorded. Password managers mark secrets with
@@ -44,5 +46,35 @@ public enum ClipboardPolicy {
         if types.contains(where: ignoredTypes.contains) { return true }
         if let sourceApp, ignoredApps.contains(sourceApp) || extraIgnoredApps.contains(sourceApp) { return true }
         return false
+    }
+}
+
+/// What one pasteboard change holds, read the way the watcher reports it.
+public struct ClipboardPayload: Equatable, Sendable {
+    public var text: String?
+    public var imagePNG: Data?
+    public var filePaths: [String]
+    public var sourceURL: String?
+}
+
+public enum ClipboardReader {
+    /// Files take precedence (Finder also puts the file's name on the pasteboard as text), then text, then a picture.
+    /// Returns nil when the pasteboard holds none of them.
+    public static func read(_ pasteboard: NSPasteboard) -> ClipboardPayload? {
+        // Chromium browsers say which page a copy came from; the launcher uses it to honour excluded sites.
+        let sourceURL = pasteboard.string(forType: NSPasteboard.PasteboardType("org.chromium.source-url"))
+        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.map(\.path) ?? []
+        if !files.isEmpty { return ClipboardPayload(text: nil, imagePNG: nil, filePaths: files, sourceURL: sourceURL) }
+        if let text = pasteboard.string(forType: .string), !text.isEmpty {
+            return ClipboardPayload(text: text, imagePNG: nil, filePaths: [], sourceURL: sourceURL)
+        }
+        if let png = png(from: pasteboard) { return ClipboardPayload(text: nil, imagePNG: png, filePaths: [], sourceURL: sourceURL) }
+        return nil
+    }
+
+    private static func png(from pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        guard let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
     }
 }

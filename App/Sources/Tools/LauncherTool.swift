@@ -95,8 +95,10 @@ enum ToolRegistry {
                     "wd-perf", "wd-images", "wd-svg", "wd-forms"])
         set(.wide, ["canvas"])
         set(.medium, ["web-dev-toolkit", "wd-ref", "wd-snippets", "wd-text", "wd-regex", "wd-json"])
+        set(.wide, ["wd-demos"])
         set(.document, ["markdown"])
-        set(.slight, ["clipboard", "notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
+        set(.columns, ["clipboard"])
+        set(.slight, ["notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
         return sizes
     }()
 
@@ -107,7 +109,7 @@ enum ToolRegistry {
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
         .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .reader, .canvas,
-        .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON,
+        .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON, .wdDemos,
     ]
 
     static func tool(id: String) -> LauncherTool? { tools.first { $0.id == id } }
