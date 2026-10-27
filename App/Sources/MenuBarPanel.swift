@@ -449,7 +449,7 @@ private struct FeaturesTab: View {
             searchField
             quickActions
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     if searching { searchResults } else { browse }
                 }
             }
@@ -563,7 +563,7 @@ private struct FeaturesTab: View {
     }
 
     private func card(_ items: [FeatureSwitch]) -> some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { Divider().opacity(0.2).padding(.leading, 48) }
                 item.row()
