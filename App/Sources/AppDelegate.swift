@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: LauncherPanel?
     private var extensionWatcher: ExtensionWatcher?
     private var statusItem: StatusItemController?
+    private var vitals: VitalsController?
     /// Set by a SwiftUI view, since only SwiftUI can open the Settings window scene.
     var openSettingsHandler: (() -> Void)?
     private var signalSources: [DispatchSourceSignal] = []
@@ -222,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.syncHotKeys()
         }
         statusItem = StatusItemController(appDelegate: self)
+        vitals = VitalsController(appDelegate: self)
         syncHotKeys()
         HyperKeyService.shared.apply()
         FluenceMemory.shared.startRecording()
