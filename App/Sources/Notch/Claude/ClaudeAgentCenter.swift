@@ -23,6 +23,21 @@ struct ClaudeSession: Identifiable, Equatable {
     var updated: Date
     /// Offers a text reply (Stop is being held open for one).
     var canReply = false
+    var branch: String?
+    var model: String?
+    var mode: String?
+    /// When the current turn began (the last prompt), for the live timer; the length it took once it has finished.
+    var turnStart: Date?
+    var turnLength: TimeInterval?
+    var toolCount = 0
+    /// The last few things it did, newest last.
+    var recent: [ToolStep] = []
+
+    struct ToolStep: Equatable, Identifiable {
+        let id = UUID()
+        let tool: String
+        let line: String
+    }
 
     var project: String {
         let name = URL(fileURLWithPath: cwd).lastPathComponent
@@ -104,7 +119,9 @@ final class ClaudeAgentCenter {
               let sessionID = payload["session_id"] as? String, !sessionID.isEmpty else { return false }
         let cwd = payload["cwd"] as? String ?? ""
         var session = sessions.first { $0.id == sessionID } ?? ClaudeSession(id: sessionID, cwd: cwd, state: .finished, detail: "", prompt: "", updated: Date())
-        if !cwd.isEmpty { session.cwd = cwd }
+        if !cwd.isEmpty, cwd != session.cwd || session.branch == nil { session.cwd = cwd; session.branch = Self.branch(in: cwd) }
+        if let mode = payload["permission_mode"] as? String { session.mode = mode }
+        if let model = payload["model"] as? String, !model.isEmpty { session.model = model }
         session.updated = Date()
         var holds = false
 
@@ -120,16 +137,25 @@ final class ClaudeAgentCenter {
             releaseHeldStop(sessionID)
             supersedeRequests(sessionID, matching: nil)
             session.state = .working
-            session.prompt = Self.clip(payload["prompt"] as? String ?? "", 90)
+            session.prompt = Self.clip(payload["prompt"] as? String ?? "", 160)
             session.detail = String(localized: "Thinking")
+            session.turnStart = Date()
+            session.turnLength = nil
+            session.toolCount = 0
+            session.recent = []
             session.canReply = false
         case "PreToolUse":
             // Claude moved on to another tool, so an earlier question was answered in its own window.
             supersedeRequests(sessionID, matching: (payload["tool_name"] as? String ?? "", payload["tool_input"] as? [String: Any] ?? [:]))
             // Only claim "working" if nothing is waiting on you: the permission prompt comes after this event.
             if !requests.contains(where: { $0.sessionID == sessionID }) { session.state = .working }
-            session.detail = Self.toolLine(payload["tool_name"] as? String ?? "", payload["tool_input"] as? [String: Any] ?? [:])
+            let toolName = payload["tool_name"] as? String ?? ""
+            session.detail = Self.toolLine(toolName, payload["tool_input"] as? [String: Any] ?? [:])
             session.canReply = false
+            if session.turnStart == nil || session.state == .finished { session.turnStart = session.turnStart ?? Date() }
+            session.toolCount += 1
+            session.recent.append(.init(tool: toolName, line: session.detail))
+            if session.recent.count > 4 { session.recent.removeFirst(session.recent.count - 4) }
         case "PostToolUse":
             if !requests.contains(where: { $0.sessionID == sessionID }) { session.state = .working }
         case "PermissionRequest":
@@ -150,7 +176,8 @@ final class ClaudeAgentCenter {
             }
         case "Stop":
             session.state = .finished
-            session.detail = Self.clip(payload["last_assistant_message"] as? String ?? String(localized: "Finished"), 140)
+            session.detail = Self.clip(payload["last_assistant_message"] as? String ?? String(localized: "Finished"), 260)
+            if let start = session.turnStart { session.turnLength = Date().timeIntervalSince(start) }
             // A second Stop in a row means a reply already carried it on once: don't hold again forever.
             let already = payload["stop_hook_active"] as? Bool ?? false
             if ClaudeAgentSettings.shared.allowReplies, !already {
@@ -332,6 +359,23 @@ final class ClaudeAgentCenter {
         if tool == "AskUserQuestion" { return String(localized: "Has a question for you") }
         if tool == "ExitPlanMode" { return String(localized: "Plan ready for approval") }
         return value.map { "\(tool): \($0)" } ?? tool
+    }
+
+    /// The branch checked out in `cwd`, read from .git/HEAD (walking up a few folders). Nil outside a repository.
+    static func branch(in cwd: String) -> String? {
+        var url = URL(fileURLWithPath: cwd)
+        for _ in 0..<5 {
+            let head = url.appendingPathComponent(".git/HEAD")
+            if let text = try? String(contentsOf: head, encoding: .utf8) {
+                let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.hasPrefix("ref: refs/heads/") { return String(line.dropFirst(16)) }
+                return String(line.prefix(7))
+            }
+            let parent = url.deletingLastPathComponent()
+            if parent == url { break }
+            url = parent
+        }
+        return nil
     }
 
     static func clip(_ text: String, _ limit: Int) -> String {
