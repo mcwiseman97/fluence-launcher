@@ -99,6 +99,35 @@ final class TrackpadTouches: @unchecked Sendable {
         return !devices.isEmpty
     }
 
+    /// A tap felt through the trackpad itself. Unlike NSHapticFeedbackManager this works while another app is
+    /// frontmost and is strong enough to feel without pressing. Does nothing when the private calls are missing.
+    private var actuators: [UnsafeMutableRawPointer] = []
+    private var actuate: (@convention(c) (UnsafeMutableRawPointer, Int32, UInt32, Float, Float) -> Int32)?
+    private var actuatorsReady = false
+
+    func tap(strong: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if !actuatorsReady {
+            actuatorsReady = true
+            if let handle,
+               let fromID = dlsym(handle, "MTActuatorCreateFromDeviceID"), let open = dlsym(handle, "MTActuatorOpen"),
+               let act = dlsym(handle, "MTActuatorActuate"), let idSym = dlsym(handle, "MTDeviceGetDeviceID") {
+                typealias FromID = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+                typealias Open = @convention(c) (UnsafeMutableRawPointer) -> Int32
+                typealias GetID = @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<UInt64>) -> Int32
+                actuate = unsafeBitCast(act, to: (@convention(c) (UnsafeMutableRawPointer, Int32, UInt32, Float, Float) -> Int32).self)
+                for device in devices {
+                    var id: UInt64 = 0
+                    guard unsafeBitCast(idSym, to: GetID.self)(device, &id) == 0,
+                          let actuator = unsafeBitCast(fromID, to: FromID.self)(id)?.toOpaque() else { continue }
+                    if unsafeBitCast(open, to: Open.self)(actuator) == 0 { actuators.append(actuator) }
+                }
+            }
+        }
+        guard let actuate else { return }
+        for actuator in actuators { _ = actuate(actuator, strong ? 6 : 5, 0, 0, 0) }
+    }
+
     func stop() {
         lock.lock(); users = max(0, users - 1); let remaining = users; lock.unlock()
         guard remaining == 0 else { return }
