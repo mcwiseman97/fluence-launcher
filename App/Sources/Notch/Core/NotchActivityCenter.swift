@@ -133,6 +133,7 @@ final class NotchActivityCenter {
             result.append(NotchActivity(id: "call-" + call.id, leading: .ringing("phone.fill"), trailing: .text(call.caller),
                                         tint: .green, module: nil, accessibilityText: String(localized: "Incoming call from \(call.caller)")))
         }
+        if let claude = ClaudeAgentCenter.shared.activity(), claude.id == "claude-wait" { result.append(claude) }
         if let flashActivity { result.append(flashActivity) }
         let pomodoro = PomodoroEngine.shared
         if isPageEnabled(.pomodoro), pomodoro.isRunning || pomodoro.isPaused {
@@ -155,6 +156,7 @@ final class NotchActivityCenter {
             result.append(NotchActivity(id: "event-" + event.id, leading: .symbol("calendar"), trailing: .text(text), tint: tint,
                                         module: .calendar, accessibilityText: event.title + " " + text))
         }
+        if let claude = ClaudeAgentCenter.shared.activity(), claude.id == "claude-work" { result.append(claude) }
         if isPageEnabled(.canvas), let canvas = CanvasNotchSummary.activity() { result.append(canvas) }
         let media = NowPlayingService.shared
         if media.isPlaying, isPageEnabled(.media) {

@@ -61,6 +61,7 @@ struct NotchSettingsView: View {
                 NotchDeveloperSettingsSection()
                 NotchWallhavenSettingsSection()
                 NotchJarvisSettingsSection()
+                NotchClaudeSettingsSection()
             }
             Section {
                 Button(String(localized: "Restore Notch Defaults"), role: .destructive) { prefs.reset() }
@@ -708,5 +709,36 @@ private struct NotchThemePreview: View {
         .frame(width: 360, height: 140)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityHidden(true)
+    }
+}
+
+
+// MARK: - Claude
+
+private struct NotchClaudeSettingsSection: View {
+    @State private var settings = ClaudeAgentSettings.shared
+    @State private var control = ClaudeAgentControl.shared
+
+    var body: some View {
+        Section {
+            Toggle(String(localized: "Show Claude Code in the notch"), isOn: Binding(get: { settings.enabled }, set: { ClaudeAgentControl.setEnabled($0) }))
+                .accessibilityIdentifier("notch-settings-claude-enabled")
+            if let error = control.error { Text(error).font(.caption).foregroundStyle(.red) }
+            if settings.enabled {
+                Toggle(String(localized: "Alert when Claude needs me or finishes"), isOn: $settings.alerts)
+                Toggle(String(localized: "Play a sound when Claude needs me"), isOn: $settings.sound)
+                Toggle(String(localized: "Allow replies from the notch after Claude stops"), isOn: $settings.allowReplies)
+                    .accessibilityIdentifier("notch-settings-claude-replies")
+                if !control.hooksPresent {
+                    Label(String(localized: "Fluence's hooks are missing from Claude's settings. Turn this off and on to put them back."), systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            Text("Claude")
+        } footer: {
+            Text("Adds hooks to ~/.claude/settings.json (a dated backup is kept next to it, and your other hooks are untouched) that report to Fluence over a private socket. If Fluence isn't running the hooks do nothing and Claude is never held up. Replies hold Claude's end-of-turn hook open for a few minutes so a typed answer can carry on; leave it off if you'd rather type in Claude. Turning this off removes only Fluence's hooks.")
+        }
+        .onAppear { control.refresh() }
     }
 }

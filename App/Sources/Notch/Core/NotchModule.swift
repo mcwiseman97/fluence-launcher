@@ -3,7 +3,7 @@ import SwiftUI
 /// The pages of the expanded notch. Each one is a module that can be switched off, reordered, and chosen as the page
 /// the notch opens on, per profile.
 enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
-    case dashboard, dailyReport, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis, canvas
+    case dashboard, dailyReport, media, calendar, todo, notes, pomodoro, dayProgress, screenTime, health, weather, notifications, messages, developer, wallhaven, jarvis, canvas, claude
 
     var id: String { rawValue }
 
@@ -26,6 +26,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: "Wallhaven"
         case .jarvis: "Jarvis"
         case .canvas: "Canvas"
+        case .claude: "Claude"
         }
     }
 
@@ -49,6 +50,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: String(localized: "Wallhaven")
         case .jarvis: String(localized: "Jarvis")
         case .canvas: String(localized: "Canvas")
+        case .claude: String(localized: "Claude")
         }
     }
 
@@ -72,6 +74,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: String(localized: "Browse Wallhaven and set a wallpaper on every display")
         case .jarvis: String(localized: "Ask Jarvis about the screen or window in front, by typing or speaking")
         case .canvas: String(localized: "Your next deadline, what is due today and anything missing, from your saved Canvas data")
+        case .claude: String(localized: "What Claude Code is working on, with Allow and Deny when it needs you")
         }
     }
 
@@ -94,6 +97,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: "photo.on.rectangle.angled"
         case .jarvis: "sparkle.magnifyingglass"
         case .canvas: "graduationcap.fill"
+        case .claude: "sparkle"
         }
     }
 
@@ -117,6 +121,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: .pink
         case .jarvis: .purple
         case .canvas: .orange
+        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         }
     }
 
@@ -127,7 +132,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Every page that exists today.
     static var allCases: [NotchModuleID] {
         [.dashboard, .dailyReport, .media, .calendar, .todo, .notes, .pomodoro, .dayProgress, .screenTime, .health, .weather,
-         .developer, .wallhaven, .jarvis, .canvas]
+         .developer, .wallhaven, .jarvis, .claude, .canvas]
     }
 
     /// Pages that start switched off in a profile until someone turns them on.
