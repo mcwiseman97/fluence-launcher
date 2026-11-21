@@ -69,52 +69,161 @@ struct NotchClaudeView: View {
             } else if center.sessions.isEmpty {
                 empty
             } else {
-                VStack(spacing: 8) {
-                    summary
+                VStack(spacing: 6) {
+                    header
                     ScrollView {
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             ForEach(center.requests) { request in RequestCard(request: request) }
-                            ForEach(center.sessions) { session in sessionCard(session) }
+                            ForEach(active) { session in row(session) }
+                            if !recent.isEmpty {
+                                HStack {
+                                    Text("Recent").font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary.opacity(0.45))
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 6).padding(.top, 4)
+                                ForEach(recent) { session in row(session) }
+                            }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
                     .scrollIndicators(.never)
                 }
-                .padding(.horizontal, 8).padding(.top, 6)
+                .padding(.horizontal, 8).padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("notch-claude")
     }
 
-    /// One line on the whole picture: how many are working, waiting, done, and how many tools ran.
-    private var summary: some View {
-        let working = center.workingCount, waiting = center.waitingCount
-        let done = center.sessions.filter { $0.state == .finished }.count
-        let tools = center.sessions.reduce(0) { $0 + $1.toolCount }
-        return HStack(spacing: 8) {
-            Image(systemName: "sparkle").font(.system(size: 15, weight: .bold)).foregroundStyle(claudeTint)
-                .symbolEffect(.variableColor.iterative, isActive: working > 0)
-            Text(working + waiting == 0 ? "All quiet" : (waiting > 0 ? "Needs you" : "Claude is working"))
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-            Spacer(minLength: 8)
-            chip("\(working)", "Working", "bolt.fill", claudeTint, working > 0)
-            chip("\(waiting)", "Waiting", "hand.raised.fill", .orange, waiting > 0)
-            chip("\(done)", "Done", "checkmark", .green, done > 0)
-            chip("\(tools)", "Tools", "wrench.and.screwdriver.fill", .blue, tools > 0)
+    private var active: [ClaudeSession] { center.sessions.filter { $0.state != .finished } }
+    private var recent: [ClaudeSession] { center.sessions.filter { $0.state == .finished } }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary.opacity(0.8))
+            Text("Claude Code").font(.system(size: 16, weight: .bold, design: .rounded))
+            HStack(spacing: 5) {
+                Circle().fill(active.isEmpty ? Color.gray : Color.green).frame(width: 7, height: 7)
+                Text(active.isEmpty ? "Idle" : "\(active.count) active").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(active.isEmpty ? Color.primary.opacity(0.5) : Color.green)
+            }
+            if center.waitingCount > 0 {
+                Label("\(center.waitingCount) waiting", systemImage: "hand.raised.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.orange)
+                    .padding(.horizontal, 8).frame(height: 21).background(Capsule().fill(.orange.opacity(0.16)))
+            }
+            Spacer()
+            if !recent.isEmpty {
+                Button { recent.forEach { center.dismiss($0.id) } } label: {
+                    Label("Clear done", systemImage: "xmark.circle").font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10).frame(height: 26).background(Capsule().fill(.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("notch-claude-clear")
+            }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 6)
     }
 
-    private func chip(_ value: String, _ label: String, _ symbol: String, _ tint: Color, _ lit: Bool) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 9, weight: .bold))
-            Text(value).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
-            Text(label).font(.system(size: 10.5, weight: .medium)).opacity(0.7)
+    private func pill(_ text: String, _ tint: Color, filled: Bool = true) -> some View {
+        Text(text).font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+            .foregroundStyle(tint).padding(.horizontal, 7).frame(height: 18)
+            .background(Capsule().fill(tint.opacity(filled ? 0.18 : 0.1)))
+    }
+
+    private func modelTint(_ model: String) -> Color {
+        let lower = model.lowercased()
+        return lower.contains("opus") ? .orange : lower.contains("sonnet") ? .blue : lower.contains("haiku") ? .green : lower.contains("fable") ? .pink : .purple
+    }
+
+    private func statusPill(_ state: ClaudeSession.State) -> some View {
+        switch state {
+        case .working: pill(String(localized: "Running"), .green)
+        case .needsApproval: pill(String(localized: "Approve"), .orange)
+        case .waiting: pill(String(localized: "Waiting"), .blue)
+        case .finished: pill(String(localized: "Done"), .gray, filled: false)
         }
-        .foregroundStyle(lit ? tint : .primary.opacity(0.35))
-        .padding(.horizontal, 8).frame(height: 22)
-        .background(Capsule().fill((lit ? tint : Color.white).opacity(lit ? 0.16 : 0.05)))
+    }
+
+    private func row(_ session: ClaudeSession) -> some View {
+        let live = session.state != .finished
+        let dot: Color = session.state == .working ? .green : (session.state == .finished ? .gray : .orange)
+        return VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: session.state == .working ? (session.recent.last.map { Self.toolSymbol($0.tool) } ?? "sparkle") : "terminal.fill")
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.primary.opacity(live ? 0.9 : 0.5))
+                        .symbolEffect(.variableColor.iterative, isActive: session.state == .working)
+                        .frame(width: 38, height: 38)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.1)))
+                    Circle().fill(dot).frame(width: 9, height: 9).overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5)).offset(x: 2, y: 2)
+                        .symbolEffect(.pulse, isActive: session.state == .needsApproval)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(session.project).font(.system(size: 14.5, weight: .bold)).lineLimit(1).layoutPriority(2)
+                        statusPill(session.state)
+                        if let model = session.model { pill(Self.modelName(model), modelTint(model)) }
+                        if let mode = session.mode, mode != "default" { pill(Self.modeName(mode), .yellow, filled: false) }
+                        if let branch = session.branch {
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.triangle.branch").font(.system(size: 9, weight: .bold))
+                                Text(branch).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                            }
+                            .foregroundStyle(.primary.opacity(0.55))
+                        }
+                    }
+                    Text(session.prompt.isEmpty ? String(localized: "No prompt yet") : session.prompt)
+                        .font(.system(size: 12.5)).foregroundStyle(.primary.opacity(live ? 0.9 : 0.65)).lineLimit(1)
+                    Text(subline(session)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.primary.opacity(0.5)).lineLimit(session.state == .finished ? 2 : 1).truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 3) {
+                    elapsed(session)
+                    Text(counts(session)).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.primary.opacity(0.55))
+                }
+                Button { center.dismiss(session.id) } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.primary.opacity(0.3)).frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Remove from the list"))
+                .accessibilityLabel(String(localized: "Remove \(session.project)"))
+            }
+            if session.canReply {
+                HStack(spacing: 6) {
+                    NotchTextField(prompt: String(localized: "Reply to Claude…"),
+                                   text: Binding(get: { replyDrafts[session.id] ?? "" }, set: { replyDrafts[session.id] = $0 }),
+                                   identifier: "notch-claude-reply-\(session.id)") { sendReply(session) }
+                    NotchPillButton(title: String(localized: "Send"), symbol: "arrow.up", tint: claudeTint, prominent: true, identifier: "notch-claude-send") { sendReply(session) }
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(live ? 0.06 : 0.025)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("notch-claude-session-\(session.id)")
+    }
+
+    private func subline(_ session: ClaudeSession) -> String {
+        switch session.state {
+        case .working: session.recent.isEmpty ? String(localized: "Thinking…") : session.detail
+        case .needsApproval: String(localized: "Waiting for your approval · ") + session.detail
+        case .waiting: session.detail
+        case .finished: session.detail == String(localized: "Ready") ? session.detail : session.detail
+        }
+    }
+
+    @ViewBuilder private func elapsed(_ session: ClaudeSession) -> some View {
+        if session.state != .finished, let start = session.turnStart {
+            Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.primary.opacity(0.75)).frame(maxWidth: 70, alignment: .trailing)
+        } else if let length = session.turnLength {
+            Text(Self.length(length)).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.primary.opacity(0.5))
+        } else {
+            Text(session.updated, style: .relative).font(.system(size: 11)).foregroundStyle(.primary.opacity(0.4))
+        }
+    }
+
+    private func counts(_ session: ClaudeSession) -> String {
+        session.messages == 0 && session.toolCount == 0 ? "" : "\(session.messages == 1 ? String(localized: "1 msg") : String(localized: "\(session.messages) msgs")) · \(Self.tools(session.toolCount))"
     }
 
     private var setup: some View {
@@ -137,130 +246,6 @@ struct NotchClaudeView: View {
             Text("Start Claude Code or send a message in a session. New sessions appear within a prompt.")
                 .font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.55)).multilineTextAlignment(.center).frame(maxWidth: 360)
         }
-    }
-
-    private func tint(_ state: ClaudeSession.State) -> Color {
-        switch state {
-        case .working: claudeTint
-        case .needsApproval, .waiting: .orange
-        case .finished: .green
-        }
-    }
-
-    private func sessionCard(_ session: ClaudeSession) -> some View {
-        let tint = tint(session.state)
-        return HStack(alignment: .top, spacing: 0) {
-            // A bar down the left edge in the state's colour; it breathes while Claude works.
-            Capsule().fill(tint.gradient).frame(width: 3)
-                .padding(.vertical, 2)
-                .opacity(session.state == .working ? 0.9 : 0.7)
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    stateTile(session)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(session.project).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
-                            if let branch = session.branch { tag(branch, "arrow.triangle.branch", .mint) }
-                            if let model = session.model { tag(Self.modelName(model), "cpu", .purple) }
-                            if let mode = session.mode, mode != "default" { tag(Self.modeName(mode), "shield.lefthalf.filled", .yellow) }
-                        }
-                        Text(stateLine(session)).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint)
-                    }
-                    Spacer(minLength: 6)
-                    timer(session, tint)
-                    Button { center.dismiss(session.id) } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.primary.opacity(0.35)).frame(width: 22, height: 22)
-                            .background(Circle().fill(.white.opacity(0.06)))
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Remove from the list"))
-                    .accessibilityLabel(String(localized: "Remove \(session.project)"))
-                }
-                if !session.prompt.isEmpty {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "text.bubble.fill").font(.system(size: 10)).foregroundStyle(.primary.opacity(0.4)).padding(.top, 2)
-                        Text(session.prompt).font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.7)).lineLimit(2)
-                    }
-                }
-                if session.state == .finished, !session.detail.isEmpty, session.detail != "Ready" {
-                    Text(session.detail).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.9)).lineLimit(3)
-                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.green.opacity(0.09)))
-                } else if !session.recent.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(session.recent.suffix(2).enumerated()), id: \.element.id) { index, step in
-                            let latest = index == min(session.recent.count, 2) - 1 && session.state == .working
-                            HStack(spacing: 6) {
-                                Image(systemName: Self.toolSymbol(step.tool)).font(.system(size: 10, weight: .semibold)).frame(width: 14)
-                                    .foregroundStyle(latest ? tint : .primary.opacity(0.4))
-                                Text(step.line).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                                    .foregroundStyle(.primary.opacity(latest ? 0.95 : 0.45))
-                            }
-                        }
-                    }
-                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.28)))
-                }
-                if session.canReply {
-                    HStack(spacing: 6) {
-                        NotchTextField(prompt: String(localized: "Reply to Claude…"),
-                                       text: Binding(get: { replyDrafts[session.id] ?? "" }, set: { replyDrafts[session.id] = $0 }),
-                                       identifier: "notch-claude-reply-\(session.id)") { sendReply(session) }
-                        NotchPillButton(title: String(localized: "Send"), symbol: "arrow.up", tint: claudeTint, prominent: true, identifier: "notch-claude-send") { sendReply(session) }
-                    }
-                }
-            }
-            .padding(.leading, 10)
-        }
-        .padding(.horizontal, 10).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LinearGradient(colors: [tint.opacity(0.13), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(tint.opacity(session.state == .working ? 0.28 : 0.14), lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("notch-claude-session-\(session.id)")
-    }
-
-    private func stateLine(_ session: ClaudeSession) -> String {
-        switch session.state {
-        case .working: session.recent.isEmpty ? String(localized: "Thinking…") : String(localized: "Working · \(Self.tools(session.toolCount))")
-        case .needsApproval: String(localized: "Waiting for your approval")
-        case .waiting: String(localized: "Waiting for you")
-        case .finished:
-            session.turnLength.map { String(localized: "Finished in \(Self.length($0)) · \(Self.tools(session.toolCount))") } ?? String(localized: "Ready")
-        }
-    }
-
-    @ViewBuilder private func timer(_ session: ClaudeSession, _ tint: Color) -> some View {
-        if session.state == .working, let start = session.turnStart {
-            Text(timerInterval: start...Date.distantFuture, countsDown: false)
-                .font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(tint).frame(maxWidth: 64, alignment: .trailing)
-        } else {
-            Text(session.updated, style: .relative).font(.system(size: 10.5)).foregroundStyle(.primary.opacity(0.4)).monospacedDigit()
-        }
-    }
-
-    private func tag(_ text: String, _ symbol: String, _ tint: Color) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 8, weight: .bold))
-            Text(text).font(.system(size: 10, weight: .semibold)).lineLimit(1)
-        }
-        .foregroundStyle(tint).padding(.horizontal, 6).frame(height: 17)
-        .background(Capsule().fill(tint.opacity(0.15)))
-    }
-
-    private func stateTile(_ session: ClaudeSession) -> some View {
-        let tint = tint(session.state)
-        let symbol: String = switch session.state {
-        case .working: session.recent.last.map { Self.toolSymbol($0.tool) } ?? "sparkle"
-        case .needsApproval: "exclamationmark.bubble.fill"
-        case .waiting: "bubble.left.fill"
-        case .finished: "checkmark"
-        }
-        return Image(systemName: symbol)
-            .font(.system(size: 14, weight: .bold)).foregroundStyle(tint)
-            .symbolEffect(.variableColor.iterative, isActive: session.state == .working)
-            .symbolEffect(.pulse, isActive: session.state == .needsApproval || session.state == .waiting)
-            .frame(width: 32, height: 32)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.18)))
     }
 
     static func tools(_ count: Int) -> String { count == 1 ? String(localized: "1 tool") : String(localized: "\(count) tools") }

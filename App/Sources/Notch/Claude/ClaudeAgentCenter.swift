@@ -30,6 +30,7 @@ struct ClaudeSession: Identifiable, Equatable {
     var turnStart: Date?
     var turnLength: TimeInterval?
     var toolCount = 0
+    var messages = 0
     /// The last few things it did, newest last.
     var recent: [ToolStep] = []
 
@@ -140,6 +141,7 @@ final class ClaudeAgentCenter {
             session.prompt = Self.clip(payload["prompt"] as? String ?? "", 160)
             session.detail = String(localized: "Thinking")
             session.turnStart = Date()
+            session.messages += 1
             session.turnLength = nil
             session.toolCount = 0
             session.recent = []
@@ -150,7 +152,7 @@ final class ClaudeAgentCenter {
             // Only claim "working" if nothing is waiting on you: the permission prompt comes after this event.
             if !requests.contains(where: { $0.sessionID == sessionID }) { session.state = .working }
             let toolName = payload["tool_name"] as? String ?? ""
-            session.detail = Self.toolLine(toolName, payload["tool_input"] as? [String: Any] ?? [:])
+            session.detail = Self.friendly(toolName, payload["tool_input"] as? [String: Any] ?? [:])
             session.canReply = false
             if session.turnStart == nil || session.state == .finished { session.turnStart = session.turnStart ?? Date() }
             session.toolCount += 1
@@ -351,6 +353,24 @@ final class ClaudeAgentCenter {
         let detail = Self.pretty(cleanInput)
         return ClaudeRequest(sessionID: sessionID, kind: kind, toolName: tool, summary: Self.toolLine(tool, cleanInput), detail: detail,
                              questions: questions, rawInput: input, canAlwaysAllow: suggestions != nil, responder: responder)
+    }
+
+    /// What a tool call means in words: "Editing CheckoutViewModel.swift", "Running npm test".
+    static func friendly(_ tool: String, _ input: [String: Any]) -> String {
+        func file() -> String { URL(fileURLWithPath: input["file_path"] as? String ?? input["path"] as? String ?? "").lastPathComponent }
+        switch tool {
+        case "Edit", "MultiEdit", "NotebookEdit": return String(localized: "Editing \(file())")
+        case "Write": return String(localized: "Writing \(file())")
+        case "Read": return String(localized: "Reading \(file())")
+        case "Bash": return String(localized: "Running \(clip(input["command"] as? String ?? "a command", 90))")
+        case "Grep": return String(localized: "Searching for \(clip(input["pattern"] as? String ?? "text", 60))")
+        case "Glob", "LS": return String(localized: "Finding files")
+        case "WebFetch": return String(localized: "Fetching \(URL(string: input["url"] as? String ?? "")?.host ?? "a page")")
+        case "WebSearch": return String(localized: "Searching the web for \(clip(input["query"] as? String ?? "", 60))")
+        case "Task", "Agent": return String(localized: "Running a subagent")
+        case "TodoWrite": return String(localized: "Updating its to-do list")
+        default: return tool.hasPrefix("mcp__") ? String(localized: "Using \(tool.split(separator: "_").last.map(String.init) ?? tool)") : tool
+        }
     }
 
     static func toolLine(_ tool: String, _ input: [String: Any]) -> String {
