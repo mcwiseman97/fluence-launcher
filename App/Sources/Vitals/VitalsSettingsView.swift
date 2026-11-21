@@ -65,7 +65,7 @@ struct VitalsSettingsView: View {
                 Toggle("Show percentage", isOn: $settings.showPercentage)
                     .disabled(settings.ring == .none)
             } header: { Text("Ring slot") } footer: {
-                Text(settings.shape == .rounded ? "The ring runs up one side, over the top and down the other; the bar is the line along the bottom." : "The ring fills clockwise from the top; the bar sits beside it.")
+                Text(settings.shape == .arc ? "An open ring with the percentage in the top gap; the bar is the short curve in the gap at the bottom." : "The ring fills clockwise from the top; the bar is the pill beside it.")
             }
 
             Section {

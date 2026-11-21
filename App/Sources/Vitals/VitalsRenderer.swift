@@ -45,7 +45,7 @@ enum VitalsRenderer {
         var badge: String?
         if s.showPercentage, let ringValue {
             let number = "\(Int((ringValue * 100).rounded()))"
-            if s.shape == .rounded { badge = number } else if text == nil { text = number + "%" }
+            if s.shape == .arc { badge = number } else if text == nil { text = number + "%" }
         }
         let status = s.colorMode == .status
         let custom = s.colorMode == .custom
@@ -66,12 +66,12 @@ enum VitalsRenderer {
         let headroom: CGFloat = spec.badge == nil ? 0 : 4
         let height: CGFloat = max(size, 16) + headroom
         let thickness = CGFloat(spec.thickness)
-        let rounded = spec.shape == .rounded
-        let barWidth: CGFloat = (spec.bar == .none || rounded) ? 0 : max(4, thickness * 2 + 1)
+        let rounded = spec.shape == .arc
+        let barWidth: CGFloat = (spec.bar == .none || rounded) ? 0 : max(5, thickness * 2.2)
         let gap: CGFloat = 4
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         let textWidth = spec.text.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) } ?? 0
-        var width = (rounded ? size * 1.0 : size) + 2
+        var width = size + 2
         if barWidth > 0 { width += gap + barWidth }
         if textWidth > 0 { width += gap + textWidth }
         let template = spec.colorMode == .menuBar
@@ -79,12 +79,12 @@ enum VitalsRenderer {
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            let ringRect = CGRect(x: 1, y: (height - headroom - size) / 2, width: rounded ? size * 1.0 : size, height: size)
+            let ringRect = CGRect(x: 1, y: (height - headroom - size) / 2, width: size, height: size)
             let center = CGPoint(x: ringRect.midX, y: ringRect.midY)
-            let track = ink.withAlphaComponent(0.28)
+            let track = ink.withAlphaComponent(0.34)
             if rounded {
-                drawFrame(context, rect: ringRect.insetBy(dx: thickness / 2, dy: thickness / 2), thickness: thickness, spec: spec,
-                          ringColor: template ? ink : spec.ringColor.color, barColor: template ? ink : spec.barColor.color, track: track)
+                drawArcMark(context, center: center, radius: size / 2 - thickness / 2, thickness: thickness, spec: spec,
+                            ringColor: template ? ink : spec.ringColor.color, barColor: template ? ink : spec.barColor.color, track: track)
             } else if spec.ring != .none {
                 drawRing(context, center: center, radius: size / 2 - thickness / 2, thickness: thickness, value: spec.ringValue,
                          style: spec.ringStyle, round: spec.roundness, tracks: spec.tracks, color: template ? ink : spec.ringColor.color, track: track)
@@ -101,12 +101,12 @@ enum VitalsRenderer {
                 label.draw(at: CGPoint(x: ringRect.midX - textSize.width / 2, y: top - textSize.height / 2 + 0.5),
                            withAttributes: [.font: badgeFont, .foregroundColor: ink])
             }
-            let glyphBox = (spec.ring == .none && !rounded) ? size * 0.78 : size * (rounded ? 0.46 : 0.52)
+            let glyphBox = spec.ring == .none ? size * 0.78 : size * 0.54
             drawCenter(spec, in: CGRect(x: center.x - glyphBox / 2, y: center.y - glyphBox / 2, width: glyphBox, height: glyphBox), ink: ink)
             var x = ringRect.maxX
             if barWidth > 0 {
                 x += gap
-                let barRect = CGRect(x: x, y: (height - size * 0.86) / 2, width: barWidth, height: size * 0.86)
+                let barRect = CGRect(x: x, y: (height - headroom - size * 0.96) / 2, width: barWidth, height: size * 0.96)
                 drawBar(context, rect: barRect, value: spec.barValue, fill: spec.barFill, round: spec.roundness,
                         tracks: spec.tracks, color: template ? ink : spec.barColor.color, track: track)
                 x = barRect.maxX
@@ -142,61 +142,69 @@ enum VitalsRenderer {
 
     // MARK: Parts
 
-    /// The rounded-square mark: the ring slot runs as an arch over the top and down both sides, the bar slot is the
-    /// line along the bottom.
-    private static func drawFrame(_ cg: CGContext, rect: CGRect, thickness: CGFloat, spec: VitalsSpec, ringColor: NSColor, barColor: NSColor, track: NSColor) {
+    /// The open-arc mark: the ring slot is a 270° arc open at the bottom, filling clockwise from its lower-left end;
+    /// the bar slot is a few short dashes curved along the gap at the bottom.
+    private static func drawArcMark(_ cg: CGContext, center: CGPoint, radius: CGFloat, thickness: CGFloat, spec: VitalsSpec,
+                                    ringColor: NSColor, barColor: NSColor, track: NSColor) {
         cg.saveGState()
         defer { cg.restoreGState() }
-        let cr = min(rect.width, rect.height) * 0.42
-        let gapY = thickness * 1.6 + 1
-        let archBottom = rect.minY + gapY
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: rect.minX, y: archBottom))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - cr))
-        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX + cr, y: rect.maxY), radius: cr)
-        path.addLine(to: CGPoint(x: rect.maxX - cr, y: rect.maxY))
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY - cr), radius: cr)
-        path.addLine(to: CGPoint(x: rect.maxX, y: archBottom))
-        let side = rect.maxY - cr - archBottom
-        let total = 2 * side + CGFloat.pi * cr + (rect.width - 2 * cr)
-        let round = spec.roundness > 0.5
-        cg.setLineWidth(thickness)
-        func span(_ a: CGFloat, _ b: CGFloat, _ color: NSColor, cap: CGLineCap) {
+        // Angles are clock degrees: 0 at 12 o'clock, growing clockwise.
+        func stroke(_ a: Double, _ b: Double, _ color: NSColor, cap: CGLineCap) {
             guard b > a else { return }
-            cg.saveGState()
             cg.setStrokeColor(color.cgColor)
             cg.setLineCap(cap)
-            cg.setLineDash(phase: -a, lengths: [b - a, total * 2])
-            cg.addPath(path)
+            cg.setLineWidth(thickness)
+            cg.addArc(center: center, radius: radius, startAngle: (90 - a) * .pi / 180, endAngle: (90 - b) * .pi / 180, clockwise: true)
             cg.strokePath()
-            cg.restoreGState()
         }
+        let capRound = spec.roundness > 0.5
+        // Start and end are pulled in by a cap's radius so round caps don't overshoot the ends.
+        let inset = capRound ? Double(thickness / 2 / radius) * 180 / .pi : 0
+        let start = 225.0, sweep = 270.0
         if spec.ring != .none {
-            let value = CGFloat(min(max(spec.ringValue, 0), 1))
-            if spec.tracks { span(0, total, track, cap: .butt) }
+            let value = min(max(spec.ringValue, 0), 1)
+            if spec.tracks { stroke(start + inset, start + sweep - inset, track, cap: capRound ? .round : .butt) }
+            let end = start + sweep * value
             switch spec.ringStyle {
             case .solid:
-                span(0, total * value, ringColor, cap: round ? .round : .butt)
+                if value > 0 { stroke(start + inset, max(start + inset + 0.5, end - inset), ringColor, cap: capRound ? .round : .butt) }
             case .gradient:
-                let steps = 24
-                for i in 0..<steps {
-                    let a = total * value * CGFloat(i) / CGFloat(steps), b = total * value * CGFloat(i + 1) / CGFloat(steps) + 0.3
-                    span(a, min(b, total * value), ringColor.withAlphaComponent(0.3 + 0.7 * CGFloat(i + 1) / CGFloat(steps)), cap: .butt)
+                let steps = 27
+                for i in 0..<steps where Double(i) / Double(steps) < value {
+                    let a = start + sweep * Double(i) / Double(steps)
+                    let b = min(start + sweep * Double(i + 1) / Double(steps) + 0.8, end)
+                    stroke(a, b, ringColor.withAlphaComponent(0.3 + 0.7 * CGFloat(i + 1) / CGFloat(steps)), cap: .butt)
                 }
             case .segmented:
-                let count = 10
-                let seg = total / CGFloat(count), gap = max(1.2, thickness * 0.8)
+                let count = 9
+                let seg = sweep / Double(count), gap = 6.0
                 for i in 0..<count {
-                    let on = (CGFloat(i) + 0.5) / CGFloat(count) <= value + 0.001
-                    if !on && !spec.tracks { continue }
-                    // The track is already drawn; only lit segments paint again, in color.
-                    if on { span(CGFloat(i) * seg + gap / 2, CGFloat(i + 1) * seg - gap / 2, ringColor, cap: .butt) }
+                    let on = (Double(i) + 0.5) / Double(count) <= value + 0.001
+                    stroke(start + Double(i) * seg + gap / 2, start + Double(i + 1) * seg - gap / 2, on ? ringColor : (spec.tracks ? track : .clear), cap: .butt)
                 }
             }
         }
         if spec.bar != .none {
-            let bar = CGRect(x: rect.minX + cr * 0.55, y: rect.minY, width: rect.width - cr * 1.1, height: thickness)
-            drawBar(cg, rect: bar, value: spec.barValue, fill: spec.barFill, round: spec.roundness, tracks: spec.tracks, color: barColor, track: track, horizontal: true)
+            // Three dashes, left to right, along the bottom gap (clock angles 215° down to 145°).
+            let count = 3
+            let from = 212.0, to = 148.0
+            let step = (from - to) / Double(count)
+            let gap = 7.0
+            let value = min(max(spec.barValue, 0), 1)
+            for i in 0..<count {
+                let a = from - Double(i + 1) * step + gap / 2, b = from - Double(i) * step - gap / 2
+                let lit: Double
+                switch spec.barFill {
+                case .snap: lit = value > 0 && Double(i) < ceil(value * Double(count) - 0.0001) ? 1 : 0
+                case .grow: lit = min(max(value * Double(count) - Double(i), 0), 1)
+                case .fade: lit = value >= (Double(i)) / Double(count) ? 0.3 + 0.7 * value : 0
+                }
+                if spec.tracks || lit > 0 { stroke(a, b, track, cap: capRound ? .round : .butt) }
+                if lit > 0 {
+                    if spec.barFill == .grow && lit < 1 { stroke(b - (b - a) * lit, b, barColor, cap: capRound ? .round : .butt) }
+                    else { stroke(a, b, barColor.withAlphaComponent(spec.barFill == .fade ? CGFloat(lit) : 1), cap: capRound ? .round : .butt) }
+                }
+            }
         }
     }
 

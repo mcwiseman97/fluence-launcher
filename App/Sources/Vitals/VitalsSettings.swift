@@ -39,9 +39,9 @@ enum VitalsCenter: String, CaseIterable, Identifiable {
 }
 
 enum VitalsShape: String, CaseIterable, Identifiable {
-    case rounded, circle
+    case circle, arc
     var id: String { rawValue }
-    var title: String { self == .rounded ? "Rounded" : "Circle" }
+    var title: String { self == .circle ? "Ring + bar" : "Open arc" }
 }
 
 enum VitalsRingStyle: String, CaseIterable, Identifiable {
@@ -184,13 +184,13 @@ final class VitalsSettings {
         func n(_ k: String, _ f: Double) -> Double { d.object(forKey: "vitals." + k) as? Double ?? f }
         enabled = b("enabled", true)
         ring = s("ring").flatMap(VitalsMetric.init) ?? .battery
-        shape = s("shape").flatMap(VitalsShape.init) ?? .rounded
+        shape = s("shape").flatMap(VitalsShape.init) ?? .circle
         ringStyle = s("ringStyle").flatMap(VitalsRingStyle.init) ?? .solid
         showPercentage = b("percent", false)
         center = s("center").flatMap(VitalsCenter.init) ?? .bluetooth
         bar = s("bar").flatMap(VitalsMetric.init) ?? .wifi
         barFill = s("barFill").flatMap(VitalsBarFill.init) ?? .grow
-        thickness = n("thickness", 2)
+        thickness = n("thickness", 2.5)
         iconSize = n("size", 20)
         roundness = n("roundness", 1)
         showTracks = b("tracks", true)
