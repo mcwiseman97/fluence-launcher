@@ -249,10 +249,11 @@ struct NotchPeekView: View {
     private let hub = NotchServicesHub.shared
     private let weather = WeatherService.shared
     private let center = NotchActivityCenter.shared
+    private let claude = ClaudeAgentCenter.shared
 
     /// Whether the peek shows something live (a call, a build, the track) rather than the clock-and-weather summary.
     @MainActor static var showsLiveContent: Bool {
-        if NotchActivityCenter.shared.call != nil { return true }
+        if NotchActivityCenter.shared.call != nil || ClaudeAgentCenter.shared.peekRequest != nil { return true }
         let media = NowPlayingService.shared
         return showsTrack
     }
@@ -279,6 +280,8 @@ struct NotchPeekView: View {
                     NotchIconButton(symbol: "phone.fill", label: String(localized: "Accept"), size: 34, tint: .green, filled: true,
                                     identifier: "peek-call-accept") { NotificationHub.shared.respondToCall(accept: true) }
                 }
+            } else if let request = claude.peekRequest {
+                ClaudePeekRow(request: request)
             } else if Self.showsTrack, let track = media.track {
                 HStack(spacing: 10) {
                     NotchArtwork(size: 34, corner: 7)

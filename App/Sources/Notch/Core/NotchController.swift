@@ -291,7 +291,7 @@ final class NotchController {
 
     /// A call starts: drop the strip down so Accept and Decline are one click away. It ends: fold back up.
     func callChanged() {
-        if NotchActivityCenter.shared.call != nil {
+        if NotchActivityCenter.shared.call != nil || (ClaudeAgentCenter.shared.peekRequest != nil && !isSnoozed) {
             if presentation == .collapsed { setPresentation(.peek) }
         } else if presentation == .peek, activeRect(for: .peek, margin: 10)?.contains(NSEvent.mouseLocation) != true {
             setPresentation(.collapsed)
@@ -438,7 +438,7 @@ final class NotchController {
             beginHover()
         case .peek:
             guard let zone = activeRect(for: .peek, margin: 10) else { return }
-            if !zone.contains(point), NotchActivityCenter.shared.call == nil { hoverTask?.cancel(); setPresentation(.collapsed) }
+            if !zone.contains(point), NotchActivityCenter.shared.call == nil, ClaudeAgentCenter.shared.peekRequest == nil { hoverTask?.cancel(); setPresentation(.collapsed) }
         case .expanded:
             guard prefs.collapseWhenPointerLeaves, !keepsOpen, !isEditing, !menuOpen, let zone = activeRect(for: .expanded, margin: 28) else { return }
             if zone.contains(point) { pointerVisitedDashboard = true; leaveTask?.cancel(); leaveTask = nil; return }

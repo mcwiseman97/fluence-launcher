@@ -144,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ClaudeHookServer.shared.stop()
         WatchEngine.shared.saveNow()
         if CanvasStore.shared.loaded { CanvasStore.shared.saveNow() }
         if JournalController.isLoaded { JournalController.shared.flush() }
@@ -305,6 +306,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CaffeineService.shared.launch()
         BarberService.shared.launch()
         NotchDisplays.start()
+        if ClaudeAgentSettings.shared.enabled { try? ClaudeHooksInstaller.install() }
+        ClaudeAgentCenter.shared.apply()
         // Paper's color scheme is applied once launch has finished: forcing an appearance earlier makes the Bluetooth
         // permission check inside the notch's start-up abort the app.
         DispatchQueue.main.async { MainActor.assumeIsolated { ThemeAppearance.apply() } }

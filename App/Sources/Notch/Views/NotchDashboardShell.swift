@@ -144,6 +144,7 @@ struct NotchDashboardShell: View {
         case .wallhaven: NotchWallhavenView()
         case .jarvis: NotchJarvisView()
         case .canvas: NotchCanvasView()
+        case .claude: NotchClaudeView()
         }
     }
 }
