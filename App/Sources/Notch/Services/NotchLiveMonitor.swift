@@ -136,6 +136,8 @@ final class NotchLiveMonitor {
     }
 
     private func volumeChanged() {
+        // The trackpad slider shows its own level bar; reading the volume back for every step would hold it up.
+        if EdgeSliderService.shared.isAdjusting { return }
         let volume = SystemLevels.volume ?? 0
         let muted = HAL.isOutputMuted() ?? false
         defer { lastVolume = volume; lastMuted = muted }

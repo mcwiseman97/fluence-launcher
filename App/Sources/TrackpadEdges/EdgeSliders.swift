@@ -83,11 +83,26 @@ enum SystemLevels {
         }
     }
 
+    private static let writer = DispatchQueue(label: "fluence.levels", qos: .userInteractive)
+    private static let pending = NSLock()
+    nonisolated(unsafe) private static var latest: [EdgeAction: Double] = [:]
+
+    /// Writes happen off the main thread and only the newest value is kept, so a fast slide never queues up.
     static func set(_ value: Double, for action: EdgeAction) {
-        switch action {
-        case .none: break
-        case .volume: volume = value
-        case .brightness: brightness = value
+        guard action != .none else { return }
+        pending.lock()
+        let idle = latest.isEmpty
+        latest[action] = value
+        pending.unlock()
+        guard idle else { return }
+        writer.async {
+            while true {
+                pending.lock()
+                guard let (key, next) = latest.first else { pending.unlock(); return }
+                latest[key] = nil
+                pending.unlock()
+                if key == .volume { volume = next } else { brightness = next }
+            }
         }
     }
 }
@@ -155,6 +170,7 @@ final class EdgeSliderService {
     static let enabledKey = "edgeSlidersEnabled"
     static let topKey = "edgeSliderTop", bottomKey = "edgeSliderBottom"
     static let bandKey = "edgeSliderBand", sensitivityKey = "edgeSliderSensitivity"
+    static let hapticsKey = "edgeSliderHaptics"
 
     private(set) var isRunning = false
     /// False when the trackpad's touches can't be read on this Mac.
@@ -166,6 +182,24 @@ final class EdgeSliderService {
     @ObservationIgnored private var startLevel = 0.0
     @ObservationIgnored private var pointerHeld = false
     @ObservationIgnored private var hud: LevelHUD?
+    @ObservationIgnored private var lastDetent = 0
+    @ObservationIgnored private var atEnd = false
+
+    /// True while a slide is changing a level; other watchers of the volume stay quiet meanwhile.
+    var isAdjusting: Bool { action != .none }
+    var hapticsEnabled: Bool { UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true }
+    /// A tap on the trackpad for each 1/32 step of the level, and a firmer one on reaching the minimum or maximum.
+    private func tick(_ level: Double) {
+        guard hapticsEnabled else { return }
+        let detent = Int((level * 32).rounded())
+        let end = level <= 0 || level >= 1
+        defer { lastDetent = detent; atEnd = end }
+        if end, !atEnd {
+            TrackpadTouches.shared.tap(strong: true)
+        } else if detent != lastDetent, !end {
+            TrackpadTouches.shared.tap(strong: false)
+        }
+    }
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     var topAction: EdgeAction { EdgeAction(rawValue: UserDefaults.standard.string(forKey: Self.topKey) ?? "") ?? .brightness }
@@ -206,6 +240,8 @@ final class EdgeSliderService {
             guard wanted != .none, let level = SystemLevels.level(for: wanted) else { action = .none; return }
             action = wanted
             startLevel = level
+            lastDetent = Int((level * 32).rounded())
+            atEnd = level <= 0 || level >= 1
             // The pointer stays where it is while the finger slides, instead of running across the screen.
             CGAssociateMouseAndMouseCursorPosition(0)
             pointerHeld = true
@@ -214,6 +250,7 @@ final class EdgeSliderService {
             guard action != .none else { return }
             let level = min(max(startLevel + travel * sensitivity, 0), 1)
             SystemLevels.set(level, for: action)
+            tick(level)
             show(level)
         case .ended:
             release()
@@ -362,6 +399,7 @@ struct EdgeSliderSettings: View {
     @AppStorage(EdgeSliderService.bottomKey) private var bottom = EdgeAction.volume.rawValue
     @AppStorage(EdgeSliderService.bandKey) private var band = 0.10
     @AppStorage(EdgeSliderService.sensitivityKey) private var sensitivity = 1.3
+    @AppStorage(EdgeSliderService.hapticsKey) private var haptics = true
     @State private var service = EdgeSliderService.shared
 
     var body: some View {
@@ -405,10 +443,12 @@ struct EdgeSliderSettings: View {
                     Slider(value: $sensitivity, in: 0.5...3).accessibilityIdentifier("edges-sensitivity")
                     Text(String(format: "%.1f×", sensitivity)).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                 }
+                Toggle("Haptic feedback while sliding", isOn: $haptics)
+                    .accessibilityIdentifier("edges-haptics")
             } header: {
                 Text("Feel")
             } footer: {
-                Text("Edge width is how much of the trackpad's height counts as the edge. At 1×, sliding the full width of the trackpad covers the whole range. Brightness applies to the built-in display.")
+                Text("Edge width is how much of the trackpad's height counts as the edge. At 1×, sliding the full width of the trackpad covers the whole range. Brightness applies to the built-in display. Haptics tap at each step and more firmly at the minimum and maximum.")
             }
         }
         .formStyle(.settingsPage)

@@ -41,7 +41,7 @@ struct SettingsGroup {
 enum SettingsRegistry {
     /// The built-in pages, then one page per tool (from `ToolRegistry`), placed into `groups`.
     static var panes: [SettingsPane] {
-        let all = [.general, .appearance, .shortcuts, .gestures, .radial, .appsAndSearch, .fluenceDock, .dockBar, .notch, .extensions, .extensionStore]
+        let all = [.general, .appearance, .shortcuts, .gestures, .radial, .appsAndSearch, .fluenceDock, .dockBar, .notch, .vitals, .extensions, .extensionStore]
             + ToolRegistry.tools.filter(\.hasSettingsPage).map(\.settingsPane) + [.barber, .finderCut, .quitOnClose, .dmgInstall, .smoothScroll, .trackpadEdges, .swipePad]
             + [.scripts, .backup, .performance, .crashLogs, .about]
         var placed: [SettingsPane] = []
@@ -69,7 +69,7 @@ enum SettingsRegistry {
         SettingsGroup(title: "Shortcuts & Input", summary: "Keys, gestures and trackpad or mouse behavior that start things.",
                       ids: ["shortcuts", "gestures", "radial", "trackpad-edges", "swipe-pad", "smooth-scroll"]),
         SettingsGroup(title: "Dock & Notch", summary: "Surfaces that live at the edge of the screen.",
-                      ids: ["fluence-dock", "dock-bar", "notch"]),
+                      ids: ["fluence-dock", "dock-bar", "notch", "vitals"]),
         SettingsGroup(title: "Windows & Screen", summary: "Arrange windows and displays, capture and read the screen.",
                       ids: ["tool-windows", "tool-window-switcher", "tool-window-layouts", "tool-displays", "tool-screenshot", "tool-text-grab", "tool-color-picker", "tool-hop"]),
         SettingsGroup(title: "Write & Clipboard", summary: "Text, notes and things you copy, save or send.",
@@ -101,6 +101,7 @@ enum SettingsRegistry {
         "apps": ["applications", "hidden apps", "excluded folders", "index", "history", "favorites", "spotlight"],
         "fluence-dock": ["profiles", "scenes", "displays"],
         "dock-bar": ["widgets"],
+        "vitals": ["battery", "wifi", "wi-fi", "bluetooth", "airpods", "ring", "menu bar", "status", "control center", "volume", "cpu", "memory"],
         "notch": ["media", "calendar", "to-do", "focus", "wellness"],
         "scripts": ["shell", "terminal", "commands"],
         "extensions": ["plugins", "install"],
