@@ -100,6 +100,10 @@ targets:
       - path: App/Resources/SwipePad
         type: folder
         buildPhase: resources
+      # Key sounds: Mechvibes' MIT-licensed switch recordings, repacked small (see ATTRIBUTION.md inside).
+      - path: App/Resources/KeySounds
+        type: folder
+        buildPhase: resources
       # Fluence Notch's screen page: KaTeX and marked (both MIT), run offline to render answers with formulas.
       - path: App/Resources/ScreenMath
         type: folder
@@ -203,3 +207,13 @@ targets:
         DEVELOPMENT_TEAM: UHNE73C76E
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
+
+schemes:
+  Fluence Launcher:
+    build:
+      targets:
+        Fluence Launcher: all
+    run:
+      config: Debug
+    archive:
+      config: Release

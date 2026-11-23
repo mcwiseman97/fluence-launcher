@@ -291,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
         LiveRates.shared.start()
+        KeySounds.shared.sync()
         DragSnap.shared.sync()
         DisplayLayouts.shared.sync()
         AppearanceSchedule.shared.sync()
@@ -328,6 +329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
         }
         // Test runs: `--capture-probe` takes each kind of picture and logs its size, without saving or copying anything.
+        // Test runs: `--keysounds-selftest <file>` checks every key-sound profile and the engine, and writes what it found.
+        if let index = CommandLine.arguments.firstIndex(of: "--keysounds-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            let report = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { KeySounds.shared.selfTest(report: report) } }
+        }
         if CommandLine.arguments.contains("--capture-probe") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 Task { @MainActor in

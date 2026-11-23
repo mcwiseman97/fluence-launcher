@@ -331,6 +331,75 @@ private struct SmoothScrollSwitchRow: View {
     }
 }
 
+private struct KeySoundsSwitchRow: View {
+    @State private var sounds = KeySounds.shared
+    var body: some View {
+        VStack(spacing: 0) {
+            FeatureRowChrome(symbol: "keyboard", title: "Mechanical keyboard sounds", id: "menubar-switch-keysounds",
+                             isOn: Binding(get: { sounds.enabled }, set: { sounds.enabled = $0 }))
+            if sounds.enabled {
+                if sounds.needsPermission {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Key sounds need Accessibility access to hear your keys. Allow Fluence Launcher in System Settings → Privacy & Security → Accessibility; this turns on by itself once it is allowed.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open Accessibility settings…") { sounds.requestPermission() }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("menubar-keysounds-allow")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+                } else if sounds.failed {
+                    Text("The sound files could not be loaded.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.bottom, 10)
+                } else {
+                    controls
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Text("Switch").font(.system(size: 12)).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Picker("Switch", selection: Binding(get: { sounds.profile }, set: { sounds.profile = $0 })) {
+                    ForEach(KeySounds.profiles) { profile in
+                        Text("\(profile.name) · \(profile.blurb)").tag(profile.id)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityIdentifier("menubar-keysounds-profile")
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+                Slider(value: Binding(get: { sounds.volume }, set: { sounds.volume = $0 }), in: 0...1) { editing in
+                    if !editing { sounds.preview() }
+                }
+                .controlSize(.small)
+                .accessibilityLabel("Key sound volume")
+                .accessibilityIdentifier("menubar-keysounds-volume")
+                Image(systemName: "speaker.wave.3.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 16) {
+                Toggle("Key release", isOn: Binding(get: { sounds.release }, set: { sounds.release = $0 }))
+                    .accessibilityIdentifier("menubar-keysounds-release")
+                Toggle("Natural variation", isOn: Binding(get: { sounds.variety }, set: { sounds.variety = $0 }))
+                    .accessibilityIdentifier("menubar-keysounds-variety")
+                Spacer(minLength: 0)
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .font(.system(size: 12))
+        }
+        .padding(.horizontal, 12).padding(.bottom, 10)
+    }
+}
+
 private struct FluenceDockSwitchRow: View {
     @AppStorage(FluenceDockController.enabledKey) private var fluence = false
     var body: some View {
@@ -386,6 +455,8 @@ private struct FeaturesTab: View {
             },
             FeatureSwitch(id: "notch", symbol: "rectangle.topthird.inset.filled", title: "Fluence Notch",
                           keywords: ["notch", "media", "calendar", "live activities"]) { AnyView(NotchSwitchRow()) },
+            FeatureSwitch(id: "key-sounds", symbol: "keyboard", title: "Mechanical keyboard sounds",
+                          keywords: ["klack", "typing", "click", "clack", "switch", "sound", "keyboard"]) { AnyView(KeySoundsSwitchRow()) },
             FeatureSwitch(id: "fluence-dock", symbol: "dock.arrow.up.rectangle", title: "Fluence Dock",
                           keywords: ["dock", "macos dock"]) { AnyView(FluenceDockSwitchRow()) },
             FeatureSwitch(id: "barber", symbol: "scissors", title: "Hide menu bar icons (Barber)",
