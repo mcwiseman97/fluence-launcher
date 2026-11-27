@@ -26,10 +26,14 @@ enum NotchPlayerSource: Hashable, Identifiable {
 
     /// Players that can be read and controlled directly, with their own scripting.
     static let appleMusic = "com.apple.Music"
+    /// The menu bar Apple Music player. It has no scripting, so it is read and controlled through macOS's Now Playing.
+    /// The notch follows it unless another source is picked.
+    static let musicPop = "com.bendansby.musicpop"
     static let spotify = "com.spotify.client"
 
     /// Players worth offering by name when they are installed.
     static let knownPlayers: [(bundle: String, name: String, symbol: String)] = [
+        (musicPop, "MusicPop", "music.note.list"),
         ("com.apple.Music", "Apple Music", "music.note"),
         ("com.spotify.client", "Spotify", "waveform"),
         ("tv.plex.desktop", "Plex", "play.rectangle.fill"),

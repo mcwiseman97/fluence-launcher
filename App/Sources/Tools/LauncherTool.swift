@@ -35,12 +35,6 @@ struct LauncherTool: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
     var aliases: [String] { [title] + keywords }
-    /// What the main list matches: the tool's names, plus the alias the user gave it.
-    @MainActor var searchAliases: [String] {
-        guard listedInSearch else { return [] }
-        let own = ShortcutStore.shared.alias(for: id)
-        return aliases + (own.isEmpty ? [] : [own])
-    }
     var route: LauncherRoute { .tool(id) }
 
     @MainActor var settingsPane: SettingsPane {
@@ -61,7 +55,8 @@ final class ToolSettings {
     static let shared = ToolSettings()
     private static let key = "toolEnabled"
 
-    private var overrides: [String: Bool]
+    /// Switches the user has changed from their defaults.
+    private(set) var overrides: [String: Bool]
     /// Called after a tool is switched, so background services can start or stop.
     @ObservationIgnored var onChange: ((String, Bool) -> Void)?
 
@@ -98,6 +93,7 @@ enum ToolRegistry {
         set(.wide, ["wd-demos"])
         set(.document, ["markdown"])
         set(.columns, ["clipboard"])
+        set(.medium, ["keys"])
         set(.slight, ["notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
         return sizes
     }()
@@ -108,7 +104,7 @@ enum ToolRegistry {
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .reader, .canvas,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .keys, .keysWindow, .reader, .canvas,
         .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON, .wdDemos,
     ]
 

@@ -97,21 +97,33 @@ final class NowPlayingService {
         }
     }
 
-    var artwork: NSImage? { usesDirectPlayer ? DirectPlayerService.shared.artwork : systemArtwork }
-    var palette: ArtworkPalette { usesDirectPlayer ? DirectPlayerService.shared.palette : systemPalette }
+    var artwork: NSImage? { showsDirectTrack ? DirectPlayerService.shared.artwork : systemArtwork }
+    var palette: ArtworkPalette { showsDirectTrack ? DirectPlayerService.shared.palette : systemPalette }
 
     private var usesDirectPlayer: Bool { DirectPlayerService.shared.isAttached }
 
-    /// The track the notch shows for the chosen source.
+    /// Whether the shown track is the direct reader's (Apple Music or Spotify scripting) rather than macOS's.
+    private var showsDirectTrack: Bool {
+        guard usesDirectPlayer, let shown = track, let direct = DirectPlayerService.shared.track else { return false }
+        return shown == direct
+    }
+
+    /// The track the notch shows for the chosen source. A pinned source that has nothing to show doesn't hide what
+    /// macOS says is playing right now (a menu bar player such as MusicPop, say): the notch follows that instead.
     var track: NowPlayingTrack? {
         switch source {
         case .automatic: return autoTrack
-        case .lofi: return lofiTrack
+        case .lofi:
+            if let lofiTrack, lofiTrack.isPlaying { return lofiTrack }
+            if let systemTrack, systemTrack.isPlaying { return systemTrack }
+            return lofiTrack
         case .app(let bundle):
-            if usesDirectPlayer { return DirectPlayerService.shared.track }
+            if usesDirectPlayer, let direct = DirectPlayerService.shared.track, direct.isPlaying { return direct }
             // Other players are shown only while macOS reports them as the one playing.
-            if let systemTrack, systemTrack.bundleID == bundle { return systemTrack }
-            return nil
+            if !usesDirectPlayer, let systemTrack, systemTrack.bundleID == bundle { return systemTrack }
+            if let systemTrack, systemTrack.isPlaying, systemTrack.bundleID != bundle { return systemTrack }
+            if let lofiTrack, lofiTrack.isPlaying { return lofiTrack }
+            return usesDirectPlayer ? DirectPlayerService.shared.track : lofiTrack
         }
     }
 
@@ -126,13 +138,8 @@ final class NowPlayingService {
 
     /// What the system is playing, or Lofi when only Lofi is.
     private var autoTrack: NowPlayingTrack? {
-        let lofi = LofiPlayer.shared
-        if let systemTrack, systemTrack.isPlaying || !lofi.isPlaying { return systemTrack }
-        guard lofi.isPlaying || lofi.elapsed > 0, lofi.tracks.indices.contains(lofi.index) else { return systemTrack }
-        let song = lofi.tracks[lofi.index]
-        return NowPlayingTrack(title: song.title, artist: song.artist, album: "Fluence Lofi", duration: lofi.duration,
-                               elapsedAtStamp: lofi.elapsed, stamp: Date(), rate: 1, isPlaying: lofi.isPlaying,
-                               bundleID: Bundle.main.bundleIdentifier, pid: getpid(), artworkID: nil, source: .lofi)
+        if let systemTrack, systemTrack.isPlaying || !LofiPlayer.shared.isPlaying { return systemTrack }
+        return lofiTrack ?? systemTrack
     }
 
     var isPlaying: Bool { track?.isPlaying ?? false }
@@ -325,7 +332,7 @@ final class NowPlayingService {
     // MARK: Control
 
     func send(_ command: Command) {
-        if usesDirectPlayer {
+        if showsDirectTrack {
             let direct = DirectPlayerService.shared
             switch command {
             case .togglePlayPause, .play, .pause, .stop: direct.togglePlayPause()
@@ -364,7 +371,7 @@ final class NowPlayingService {
         guard let track else { return }
         let seconds = max(0, min(fraction, 1)) * track.duration
         if track.source == .lofi { LofiPlayer.shared.seek(to: fraction); return }
-        if usesDirectPlayer { DirectPlayerService.shared.seek(to: seconds); return }
+        if showsDirectTrack { DirectPlayerService.shared.seek(to: seconds); return }
         write(String(format: "seek %.2f\n", seconds))
         var moved = track
         moved.elapsedAtStamp = seconds

@@ -166,7 +166,7 @@ struct MenuBarPanelView: View {
 
     /// What is on right now, in a few words: which dock, whether the Mac is being kept awake, and the battery.
     private var statusLine: String {
-        var parts = [FluenceDockController.shared.isEnabled ? "Fluence Dock" : "macOS Dock"]
+        var parts = [(FDController.shared.isEnabled || FluenceDockController.shared.isEnabled) ? "Fluence Dock" : "macOS Dock"]
         if CaffeineService.shared.isActive { parts.append("Awake") }
         let battery = BatteryModel.shared.reading
         if battery.present { parts.append("\(battery.percent)%\(battery.charging ? " charging" : "")") }
@@ -400,11 +400,11 @@ private struct KeySoundsSwitchRow: View {
     }
 }
 
+/// The menu bar switch drives the new Fluence Dock (the earlier dock is retired and never runs beside it).
 private struct FluenceDockSwitchRow: View {
-    @AppStorage(FluenceDockController.enabledKey) private var fluence = false
     var body: some View {
-        FeatureRowChrome(symbol: "dock.arrow.up.rectangle", title: "Fluence Dock", id: "menubar-switch-fluencedock", isOn: $fluence)
-            .onChange(of: fluence) { _, _ in FluenceDockController.shared.apply() }
+        let on = Binding(get: { FDStore.shared.s.enabled }, set: { FDController.shared.setEnabled($0) })
+        FeatureRowChrome(symbol: "dock.arrow.up.rectangle", title: "Fluence Dock", id: "menubar-switch-fluencedock", isOn: on)
     }
 }
 

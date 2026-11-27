@@ -95,7 +95,7 @@ enum SettingsRegistry {
         "shortcuts": ["hotkey", "hyper key", "caps lock", "alias", "launcher shortcut", "spotlight"],
         "gestures": ["draw", "shape", "command key"],
         "radial": ["ring", "pie menu", "four finger", "flick"],
-        "trackpad-edges": ["volume", "brightness", "slider"],
+        "trackpad-edges": ["volume", "brightness", "slider", "keyboard backlight", "corner", "mute", "double press"],
         "swipe-pad": ["swipe typing", "keyboard", "trackpad"],
         "smooth-scroll": ["mouse wheel", "scrolling"],
         "apps": ["applications", "hidden apps", "excluded folders", "index", "history", "favorites", "spotlight"],

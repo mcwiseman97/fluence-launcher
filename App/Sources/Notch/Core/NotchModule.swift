@@ -26,7 +26,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: "Wallhaven"
         case .jarvis: "Jarvis"
         case .canvas: "Canvas"
-        case .claude: "Claude"
+        case .claude: "Agents"
         }
     }
 
@@ -50,7 +50,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: String(localized: "Wallhaven")
         case .jarvis: String(localized: "Jarvis")
         case .canvas: String(localized: "Canvas")
-        case .claude: String(localized: "Claude")
+        case .claude: String(localized: "Agents")
         }
     }
 
@@ -74,7 +74,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: String(localized: "Browse Wallhaven and set a wallpaper on every display")
         case .jarvis: String(localized: "Ask Jarvis about the screen or window in front, by typing or speaking")
         case .canvas: String(localized: "Your next deadline, what is due today and anything missing, from your saved Canvas data")
-        case .claude: String(localized: "What Claude Code is working on, with Allow and Deny when it needs you")
+        case .claude: String(localized: "Claude, Codex and Cursor sessions, with Allow and Deny when Claude needs you")
         }
     }
 
@@ -97,7 +97,7 @@ enum NotchModuleID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .wallhaven: "photo.on.rectangle.angled"
         case .jarvis: "sparkle.magnifyingglass"
         case .canvas: "graduationcap.fill"
-        case .claude: "sparkle"
+        case .claude: "sparkles"
         }
     }
 

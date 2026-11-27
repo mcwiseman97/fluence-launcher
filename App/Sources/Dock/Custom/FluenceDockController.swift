@@ -245,6 +245,8 @@ final class FluenceDockController {
 
     /// Makes the docks match the setting. Safe to call at any time.
     func apply() {
+        // The new Fluence Dock replaces this one: both never run together (each would hide the macOS Dock and magnify).
+        if isEnabled, FDController.shared.isEnabled { UserDefaults.standard.set(false, forKey: Self.enabledKey) }
         FeatureMeter.shared.time(.fluenceDock) {
             if isEnabled {
                 if !started {

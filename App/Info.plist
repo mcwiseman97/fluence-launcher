@@ -66,6 +66,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Fluence Launcher asks Finder which folder is open, so files you cut with ⌘X can be moved there with ⌘V, and asks Finder to empty the Trash from the Fluence Dock. Fluence Notch asks Music or Spotify what is playing and sends play, pause and skip when you choose one as its source.</string>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Fluence Launcher captures application audio so the Audio Matrix dock widget can control each app's volume and output, and so Fluence Notch's visualizer can follow the music that is playing. Audio is never recorded or saved.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
@@ -86,6 +88,8 @@
 	<string>Fluence Launcher shows the reminders due soon when you open it, and lets you add, edit and complete them without opening the Reminders app.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Fluence Launcher turns what you say to Jarvis into text using Apple's on-device speech recognition.</string>
+	<key>OSAScriptingDefinition</key>
+	<string>FluenceDock.sdef</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

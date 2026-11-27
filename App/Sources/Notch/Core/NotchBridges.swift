@@ -301,15 +301,16 @@ final class NotchAppsBridge: NotchAppsSource {
 
     func notchFrequentApps(limit: Int) -> [AppEntry] {
         guard let usage = AppDelegate.shared?.usage else { return [] }
-        let counts = usage.snapshot.launchCounts
+        let history = usage.snapshot.frecency
+        let now = Date.now
         return notchApps
-            .filter { (counts[$0.launcherID] ?? 0) > 0 || usage.isFavorite($0.launcherID) }
+            .filter { history[$0.launcherID] != nil || usage.isFavorite($0.launcherID) }
+            .map { (app: $0, favorite: usage.isFavorite($0.launcherID), used: history[$0.launcherID]?.value(at: now) ?? 0) }
             .sorted {
-                let a = (usage.isFavorite($0.launcherID) ? 10_000 : 0) + (counts[$0.launcherID] ?? 0)
-                let b = (usage.isFavorite($1.launcherID) ? 10_000 : 0) + (counts[$1.launcherID] ?? 0)
-                return a != b ? a > b : $0.name < $1.name
+                if $0.favorite != $1.favorite { return $0.favorite }
+                return $0.used != $1.used ? $0.used > $1.used : $0.app.name < $1.app.name
             }
-            .prefix(limit).map { $0 }
+            .prefix(limit).map(\.app)
     }
 }
 

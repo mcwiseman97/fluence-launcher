@@ -194,9 +194,12 @@ enum ActionsTarget: Equatable {
     case clipboard(UUID)
     /// An answer from the calculator row.
     case calculation(InlineResult)
+    /// A starred tool, command or script in the favorites ribbon.
+    case favorite(id: String, title: String)
 
     var title: String {
         switch self {
+        case .favorite(_, let title): title
         case .calculation(let result): result.display
         case .clipboard: "Clipboard item"
         case .launcher: "Fluence Launcher"
@@ -226,6 +229,10 @@ enum ActionsTarget: Equatable {
         case .clipboard(let id):
             ClipboardActions.entry(id).map(ClipboardActions.menu(for:)) ?? []
         case .calculation: CalculationAction.menu
+        case .favorite:
+            [MenuAction(id: "open", title: "Open", symbol: "arrow.up.forward.app", chip: "↩"),
+             MenuAction(id: "unstar", title: "Remove from Favorites", symbol: "star.slash", chip: "⌘D",
+                        shortcut: KeyboardShortcut("d", modifiers: .command))]
         }
     }
 }
@@ -527,6 +534,9 @@ struct AppActionRunner {
             CalculatorHistory.record(result)
             if action == .paste { _ = ClipboardActions.sendPasteKeystroke() }
             dismiss()
+        case .favorite(let id, _):
+            navigation.actionsTarget = nil
+            if action.id == "unstar" { usage.toggleFavorite(id) } else if action.id == "open" { navigation.openFavoriteRequest = id }
         case .launcher:
             guard let action = LauncherAction(rawValue: action.id) else { return }
             navigation.actionsTarget = nil

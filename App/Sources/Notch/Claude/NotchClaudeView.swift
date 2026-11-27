@@ -56,7 +56,7 @@ struct ClaudePeekRow: View {
     }
 }
 
-/// The Claude page: every session Claude Code reports, and the requests waiting on you.
+/// The Agents page: every Claude, Codex and Cursor session, and the requests waiting on you.
 struct NotchClaudeView: View {
     private let center = ClaudeAgentCenter.shared
     private let settings = ClaudeAgentSettings.shared
@@ -93,6 +93,7 @@ struct NotchClaudeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("notch-claude")
+        .task { await center.refreshExternal() }
     }
 
     private var active: [ClaudeSession] { center.sessions.filter { $0.state != .finished } }
@@ -100,8 +101,8 @@ struct NotchClaudeView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary.opacity(0.8))
-            Text("Claude Code").font(.system(size: 16, weight: .bold, design: .rounded))
+            Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary.opacity(0.8))
+            Text("Agents").font(.system(size: 16, weight: .bold, design: .rounded))
             HStack(spacing: 5) {
                 Circle().fill(active.isEmpty ? Color.gray : Color.green).frame(width: 7, height: 7)
                 Text(active.isEmpty ? "Idle" : "\(active.count) active").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(active.isEmpty ? Color.primary.opacity(0.5) : Color.green)
@@ -143,24 +144,39 @@ struct NotchClaudeView: View {
         }
     }
 
+    private static func agentTint(_ agent: AgentKind) -> Color {
+        switch agent {
+        case .claude: claudeTint
+        case .codex: Color(red: 0.36, green: 0.82, blue: 0.70)
+        case .cursor: Color(red: 0.62, green: 0.68, blue: 1.0)
+        }
+    }
+
     private func row(_ session: ClaudeSession) -> some View {
         let live = session.state != .finished
         let dot: Color = session.state == .working ? .green : (session.state == .finished ? .gray : .orange)
+        let tint = Self.agentTint(session.agent)
+        let status = subline(session)
         return VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
                 ZStack(alignment: .bottomTrailing) {
-                    Image(systemName: session.state == .working ? (session.recent.last.map { Self.toolSymbol($0.tool) } ?? "sparkle") : "terminal.fill")
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.primary.opacity(live ? 0.9 : 0.5))
+                    Image(systemName: session.state == .working ? (session.recent.last.map { Self.toolSymbol($0.tool) } ?? session.agent.symbol) : session.agent.symbol)
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(tint.opacity(live ? 1 : 0.7))
                         .symbolEffect(.variableColor.iterative, isActive: session.state == .working)
                         .frame(width: 38, height: 38)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.1)))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.14)))
                     Circle().fill(dot).frame(width: 9, height: 9).overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5)).offset(x: 2, y: 2)
                         .symbolEffect(.pulse, isActive: session.state == .needsApproval)
                 }
                 VStack(alignment: .leading, spacing: 3) {
+                    Text(session.displayTitle)
+                        .font(.system(size: 13.5, weight: .bold)).foregroundStyle(.primary.opacity(live ? 1 : 0.8)).lineLimit(1)
                     HStack(spacing: 6) {
-                        Text(session.project).font(.system(size: 14.5, weight: .bold)).lineLimit(1).layoutPriority(2)
-                        statusPill(session.state)
+                        pill(session.agent.name, tint).fixedSize()
+                        statusPill(session.state).fixedSize()
+                        if session.project != session.agent.name, session.project != session.displayTitle {
+                            Text(session.project).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.7)).lineLimit(1)
+                        }
                         if let model = session.model { pill(Self.modelName(model), modelTint(model)) }
                         if let mode = session.mode, mode != "default" { pill(Self.modeName(mode), .yellow, filled: false) }
                         if let branch = session.branch {
@@ -171,9 +187,9 @@ struct NotchClaudeView: View {
                             .foregroundStyle(.primary.opacity(0.55))
                         }
                     }
-                    Text(session.prompt.isEmpty ? String(localized: "No prompt yet") : session.prompt)
-                        .font(.system(size: 12.5)).foregroundStyle(.primary.opacity(live ? 0.9 : 0.65)).lineLimit(1)
-                    Text(subline(session)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.primary.opacity(0.5)).lineLimit(session.state == .finished ? 2 : 1).truncationMode(.middle)
+                    if !status.isEmpty {
+                        Text(status).font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.55)).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 3) {
@@ -185,7 +201,7 @@ struct NotchClaudeView: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Remove from the list"))
-                .accessibilityLabel(String(localized: "Remove \(session.project)"))
+                .accessibilityLabel(String(localized: "Remove \(session.displayTitle)"))
             }
             if session.canReply {
                 HStack(spacing: 6) {
@@ -202,12 +218,13 @@ struct NotchClaudeView: View {
         .accessibilityIdentifier("notch-claude-session-\(session.id)")
     }
 
+    /// The short line under the title: what it is doing, or what it said last.
     private func subline(_ session: ClaudeSession) -> String {
         switch session.state {
-        case .working: session.recent.isEmpty ? String(localized: "Thinking…") : session.detail
+        case .working: session.agent == .claude && session.recent.isEmpty ? String(localized: "Thinking…") : AgentText.clean(session.detail, limit: 120)
         case .needsApproval: String(localized: "Waiting for your approval · ") + session.detail
         case .waiting: session.detail
-        case .finished: session.detail == String(localized: "Ready") ? session.detail : session.detail
+        case .finished: session.detail
         }
     }
 
@@ -228,9 +245,9 @@ struct NotchClaudeView: View {
 
     private var setup: some View {
         VStack(spacing: 8) {
-            Image(systemName: "sparkle").font(.system(size: 26, weight: .light)).foregroundStyle(claudeTint)
-            Text("Claude in the notch").font(.system(size: 14, weight: .semibold))
-            Text("See what Claude Code is working on, get a nudge when it needs you, and approve from here. Works with the terminal and the Claude app's Code tab.")
+            Image(systemName: "sparkles").font(.system(size: 26, weight: .light)).foregroundStyle(claudeTint)
+            Text("Agents in the notch").font(.system(size: 14, weight: .semibold))
+            Text("See what Claude Code, Codex and Cursor are working on and get a nudge when one needs you. Claude requests can be approved from here.")
                 .font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.6)).multilineTextAlignment(.center).frame(maxWidth: 420)
             NotchPillButton(title: String(localized: "Turn On"), symbol: "power", tint: claudeTint, prominent: true, identifier: "notch-claude-enable") {
                 ClaudeAgentControl.setEnabled(true)
@@ -242,8 +259,8 @@ struct NotchClaudeView: View {
     private var empty: some View {
         VStack(spacing: 6) {
             Image(systemName: "moon.zzz").font(.system(size: 24, weight: .light)).foregroundStyle(.primary.opacity(0.5))
-            Text("No Claude sessions yet").font(.system(size: 13, weight: .semibold))
-            Text("Start Claude Code or send a message in a session. New sessions appear within a prompt.")
+            Text("No agent sessions yet").font(.system(size: 13, weight: .semibold))
+            Text("Start Claude Code, Codex or a Cursor agent. Claude sessions appear within a prompt.")
                 .font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.55)).multilineTextAlignment(.center).frame(maxWidth: 360)
         }
     }
@@ -274,6 +291,7 @@ struct NotchClaudeView: View {
 
     /// "claude-opus-5-5" → "Opus 5.5".
     static func modelName(_ id: String) -> String {
+        guard id.hasPrefix("claude-") else { return id }
         let parts = id.replacingOccurrences(of: "claude-", with: "").split(separator: "-").map(String.init)
         guard let family = parts.first else { return id }
         let version = parts.dropFirst().filter { Int($0) != nil && $0.count < 4 }.joined(separator: ".")

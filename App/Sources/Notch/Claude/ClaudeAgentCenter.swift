@@ -2,50 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// One Claude Code session (a terminal, the desktop app's Code tab, an IDE) as the hooks describe it.
-struct ClaudeSession: Identifiable, Equatable {
-    enum State: Equatable {
-        case working
-        /// A permission or question is waiting in the notch.
-        case needsApproval
-        /// Claude asked for input and is idle on it.
-        case waiting
-        /// Claude finished its turn; it is yours.
-        case finished
-    }
-
-    let id: String
-    var cwd: String
-    var state: State
-    /// What it is doing now (the tool in use) or what it said last.
-    var detail: String
-    var prompt: String
-    var updated: Date
-    /// Offers a text reply (Stop is being held open for one).
-    var canReply = false
-    var branch: String?
-    var model: String?
-    var mode: String?
-    /// When the current turn began (the last prompt), for the live timer; the length it took once it has finished.
-    var turnStart: Date?
-    var turnLength: TimeInterval?
-    var toolCount = 0
-    var messages = 0
-    /// The last few things it did, newest last.
-    var recent: [ToolStep] = []
-
-    struct ToolStep: Equatable, Identifiable {
-        let id = UUID()
-        let tool: String
-        let line: String
-    }
-
-    var project: String {
-        let name = URL(fileURLWithPath: cwd).lastPathComponent
-        return name.isEmpty ? String(localized: "Claude") : name
-    }
-}
-
 /// A question or permission Claude is blocked on, answerable from the notch.
 struct ClaudeRequest: Identifiable {
     struct Question: Equatable {
@@ -77,13 +33,24 @@ private struct HeldStop {
     let responder: ClaudeHookResponder
 }
 
-/// Everything the Claude hooks report: sessions, the requests waiting on you, and what the notch does about them.
+/// Everything the notch knows about agents: Claude's hook reports, Codex and Cursor sessions read from disk, the
+/// requests waiting on you, and what the notch does about them.
 @MainActor
 @Observable
 final class ClaudeAgentCenter {
     static let shared = ClaudeAgentCenter()
 
-    private(set) var sessions: [ClaudeSession] = []
+    private var hooked: [ClaudeSession] = []
+    /// Codex and Cursor sessions, read from disk.
+    private var external: [ClaudeSession] = []
+    /// Sessions removed from the list, until they change again.
+    private var dismissed = UserDefaults.standard.dictionary(forKey: "agentsNotchDismissed") as? [String: Double] ?? [:]
+    @ObservationIgnored private var scanner: Task<Void, Never>?
+
+    var sessions: [ClaudeSession] {
+        let shown = external.filter { $0.updated.timeIntervalSince1970 > (dismissed[$0.id] ?? 0) + 1 }
+        return (hooked + shown).sorted { Self.rank($0) != Self.rank($1) ? Self.rank($0) < Self.rank($1) : $0.updated > $1.updated }
+    }
     private(set) var requests: [ClaudeRequest] = []
     @ObservationIgnored private var held: [String: HeldStop] = [:]
     @ObservationIgnored private var flashed: Set<String> = []
@@ -100,8 +67,55 @@ final class ClaudeAgentCenter {
         } else {
             ClaudeHookServer.shared.stop()
             releaseAll()
-            sessions = []
+            hooked = []
         }
+        watchExternal()
+    }
+
+    // MARK: Codex and Cursor
+
+    private var externalKinds: Set<AgentKind> {
+        let settings = ClaudeAgentSettings.shared
+        guard settings.enabled else { return [] }
+        var kinds: Set<AgentKind> = []
+        if settings.codex { kinds.insert(.codex) }
+        if settings.cursor { kinds.insert(.cursor) }
+        return kinds
+    }
+
+    /// Re-reads Codex and Cursor every few seconds while either is switched on.
+    private func watchExternal() {
+        scanner?.cancel()
+        scanner = nil
+        external.removeAll { !externalKinds.contains($0.agent) }
+        guard !externalKinds.isEmpty else { return }
+        scanner = Task { [weak self] in
+            var first = true
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refreshExternal(announce: !first)
+                first = false
+                try? await Task.sleep(for: .seconds(8))
+            }
+        }
+    }
+
+    func refreshExternal(announce: Bool = true) async {
+        let kinds = externalKinds
+        let found = await Task.detached(priority: .utility) { ExternalAgents.scan(kinds) }.value
+        guard !Task.isCancelled, kinds == externalKinds else { return }
+        // Tool steps carry fresh identities, so compare what can be seen.
+        let changed = found.map { "\($0.id)|\($0.state)|\($0.detail)|\($0.title)|\($0.updated)" }
+            != external.map { "\($0.id)|\($0.state)|\($0.detail)|\($0.title)|\($0.updated)" }
+        guard changed else { return }
+        let before = Dictionary(external.map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a })
+        withAnimation(FluenceMotion.swap) { external = found }
+        if announce {
+            for session in found where before[session.id] != session.state && (before[session.id] == .working || session.state == .needsApproval) {
+                attention(session: session)
+            }
+        }
+        NotchDisplays.callChanged()
     }
 
     private func releaseAll() {
@@ -119,10 +133,11 @@ final class ClaudeAgentCenter {
         guard ClaudeAgentSettings.shared.enabled, let event = payload["hook_event_name"] as? String,
               let sessionID = payload["session_id"] as? String, !sessionID.isEmpty else { return false }
         let cwd = payload["cwd"] as? String ?? ""
-        var session = sessions.first { $0.id == sessionID } ?? ClaudeSession(id: sessionID, cwd: cwd, state: .finished, detail: "", prompt: "", updated: Date())
+        var session = hooked.first { $0.id == sessionID } ?? ClaudeSession(id: sessionID, cwd: cwd, state: .finished, detail: "", prompt: "", updated: Date())
         if !cwd.isEmpty, cwd != session.cwd || session.branch == nil { session.cwd = cwd; session.branch = Self.branch(in: cwd) }
         if let mode = payload["permission_mode"] as? String { session.mode = mode }
         if let model = payload["model"] as? String, !model.isEmpty { session.model = model }
+        if let path = payload["transcript_path"] as? String, !path.isEmpty { session.transcript = path }
         session.updated = Date()
         var holds = false
 
@@ -138,7 +153,8 @@ final class ClaudeAgentCenter {
             releaseHeldStop(sessionID)
             supersedeRequests(sessionID, matching: nil)
             session.state = .working
-            session.prompt = Self.clip(payload["prompt"] as? String ?? "", 160)
+            // The first thing asked names the session until Claude's own title is found.
+            if session.prompt.isEmpty { session.prompt = AgentText.clean(payload["prompt"] as? String ?? "", limit: 80) }
             session.detail = String(localized: "Thinking")
             session.turnStart = Date()
             session.messages += 1
@@ -173,12 +189,12 @@ final class ClaudeAgentCenter {
             if type == "permission_prompt", requests.contains(where: { $0.sessionID == sessionID }) { return false }
             if type == "idle_prompt" || type == "elicitation_dialog" || type == "permission_prompt" {
                 session.state = type == "idle_prompt" ? .waiting : .needsApproval
-                session.detail = Self.clip(payload["message"] as? String ?? String(localized: "Waiting for you"), 120)
+                session.detail = AgentText.clean(payload["message"] as? String ?? String(localized: "Waiting for you"), limit: 120)
                 attention(session: session)
             }
         case "Stop":
             session.state = .finished
-            session.detail = Self.clip(payload["last_assistant_message"] as? String ?? String(localized: "Finished"), 260)
+            session.detail = AgentText.clean(payload["last_assistant_message"] as? String ?? String(localized: "Finished"), limit: 240)
             if let start = session.turnStart { session.turnLength = Date().timeIntervalSince(start) }
             // A second Stop in a row means a reply already carried it on once: don't hold again forever.
             let already = payload["stop_hook_active"] as? Bool ?? false
@@ -194,6 +210,7 @@ final class ClaudeAgentCenter {
             return false
         }
         store(session)
+        if event == "SessionStart" || event == "UserPromptSubmit" || event == "Stop" { refreshTitle(session) }
         return holds
     }
 
@@ -210,10 +227,17 @@ final class ClaudeAgentCenter {
         requests.removeAll { request in gone.contains { $0.id == request.id } }
     }
 
+    private func refreshTitle(_ session: ClaudeSession) {
+        let id = session.id, transcript = session.transcript
+        Task {
+            let title = await Task.detached(priority: .utility) { AgentText.claudeTitle(sessionID: id, transcript: transcript) }.value
+            if let title, let index = hooked.firstIndex(where: { $0.id == id }), hooked[index].title != title { hooked[index].title = title }
+        }
+    }
+
     private func store(_ session: ClaudeSession) {
         withAnimation(FluenceMotion.swap) {
-            if let index = sessions.firstIndex(where: { $0.id == session.id }) { sessions[index] = session } else { sessions.append(session) }
-            sessions.sort { Self.rank($0) != Self.rank($1) ? Self.rank($0) < Self.rank($1) : $0.updated > $1.updated }
+            if let index = hooked.firstIndex(where: { $0.id == session.id }) { hooked[index] = session } else { hooked.append(session) }
         }
         NotchDisplays.callChanged()
     }
@@ -231,28 +255,28 @@ final class ClaudeAgentCenter {
         for request in requests where request.sessionID == id { request.responder.release() }
         requests.removeAll { $0.sessionID == id }
         releaseHeldStop(id)
-        withAnimation(FluenceMotion.swap) { sessions.removeAll { $0.id == id } }
+        withAnimation(FluenceMotion.swap) { hooked.removeAll { $0.id == id } }
         NotchDisplays.callChanged()
     }
 
     private func releaseHeldStop(_ id: String) {
         held.removeValue(forKey: id)?.responder.release()
-        if let index = sessions.firstIndex(where: { $0.id == id }), sessions[index].canReply { sessions[index].canReply = false }
+        if let index = hooked.firstIndex(where: { $0.id == id }), hooked[index].canReply { hooked[index].canReply = false }
     }
 
     /// The socket closed on a held call: Claude's own window answered it, or it timed out.
     func responderFinished(_ responder: ClaudeHookResponder) {
         if let request = requests.first(where: { $0.responder === responder }) {
             requests.removeAll { $0.id == request.id }
-            if let index = sessions.firstIndex(where: { $0.id == request.sessionID }), sessions[index].state == .needsApproval,
+            if let index = hooked.firstIndex(where: { $0.id == request.sessionID }), hooked[index].state == .needsApproval,
                !requests.contains(where: { $0.sessionID == request.sessionID }) {
-                sessions[index].state = .working
-                sessions[index].detail = String(localized: "Working")
+                hooked[index].state = .working
+                hooked[index].detail = String(localized: "Working")
             }
         }
         if let id = held.first(where: { $0.value.responder === responder })?.key {
             held.removeValue(forKey: id)
-            if let index = sessions.firstIndex(where: { $0.id == id }) { sessions[index].canReply = false }
+            if let index = hooked.firstIndex(where: { $0.id == id }) { hooked[index].canReply = false }
         }
         NotchDisplays.callChanged()
     }
@@ -288,9 +312,9 @@ final class ClaudeAgentCenter {
             request.responder.release()
         }
         requests.removeAll { $0.id == request.id }
-        if let index = sessions.firstIndex(where: { $0.id == request.sessionID }), !requests.contains(where: { $0.sessionID == request.sessionID }) {
-            sessions[index].state = .working
-            sessions[index].detail = String(localized: "Working")
+        if let index = hooked.firstIndex(where: { $0.id == request.sessionID }), !requests.contains(where: { $0.sessionID == request.sessionID }) {
+            hooked[index].state = .working
+            hooked[index].detail = String(localized: "Working")
         }
         NotchDisplays.callChanged()
     }
@@ -301,16 +325,20 @@ final class ClaudeAgentCenter {
         guard !trimmed.isEmpty, let stop = held.removeValue(forKey: sessionID) else { return }
         let body: [String: Any] = ["decision": "block", "reason": String(localized: "The user replied from the Fluence notch. Continue with this: \(trimmed)")]
         if let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) { stop.responder.respond(json) } else { stop.responder.release() }
-        if let index = sessions.firstIndex(where: { $0.id == sessionID }) {
-            sessions[index].state = .working
-            sessions[index].canReply = false
-            sessions[index].prompt = Self.clip(trimmed, 90)
-            sessions[index].detail = String(localized: "Thinking")
+        if let index = hooked.firstIndex(where: { $0.id == sessionID }) {
+            hooked[index].state = .working
+            hooked[index].canReply = false
+            hooked[index].detail = String(localized: "Thinking")
         }
         NotchDisplays.callChanged()
     }
 
-    func dismiss(_ id: String) { dropSession(id) }
+    func dismiss(_ id: String) {
+        guard let session = external.first(where: { $0.id == id }) else { return dropSession(id) }
+        withAnimation(FluenceMotion.swap) { dismissed[id] = session.updated.timeIntervalSince1970 }
+        UserDefaults.standard.set(dismissed, forKey: "agentsNotchDismissed")
+        NotchDisplays.callChanged()
+    }
 
     // MARK: Attention
 
@@ -429,13 +457,13 @@ final class ClaudeAgentCenter {
         if let first = sessions.first(where: { $0.state == .needsApproval }) ?? sessions.first(where: { $0.state == .waiting }) {
             let count = waitingCount
             return NotchActivity(id: "claude-wait", leading: .symbol("exclamationmark.bubble.fill"), trailing: .text(count > 1 ? "\(count)" : first.project),
-                                 tint: .orange, module: .claude, accessibilityText: String(localized: "Claude is waiting for you in \(first.project)"))
+                                 tint: .orange, module: .claude, accessibilityText: String(localized: "\(first.agent.name) is waiting for you in \(first.project)"))
         }
         if let first = sessions.first(where: { $0.state == .working }) {
             let count = workingCount
-            return NotchActivity(id: "claude-work", leading: .symbol("sparkle"), trailing: .text(count > 1 ? "\(count)" : first.project),
+            return NotchActivity(id: "claude-work", leading: .symbol(first.agent.symbol), trailing: .text(count > 1 ? "\(count)" : first.project),
                                  tint: Color(red: 0.85, green: 0.47, blue: 0.34), module: .claude,
-                                 accessibilityText: String(localized: "Claude is working in \(first.project)"))
+                                 accessibilityText: String(localized: "\(first.agent.name) is working in \(first.project)"))
         }
         return nil
     }
@@ -446,7 +474,7 @@ final class ClaudeAgentCenter {
     /// Sessions that went quiet without ending (a terminal closed) fade out after a while.
     func pruneStale() {
         let cutoff = Date().addingTimeInterval(-6 * 3600)
-        let stale = sessions.filter { s in s.updated < cutoff && !requests.contains(where: { $0.sessionID == s.id }) }
+        let stale = hooked.filter { s in s.updated < cutoff && !requests.contains(where: { $0.sessionID == s.id }) }
         for session in stale { dropSession(session.id) }
     }
 }

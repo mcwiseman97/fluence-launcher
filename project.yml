@@ -80,6 +80,8 @@ targets:
     platform: macOS
     sources:
       - path: App/Sources
+      - path: App/Resources/FluenceDock.sdef
+        buildPhase: resources
       - path: App/Resources/Extensions
         type: folder
         buildPhase: resources
@@ -158,6 +160,8 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
+        NSAppleScriptEnabled: true
+        OSAScriptingDefinition: FluenceDock.sdef
         # Packs small allocations tighter, which lowers the app's peak and settled memory (measured 20 to 30% lower
         # while busy). Unknown to older systems, where it is ignored.
         LSEnvironment:

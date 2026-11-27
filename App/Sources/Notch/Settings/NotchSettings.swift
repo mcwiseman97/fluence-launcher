@@ -713,7 +713,7 @@ private struct NotchThemePreview: View {
 }
 
 
-// MARK: - Claude
+// MARK: - Agents
 
 private struct NotchClaudeSettingsSection: View {
     @State private var settings = ClaudeAgentSettings.shared
@@ -721,12 +721,16 @@ private struct NotchClaudeSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(String(localized: "Show Claude Code in the notch"), isOn: Binding(get: { settings.enabled }, set: { ClaudeAgentControl.setEnabled($0) }))
+            Toggle(String(localized: "Show agents in the notch"), isOn: Binding(get: { settings.enabled }, set: { ClaudeAgentControl.setEnabled($0) }))
                 .accessibilityIdentifier("notch-settings-claude-enabled")
             if let error = control.error { Text(error).font(.caption).foregroundStyle(.red) }
             if settings.enabled {
-                Toggle(String(localized: "Alert when Claude needs me or finishes"), isOn: $settings.alerts)
-                Toggle(String(localized: "Play a sound when Claude needs me"), isOn: $settings.sound)
+                Toggle(String(localized: "Include Codex sessions"), isOn: $settings.codex)
+                    .accessibilityIdentifier("notch-settings-agents-codex")
+                Toggle(String(localized: "Include Cursor sessions"), isOn: $settings.cursor)
+                    .accessibilityIdentifier("notch-settings-agents-cursor")
+                Toggle(String(localized: "Alert when an agent needs me or finishes"), isOn: $settings.alerts)
+                Toggle(String(localized: "Play a sound when an agent needs me"), isOn: $settings.sound)
                 Toggle(String(localized: "Allow replies from the notch after Claude stops"), isOn: $settings.allowReplies)
                     .accessibilityIdentifier("notch-settings-claude-replies")
                 if !control.hooksPresent {
@@ -735,9 +739,9 @@ private struct NotchClaudeSettingsSection: View {
                 }
             }
         } header: {
-            Text("Claude")
+            Text("Agents")
         } footer: {
-            Text("Adds hooks to ~/.claude/settings.json (a dated backup is kept next to it, and your other hooks are untouched) that report to Fluence over a private socket. If Fluence isn't running the hooks do nothing and Claude is never held up. Replies hold Claude's end-of-turn hook open for a few minutes so a typed answer can carry on; leave it off if you'd rather type in Claude. Turning this off removes only Fluence's hooks.")
+            Text("Adds hooks to ~/.claude/settings.json (a dated backup is kept next to it, and your other hooks are untouched) that report to Fluence over a private socket. If Fluence isn't running the hooks do nothing and Claude is never held up. Replies hold Claude's end-of-turn hook open for a few minutes so a typed answer can carry on; leave it off if you'd rather type in Claude. Turning this off removes only Fluence's hooks. Codex and Cursor are only read from their own files: nothing is added to them, and you answer them in their own windows.")
         }
         .onAppear { control.refresh() }
     }

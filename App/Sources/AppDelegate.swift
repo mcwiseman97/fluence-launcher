@@ -178,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--webdev-selftest") { WDSelfTest.run() }
         if CommandLine.arguments.contains("--jsexamples-selftest") { WDDemoSelfTest.start() }
         if CommandLine.arguments.contains("--connections-selftest") { ConnectionSelfTest.run() }
+        if CommandLine.arguments.contains("--keys-selftest") { KeysSelfTest.run() }
         if CommandLine.arguments.contains("--journal-selftest") { JournalSelfTest.run() }
         if CommandLine.arguments.contains("--canvas-selftest") { CanvasSelfTest.run(live: CommandLine.arguments.contains("--canvas-live")) }
         // Test runs: `--reader-add <file>` (repeatable) adds books to the Reader library at launch.
@@ -277,6 +278,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // Test runs: `--edge-hardware-check` slides the left edge and runs the top-left corner twice, restoring both.
+        if CommandLine.arguments.contains("--edge-hardware-check") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                MainActor.assumeIsolated {
+                    let service = EdgeSliderService.shared
+                    let before = SystemLevels.keyboardBacklight ?? -1
+                    service.handle(.began(.left))
+                    service.handle(.moved(before > 0.5 ? -0.3 : 0.3))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        MainActor.assumeIsolated {
+                            let during = SystemLevels.keyboardBacklight ?? -1
+                            service.handle(.ended)
+                            SystemLevels.set(before, for: .keyboardBacklight)
+                            let muted = HAL.isOutputMuted()
+                            service.run(.topLeft)
+                            let flipped = HAL.isOutputMuted()
+                            service.run(.topLeft)
+                            NSLog("edge-hardware: running %d backlight %.2f -> %.2f; muted %@ -> %@ -> %@", service.isRunning ? 1 : 0, before, during, "\(String(describing: muted))", "\(String(describing: flipped))", "\(String(describing: HAL.isOutputMuted()))")
+                        }
+                    }
+                }
+            }
+        }
         if CommandLine.arguments.contains("--gesture-selftest") { GestureSelfTest.run() }
         if CommandLine.arguments.contains("--gesture-eval") { GestureSelfTest.evaluate() }
         ExternalDockWidgetHost.shared.reload()
@@ -290,8 +314,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RedButtonQuit.shared.sync()
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
-        LiveRates.shared.start()
         KeySounds.shared.sync()
+        LiveRates.shared.start()
         DragSnap.shared.sync()
         DisplayLayouts.shared.sync()
         AppearanceSchedule.shared.sync()
@@ -328,12 +352,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--smoothscroll-selftest") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
         }
-        // Test runs: `--capture-probe` takes each kind of picture and logs its size, without saving or copying anything.
         // Test runs: `--keysounds-selftest <file>` checks every key-sound profile and the engine, and writes what it found.
         if let index = CommandLine.arguments.firstIndex(of: "--keysounds-selftest"), CommandLine.arguments.indices.contains(index + 1) {
             let report = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { KeySounds.shared.selfTest(report: report) } }
         }
+        // Test runs: `--capture-probe` takes each kind of picture and logs its size, without saving or copying anything.
         if CommandLine.arguments.contains("--capture-probe") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 Task { @MainActor in
@@ -457,6 +481,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         FluenceDockController.shared.apply()
+        FDController.shared.apply()
         if CommandLine.arguments.contains("--dock-hider-selftest") { AppleDockHider.selfTest() }
         if let index = CommandLine.arguments.firstIndex(of: "--clipboard-soak"), CommandLine.arguments.indices.contains(index + 1),
            let count = Int(CommandLine.arguments[index + 1]) {
@@ -521,14 +546,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let script = CommandLine.arguments.firstIndex(of: "--smart-rename-script"), CommandLine.arguments.indices.contains(script + 1) { SmartRenameTestWindow.script(into: URL(fileURLWithPath: CommandLine.arguments[script + 1])) } } }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
                 exit(0)
             }
             source.resume()

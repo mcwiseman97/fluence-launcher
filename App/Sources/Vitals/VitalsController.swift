@@ -42,6 +42,8 @@ final class VitalsController: NSObject {
 
     // MARK: Lifecycle
 
+    private var lastAppearanceDark: Bool?
+
     private func start() {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -54,8 +56,15 @@ final class VitalsController: NSObject {
             button.setAccessibilityLabel("Menu Bar Vitals")
             button.setAccessibilityIdentifier("vitals-item")
             button.imagePosition = .imageOnly
-            appearanceObservation = button.observe(\.effectiveAppearance, options: []) { [weak self] _, _ in
-                Task { @MainActor in self?.render(force: true) }
+            // Redraw only when light or dark really changes: drawing the item itself reports an appearance change,
+            // which used to loop and kept the app near 100% CPU while the pointer moved.
+            appearanceObservation = button.observe(\.effectiveAppearance, options: []) { [weak self] button, _ in
+                let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                Task { @MainActor in
+                    guard let self, self.lastAppearanceDark != dark else { return }
+                    self.lastAppearanceDark = dark
+                    self.render(force: true)
+                }
             }
         }
         self.item = item
@@ -161,10 +170,12 @@ final class VitalsController: NSObject {
         connectNotification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(bluetoothConnected(_:device:)))
     }
 
-    @objc private func bluetoothConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+    /// IOBluetooth calls this on its own coordinator queue, so it must not be main-actor isolated (the runtime
+    /// asserts the executor and traps otherwise). Read the device here, then hop to the main actor.
+    @objc nonisolated private func bluetoothConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let name = device.name ?? "Bluetooth device"
         let audio = device.deviceClassMajor == UInt32(kBluetoothDeviceClassMajorAudio)
-        Task { @MainActor in
+        Task { @MainActor [self] in
             // The connect event fires a moment before the device is usable, and once for every paired device at
             // launch; only a fresh connection while the item is up counts.
             self.model.refreshBluetoothState()

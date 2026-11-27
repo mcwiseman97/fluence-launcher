@@ -68,6 +68,8 @@ final class LauncherNavigation {
 
     /// The app whose ⌘K actions menu is open.
     var actionsTarget: ActionsTarget?
+    /// Set by a favorite's ⌘K menu; the list opens that favorite and clears it.
+    var openFavoriteRequest: String?
     /// Set while the uninstall confirmation is showing.
     var uninstallPlan: UninstallPlan?
     /// A yes/no question shown over the launcher. System sheets can't be used here:

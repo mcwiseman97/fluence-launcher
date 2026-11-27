@@ -27,7 +27,7 @@ struct CleanerTab: View {
                 VStack(spacing: 10) {
                     Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(.secondary)
                     Text("Clean up your Mac").font(.system(size: 18, weight: .semibold))
-                    Text("Scans for leftovers from uninstalled apps, caches, logs, old screenshots and the Trash. You review everything first, and removed items go to the Trash.")
+                    Text("Scans for leftovers from uninstalled apps, dead startup items, caches, logs, developer files, device backups, old screenshots and the Trash. You review everything first, and removed items go to the Trash.")
                         .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Button { model.startScan() } label: {
                         Text("Scan").font(.system(size: 14, weight: .semibold))
@@ -62,21 +62,10 @@ struct CleanerTab: View {
                         .accessibilityIdentifier("cleaner-screenshots")
                     }
                     .padding(12)
-                    Divider().opacity(0.2)
-                    Toggle(isOn: $model.thorough) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label("Look at recent items too", systemImage: "clock.arrow.circlepath").font(.system(size: 13, weight: .medium))
-                            Text("Includes caches, build files and logs used in the last few days. Still review before cleaning.")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                    }
-                    .toggleStyle(.switch).controlSize(.small)
-                    .padding(12)
-                    .accessibilityIdentifier("cleaner-thorough")
                 }
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                Text("Automatic cleanup only handles the safe part: old caches, logs and forgotten screenshots on your Desktop, sent to the Trash. App data and the Trash itself are never touched without you.")
+                Text("Automatic cleanup only handles what a scan ticks for you: caches, logs, developer files and dead startup items, sent to the Trash. App data, backups, screenshots and the Trash itself are never touched without you.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 if let last = model.lastAutomatic {
                     Text(last).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -100,14 +89,15 @@ struct CleanerTab: View {
     // MARK: Review
 
     private let safeSections: [(CleanItem.Kind, String, String)] = [
+        (.loginItem, "Dead startup items", "power"),
         (.cache, "Caches", "archivebox"),
         (.log, "Logs", "doc.plaintext"),
         (.developer, "Developer junk", "hammer"),
-        (.screenshot, "Forgotten screenshots", "camera.viewfinder"),
     ]
     private let optionalSections: [(CleanItem.Kind, String, String)] = [
         (.leftover, "Leftovers from uninstalled apps", "puzzlepiece.extension"),
-        (.otherCache, "Other caches", "internaldrive"),
+        (.backup, "Device backups", "iphone"),
+        (.screenshot, "Forgotten screenshots", "camera.viewfinder"),
         (.trash, "Trash", "trash"),
     ]
 
@@ -119,12 +109,12 @@ struct CleanerTab: View {
                         VStack(spacing: 8) {
                             Image(systemName: "checkmark.seal").font(.system(size: 30)).foregroundStyle(.green)
                             Text("Nothing to clean").font(.headline)
-                            Text("No old leftovers, caches or screenshots were found.").foregroundStyle(.secondary).font(.caption)
+                            Text("No leftovers, caches or old screenshots were found.").foregroundStyle(.secondary).font(.caption)
                         }
                         .frame(maxWidth: .infinity).padding(.top, 40)
                     }
                     if safeSections.contains(where: { !model.scan.items(of: $0.0).isEmpty }) {
-                        heading("Safe cleanup", note: "Ticked for you. Rebuilt on their own.")
+                        heading("Safe cleanup", note: "Mostly ticked for you. Rebuilt on their own.")
                         ForEach(safeSections, id: \.0) { kind, title, symbol in
                             let items = model.scan.items(of: kind)
                             if !items.isEmpty { section(kind, title, symbol, items) }
@@ -136,6 +126,16 @@ struct CleanerTab: View {
                             let items = model.scan.items(of: kind)
                             if !items.isEmpty { section(kind, title, symbol, items) }
                         }
+                    }
+                    if model.scan.needsFullDiskAccess {
+                        Button {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
+                        } label: {
+                            Label("Some protected folders were not read. Give Fluence Launcher Full Disk Access to include them.", systemImage: "lock.fill")
+                                .font(.system(size: 11)).multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("cleaner-full-disk")
                     }
                     if model.scan.trashNeedsAccess {
                         Label("The Trash couldn't be read. Allow Fluence Launcher to control Finder when asked, to include it.",
@@ -178,13 +178,10 @@ struct CleanerTab: View {
                     .accessibilityIdentifier("cleaner-all-" + kind.rawValue)
             }
             .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(items.prefix(40).enumerated()), id: \.element.id) { index, item in
+            LazyVStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Divider().opacity(0.18).padding(.leading, 38) }
                     row(item)
-                }
-                if items.count > 40 {
-                    Text("and \(items.count - 40) smaller ones").font(.caption).foregroundStyle(.secondary).padding(8)
                 }
             }
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
