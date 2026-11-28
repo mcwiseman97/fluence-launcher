@@ -86,7 +86,7 @@ final class MDEditorHandle {
 
 // MARK: - Text view
 
-final class MDTextView: NSTextView {
+class MDTextView: NSTextView {
     var continueLists = true
     var lineStarts: [Int] = [0]
     private var lineStartsValid = false
@@ -243,7 +243,11 @@ final class MDTextView: NSTextView {
                 return (indent, String(line.dropFirst(indent.count)))
             }
             let nonEmpty = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            let all = !nonEmpty.isEmpty && nonEmpty.allSatisfy { split($0).1.hasPrefix(prefix) }
+            // A to-do starts with "- " too, but it is not a plain bullet: "bulleted list" turns it into one.
+            let all = !nonEmpty.isEmpty && nonEmpty.allSatisfy { line in
+                let rest = split(line).1
+                return rest.hasPrefix(prefix) && !(prefix == "- " && rest.range(of: #"^- \[[ xX]\]"#, options: .regularExpression) != nil)
+            }
             return lines.map { line in
                 if line.trimmingCharacters(in: .whitespaces).isEmpty { return line }
                 var (indent, rest) = split(line)
@@ -405,7 +409,7 @@ final class MDTextView: NSTextView {
 
     override func insertBacktab(_ sender: Any?) { indentLines(by: -1) }
 
-    private func indentLines(by direction: Int) {
+    func indentLines(by direction: Int) {
         transformLines { lines in
             lines.map { line in
                 if direction > 0 { return line.isEmpty ? line : "  " + line }

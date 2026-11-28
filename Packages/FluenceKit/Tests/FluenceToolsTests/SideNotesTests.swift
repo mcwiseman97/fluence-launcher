@@ -137,25 +137,28 @@ import Testing
         #expect(SideMarkdown.clearCompleted(text)?.applied(to: text) == "- [ ] one\nthree")
         let bare = "[] x"
         #expect(SideMarkdown.toggleTask(in: bare, at: 0, selection: NSRange(location: 4, length: 0))?.applied(to: bare) == "[x] x")
-        #expect(SideMarkdown.indent(in: "a", selection: NSRange(location: 0, length: 0), outward: false)?.applied(to: "a") == "  a")
         #expect(SideMarkdown.moveLines(in: "a\nb\nc", selection: NSRange(location: 2, length: 0), down: true)?.applied(to: "a\nb\nc") == "a\nc\nb")
         #expect(SideMarkdown.moveLines(in: "a\nb", selection: NSRange(location: 0, length: 0), down: false) == nil)
         let formatted = "# **x** and *y*"
         #expect(SideMarkdown.clearFormatting(in: formatted, selection: NSRange(location: 0, length: 3))?.applied(to: formatted) == "x and y")
     }
 
-    @Test func wrapReturnAndBackspace() throws {
-        let wrapped = SideMarkdown.wrap("**", in: "hi there", selection: NSRange(location: 0, length: 2))
-        #expect(wrapped.applied(to: "hi there") == "**hi** there")
-        let unwrapped = SideMarkdown.wrap("**", in: "**hi** there", selection: wrapped.selection)
-        #expect(unwrapped.applied(to: "**hi** there") == "hi there")
-        let list = "- [x] done"
-        #expect(SideMarkdown.returnEdit(in: list, selection: NSRange(location: 10, length: 0))?.applied(to: list) == "- [x] done\n- [ ] ")
-        #expect(SideMarkdown.returnEdit(in: "- ", selection: NSRange(location: 2, length: 0))?.applied(to: "- ") == "")
-        #expect(SideMarkdown.returnEdit(in: "9. a", selection: NSRange(location: 4, length: 0))?.applied(to: "9. a") == "9. a\n10. ")
+    @Test func backspaceTakesTheWholeMark() {
         #expect(SideMarkdown.backspaceEdit(in: "- [ ] a", selection: NSRange(location: 6, length: 0))?.applied(to: "- [ ] a") == "a")
-        #expect(SideMarkdown.set(.task, in: "a\nb", selection: NSRange(location: 0, length: 3))?.applied(to: "a\nb") == "- [ ] a\n- [ ] b")
-        #expect(SideMarkdown.insertSeparator(in: "a", selection: NSRange(location: 1, length: 0)).applied(to: "a") == "a\n---\n")
+        #expect(SideMarkdown.backspaceEdit(in: "- [ ] a", selection: NSRange(location: 7, length: 0)) == nil)
+    }
+
+    @Test func renderingFormKeepsLinesAndTasks() {
+        let out = SideMarkdown.forRendering("---\none\ntwo\n[x] done\n==hi==\n```\n==raw==\n```")
+        #expect(out == "\n---\none  \ntwo\n- [x] done\n<mark>hi</mark>\n```\n==raw==\n```")
+    }
+
+    @Test func sharedScannerReadsInlineAndBlockMarks() {
+        let tokens = MarkdownScanner.parse("# H\n- **b** `*no*`\n> q\n```\n**raw**\n```")
+        let kinds = tokens.map(\.kind)
+        #expect(kinds.contains(.heading(1)) && kinds.contains(.bullet) && kinds.contains(.quote))
+        #expect(kinds.filter { $0 == .bold }.count == 1)
+        #expect(!kinds.contains(.italic))
     }
 
     @Test func modifierTapNeedsExactlyThose() {

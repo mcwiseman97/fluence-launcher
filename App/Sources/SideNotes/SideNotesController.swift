@@ -311,6 +311,10 @@ final class SideNotesController: NSObject {
         } completionHandler: {
             MainActor.assumeIsolated { finish() }
         }
+        // With the screen locked or asleep an animation may never report back; the window still has to go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            MainActor.assumeIsolated { if self?.isShown == false, panel.isVisible { finish() } }
+        }
     }
 
     /// A hidden panel lets go of its views and pictures after a while.

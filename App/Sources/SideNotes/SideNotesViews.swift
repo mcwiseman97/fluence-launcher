@@ -814,6 +814,9 @@ struct SideNoteCard: View {
             SideMenuItem(title: "As Picture…") { SideNotesExport.saveImage(note.id) },
             SideMenuItem(title: "Copy as Picture") { SideNotesExport.copyImage(note.id) },
             SideMenuItem(title: "As Markdown File…") { SideNotesExport.saveMarkdown(note.id) },
+            SideMenuItem(title: "As PDF…") { SideNotesExport.savePDF(note.id) },
+            SideMenuItem(title: "As Web Page…") { SideNotesExport.saveHTML(note.id) },
+            SideMenuItem(title: "Copy as HTML") { SideNotesExport.copyHTML(note.id) },
         ])
         menu.addItem(.separator())
         menu.addItem(SideMenuItem(title: "Delete") { SideNotesActions.delete(note.id) })

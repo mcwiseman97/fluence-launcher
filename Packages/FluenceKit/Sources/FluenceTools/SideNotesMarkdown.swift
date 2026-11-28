@@ -109,57 +109,56 @@ public enum SideMarkdown {
         }
     }
 
-    private static let codeSpan = regex(#"`([^`\n]+)`"#)
-    private static let boldSpan = regex(#"(?<![\\*])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*|(?<![\w\\])__(?=\S)([^\n]+?)(?<=\S)__(?!\w)"#)
-    private static let italicSpan = regex(#"(?<![\\*\w])\*(?![\s*])([^*\n]+?)(?<![\s*])\*(?!\*)|(?<![\w\\_])_(?![\s_])([^_\n]+?)(?<![\s_])_(?!\w)"#)
-    private static let strikeSpan = regex(#"~~(?=\S)([^\n]+?)(?<=\S)~~"#)
     private static let highlightSpan = regex(#"==(?=\S)([^=\n]+?)(?<=\S)=="#)
     private static let underlineSpan = regex(#"<u>([^<\n]+)</u>"#)
     private static let linkSpan = regex(#"(?<!!)\[([^\]\n]+)\]\(([^)\s]+)\)"#)
     private static let bareLink = regex(#"(?:https?://|fluence://|mailto:)[^\s<>()\[\]"']+[^\s<>()\[\]"'.,;:!?]"#)
     private static let colorCode = regex(#"(?<![\w#&/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![\w])"#)
 
-    /// Every span in the lines that take inline formatting.
+    /// Every span in the lines that take inline formatting: bold, italic, strikethrough and code as the shared scanner
+    /// reads them, plus links, color codes, highlights and underlines.
     public static func spans(_ text: String, lines: [Line]) -> [Span] {
         let ns = text as NSString
-        var result: [Span] = []
+        var skipped = Set<Int>()
         for line in lines {
             switch line.kind {
-            case .code, .codeFence, .separator, .image, .file: continue
+            case .code, .codeFence, .separator, .image, .file: skipped.insert(line.range.location)
             default: break
             }
+        }
+        var result: [Span] = []
+        for token in MarkdownScanner.parse(text, skippingLinesAt: skipped) {
+            let kind: SpanKind
+            switch token.kind {
+            case .bold: kind = .bold
+            case .italic: kind = .italic
+            case .strike: kind = .strike
+            case .code: kind = .code
+            default: continue
+            }
+            result.append(Span(kind: kind, range: token.range, content: token.content))
+        }
+        let code = result.filter { $0.kind == .code }.map(\.range)
+        func inCode(_ range: NSRange) -> Bool { code.contains { NSIntersectionRange($0, range).length > 0 } }
+        for line in lines where !skipped.contains(line.range.location) && line.content.length > 0 {
             let area = line.content
-            guard area.length > 0 else { continue }
-            var taken: [NSRange] = []
-            func free(_ range: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, range).length > 0 } }
-            func group(_ m: NSTextCheckingResult) -> NSRange {
-                for i in 1..<m.numberOfRanges where m.range(at: i).location != NSNotFound { return m.range(at: i) }
-                return m.range
-            }
-            // Code and links are opaque: nothing inside them is formatting.
-            for m in codeSpan.matches(in: text, range: area) {
-                result.append(Span(kind: .code, range: m.range, content: group(m)))
-                // A color code written as `#ff8800` still gets its swatch.
-                for c in colorCode.matches(in: text, range: group(m)) { result.append(Span(kind: .color(ns.substring(with: c.range)), range: c.range, content: c.range)) }
-                taken.append(m.range)
-            }
-            for m in linkSpan.matches(in: text, range: area) where free(m.range) {
+            var links: [NSRange] = []
+            func inLink(_ range: NSRange) -> Bool { links.contains { NSIntersectionRange($0, range).length > 0 } }
+            for m in linkSpan.matches(in: text, range: area) where !inCode(m.range) {
                 result.append(Span(kind: .link(ns.substring(with: m.range(at: 2))), range: m.range, content: m.range(at: 1)))
-                taken.append(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1))))
+                links.append(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1))))
             }
-            for m in bareLink.matches(in: text, range: area) where free(m.range) {
+            for m in bareLink.matches(in: text, range: area) where !inCode(m.range) && !inLink(m.range) {
                 result.append(Span(kind: .link(ns.substring(with: m.range)), range: m.range, content: m.range))
-                taken.append(m.range)
+                links.append(m.range)
             }
-            for m in colorCode.matches(in: text, range: area) where free(m.range) {
+            // A color code written as `#ff8800` still gets its swatch.
+            for m in colorCode.matches(in: text, range: area) where !inLink(m.range) {
                 result.append(Span(kind: .color(ns.substring(with: m.range)), range: m.range, content: m.range))
             }
-            for (pattern, kind) in [(boldSpan, SpanKind.bold), (italicSpan, .italic), (strikeSpan, .strike), (highlightSpan, .highlight), (underlineSpan, .underline)] {
-                for m in pattern.matches(in: text, range: area) {
-                    let inner = group(m)
-                    let opening = NSRange(location: m.range.location, length: inner.location - m.range.location)
-                    let closing = NSRange(location: NSMaxRange(inner), length: NSMaxRange(m.range) - NSMaxRange(inner))
-                    if free(opening) && free(closing) { result.append(Span(kind: kind, range: m.range, content: inner)) }
+            for (pattern, kind) in [(highlightSpan, SpanKind.highlight), (underlineSpan, .underline)] {
+                for m in pattern.matches(in: text, range: area) where !inCode(m.range) && !inLink(m.range) {
+                    result.append(Span(kind: kind, range: m.range, content: m.range(at: 1)))
                 }
             }
         }
@@ -259,35 +258,6 @@ public enum SideMarkdown {
         return Edit(range: range, replacement: replacement, selection: after)
     }
 
-    public enum LineStyle: Sendable, Equatable { case plain, task, bullet, numbered, quote, heading(Int) }
-
-    /// Turns the selected lines into a style, or back to plain when they all have it already.
-    public static func set(_ style: LineStyle, in text: String, selection: NSRange) -> Edit? {
-        let all = lines(text)
-        func has(_ line: Line) -> Bool {
-            switch (style, line.kind) {
-            case (.task, .task), (.bullet, .bullet), (.numbered, .numbered), (.quote, .quote): true
-            case (.heading(let a), .heading(let b)): a == b
-            default: false
-            }
-        }
-        let remove = style == .plain || touched(selection, all).allSatisfy { has(all[$0]) }
-        return rewrite(text, selection) { line, old, offset in
-            let ns = old as NSString
-            let indent = ns.substring(to: line.indent)
-            let body = ns.substring(from: line.indent + line.marker)
-            if remove { return indent + body }
-            switch style {
-            case .plain: return indent + body
-            case .task: if case .task = line.kind { return old }; return indent + "- [ ] " + body
-            case .bullet: return indent + "- " + body
-            case .numbered: return indent + "\(offset + 1). " + body
-            case .quote: return indent + "> " + body
-            case .heading(let level): return indent + String(repeating: "#", count: level) + " " + body
-            }
-        }
-    }
-
     /// Checks or unchecks the to-do on the line at `location`.
     public static func toggleTask(in text: String, at location: Int, selection: NSRange) -> Edit? {
         let all = lines(text)
@@ -329,14 +299,6 @@ public enum SideMarkdown {
         }
     }
 
-    public static func indent(in text: String, selection: NSRange, outward: Bool) -> Edit? {
-        rewrite(text, selection) { _, old, _ in
-            if !outward { return "  " + old }
-            if old.hasPrefix("\t") { return String(old.dropFirst()) }
-            return String(old.dropFirst(min(2, old.prefix { $0 == " " }.count)))
-        }
-    }
-
     /// Moves the selected lines up or down by one.
     public static func moveLines(in text: String, selection: NSRange, down: Bool) -> Edit? {
         let all = lines(text)
@@ -352,62 +314,6 @@ public enum SideMarkdown {
         let replacement = (down ? [swapped] + moving : moving + [swapped]).joined(separator: "\n")
         let shift = down ? (swapped as NSString).length + 1 : -((swapped as NSString).length + 1)
         return Edit(range: range, replacement: replacement, selection: NSRange(location: selection.location + shift, length: selection.length))
-    }
-
-    /// Puts marks around the selection, or takes them off when they are already there.
-    public static func wrap(_ mark: String, closing: String? = nil, in text: String, selection: NSRange) -> Edit {
-        let closing = closing ?? mark
-        let ns = text as NSString
-        let open = (mark as NSString).length, close = (closing as NSString).length
-        let chosen = ns.substring(with: selection)
-        if selection.location >= open, NSMaxRange(selection) + close <= ns.length,
-           ns.substring(with: NSRange(location: selection.location - open, length: open)) == mark,
-           ns.substring(with: NSRange(location: NSMaxRange(selection), length: close)) == closing {
-            return Edit(range: NSRange(location: selection.location - open, length: selection.length + open + close), replacement: chosen,
-                        selection: NSRange(location: selection.location - open, length: selection.length))
-        }
-        if chosen.hasPrefix(mark), chosen.hasSuffix(closing), selection.length >= open + close {
-            let inner = (chosen as NSString).substring(with: NSRange(location: open, length: selection.length - open - close))
-            return Edit(range: selection, replacement: inner, selection: NSRange(location: selection.location, length: (inner as NSString).length))
-        }
-        return Edit(range: selection, replacement: mark + chosen + closing, selection: NSRange(location: selection.location + open, length: selection.length))
-    }
-
-    public static func insertSeparator(in text: String, selection: NSRange) -> Edit {
-        let all = lines(text)
-        let current = all[line(at: selection.location, in: all)]
-        if current.range.length == 0 {
-            return Edit(range: current.range, replacement: "---\n", selection: NSRange(location: current.range.location + 4, length: 0))
-        }
-        let end = NSMaxRange(current.range)
-        return Edit(range: NSRange(location: end, length: 0), replacement: "\n---\n", selection: NSRange(location: end + 5, length: 0))
-    }
-
-    /// Return inside a list starts the next item; on an empty item it ends the list. Nil means a plain new line.
-    public static func returnEdit(in text: String, selection: NSRange) -> Edit? {
-        guard selection.length == 0 else { return nil }
-        let all = lines(text)
-        let line = all[line(at: selection.location, in: all)]
-        switch line.kind {
-        case .task, .bullet, .numbered, .quote: break
-        default: return nil
-        }
-        guard selection.location >= NSMaxRange(line.markerRange) else { return nil }
-        if line.content.length == 0 {
-            return Edit(range: line.range, replacement: "", selection: NSRange(location: line.range.location, length: 0))
-        }
-        let ns = text as NSString
-        let indent = ns.substring(with: NSRange(location: line.range.location, length: line.indent))
-        var marker = ns.substring(with: line.markerRange)
-        if case .task = line.kind {
-            marker = marker.replacingOccurrences(of: "[x]", with: "[ ]").replacingOccurrences(of: "[X]", with: "[ ]").replacingOccurrences(of: "[]", with: "[ ]")
-        }
-        if case .numbered = line.kind, let number = Int(marker.prefix { $0.isNumber }) {
-            marker = "\(number + 1)" + marker.drop { $0.isNumber }
-        }
-        if !marker.hasSuffix(" ") { marker += " " }
-        let added = "\n" + indent + marker
-        return Edit(range: selection, replacement: added, selection: NSRange(location: selection.location + (added as NSString).length, length: 0))
     }
 
     /// Backspace right after a line's hidden marks removes the marks, not one invisible character of them.
@@ -426,6 +332,40 @@ public enum SideMarkdown {
         default:
             return nil
         }
+    }
+
+    // MARK: For a full Markdown renderer
+
+    /// The note as standard Markdown that keeps how it looks: each line stays its own line, a bare `[ ]` becomes a task
+    /// item, `==words==` becomes a highlight, and a leading `---` is a rule rather than front matter.
+    public static func forRendering(_ text: String) -> String {
+        let all = lines(text)
+        let ns = text as NSString
+        var result: [String] = []
+        for (index, line) in all.enumerated() {
+            var value = ns.substring(with: line.range)
+            switch line.kind {
+            case .code, .codeFence:
+                result.append(value)
+                continue
+            case .task:
+                let marker = ns.substring(with: line.markerRange)
+                if marker.hasPrefix("[") {
+                    let done = marker.lowercased().hasPrefix("[x]")
+                    value = String(value.prefix(line.indent)) + (done ? "- [x] " : "- [ ] ") + ns.substring(with: line.content)
+                }
+            default:
+                break
+            }
+            value = value.replacingOccurrences(of: #"==(?=\S)([^=]+?)(?<=\S)=="#, with: "<mark>$1</mark>", options: .regularExpression)
+            // Two trailing spaces: a line break inside a paragraph.
+            if case .text = line.kind, line.range.length > 0, index + 1 < all.count, case .text = all[index + 1].kind, all[index + 1].range.length > 0 {
+                value += "  "
+            }
+            result.append(value)
+        }
+        let joined = result.joined(separator: "\n")
+        return joined.hasPrefix("---") ? "\n" + joined : joined
     }
 
     // MARK: Links to files

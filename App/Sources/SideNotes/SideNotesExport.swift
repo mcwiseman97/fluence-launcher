@@ -165,6 +165,45 @@ enum SideNotesExport {
         }
     }
 
+    // MARK: Web page and PDF (the Markdown tool's engine, page style and printer)
+
+    static func page(_ note: SideNote, forPrint: Bool) -> String {
+        let options = MDOptions(baseDirectory: SideNotesStore.shared.disk.root, allowRemoteImages: false, embedLocalImages: true)
+        let output = MarkdownEngine.render(SideMarkdown.forRendering(note.text), options: options)
+        return MarkdownPage.exportDocument(title: note.title, output: output, includeProperties: false, remoteImages: false,
+                                           width: forPrint ? .full : .comfortable, forcedLight: forPrint)
+    }
+
+    static func saveHTML(_ id: UUID) {
+        guard let note = SideNotesStore.shared.library.note(id) else { return }
+        save(Data(page(note, forPrint: false).utf8), name: fileName(note.title) + ".html", type: .html)
+    }
+
+    static func copyHTML(_ id: UUID) {
+        guard let note = SideNotesStore.shared.library.note(id) else { return }
+        let options = MDOptions(baseDirectory: SideNotesStore.shared.disk.root, allowRemoteImages: false, embedLocalImages: true)
+        let body = MarkdownEngine.render(SideMarkdown.forRendering(note.text), options: options).html
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(body, forType: .html)
+        NSPasteboard.general.setString(body, forType: .string)
+        SideNotesUI.shared.flash("Copied the HTML")
+    }
+
+    static func savePDF(_ id: UUID) {
+        guard let note = SideNotesStore.shared.library.note(id) else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileName(note.title) + ".pdf"
+        panel.allowedContentTypes = [.pdf]
+        var target: URL?
+        SideNotesController.shared.runModal { if panel.runModal() == .OK { target = panel.url } }
+        guard let target else { return }
+        let html = page(note, forPrint: true)
+        Task { @MainActor in
+            let ok = await MarkdownExport.writePDF(html: html, to: target)
+            SideNotesUI.shared.flash(ok ? "Exported the PDF" : "Couldn't export the PDF")
+        }
+    }
+
     // MARK: Share
 
     /// The system share menu (Mail, Messages, Notes, Reminders, AirDrop and whatever else is installed).

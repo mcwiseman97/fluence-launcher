@@ -230,6 +230,17 @@ enum SideNotesSelfTest {
         if let note = store.library.note(media), let data = SideNotesExport.image(of: note)?.representation(using: .png, properties: [:]) {
             try? data.write(to: folder.appendingPathComponent("export-media.png"))
         }
+        if let note = store.library.note(main) {
+            let web = SideNotesExport.page(note, forPrint: false)
+            check("a note renders as a web page with the Markdown tool's engine", web.contains("<h1") && web.contains("<strong>release notes</strong>")
+                  && web.contains("type=\"checkbox\"") && web.contains("<mark>blue cable</mark>"))
+            let pdf = folder.appendingPathComponent("note.pdf")
+            let written = await MarkdownExport.writePDF(html: SideNotesExport.page(note, forPrint: true), to: pdf)
+            check("a note exports as a PDF", written)
+        }
+        if let note = store.library.note(media) {
+            check("a web page carries the note's pictures", SideNotesExport.page(note, forPrint: false).contains("src=\"data:image"))
+        }
         let out = try? SideNotesExport.export(store.library.notes(in: work), name: "Work", into: folder)
         let written = (out.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }) ?? []
         check("a folder exports as Markdown with its pictures", written.contains("assets") && written.filter { $0.hasSuffix(".md") }.count == store.library.notes(in: work).count, "\(written)")

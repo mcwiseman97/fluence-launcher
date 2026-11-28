@@ -20,9 +20,13 @@ struct SideEditorStyle: Equatable {
     }
 }
 
-/// The editor for one note: the text stays plain Markdown, and is drawn as formatted text. Marks come back on the line
-/// (or span) the caret is in; to-dos, pictures, file links, separators and color codes are drawn as what they are.
-final class SideNoteTextView: NSTextView, NSTextViewDelegate {
+/// The editor for one note: the text stays plain Markdown, and is drawn as formatted text.
+///
+/// It is built on the app's own Markdown code. `LiveMarkdown` (as in Quick Notes and the notch) styles headings, lists,
+/// quotes, emphasis and code, and the Markdown tool's `MDTextView` does the formatting commands, list continuation and
+/// indenting. What is added here is what side notes show on top: to-do boxes, pictures, file links, separators, links,
+/// highlights and color swatches.
+final class SideNoteTextView: MDTextView, NSTextViewDelegate {
     var assets: SideNotesDisk?
     var style = SideEditorStyle(config: SideNotesConfig(), theme: .resolve(SideNotesConfig())) {
         didSet { if style != oldValue { restyle() } }
@@ -34,6 +38,9 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
 
     private var lines: [SideMarkdown.Line] = []
     private var spans: [SideMarkdown.Span] = []
+    private var markdown: [MarkdownToken] = []
+    private var decorations: [MarkdownDecoration] = []
+    private var markdownReveal: [Int] = []
     private var revealed: Set<Int> = []
     private var revealedSpans: Set<Int> = []
     private var styling = false
@@ -159,56 +166,51 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
         }
         let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.text, .paragraphStyle: paragraph()]
         let hidden: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear]
-        let mono = NSFont.monospacedSystemFont(ofSize: font.pointSize - 1, weight: .regular)
         let width = max(textContainer?.size.width ?? bounds.width, 60)
+
+        // Lines drawn as objects are kept from the Markdown reader.
+        var objects = Set<Int>()
+        for line in lines {
+            switch line.kind {
+            case .image, .file, .separator, .task: objects.insert(line.range.location)
+            default: break
+            }
+        }
+        // To-do lines still get bold, italics and the rest: their words are read, their marks are drawn here.
+        let taskLines = Set(lines.compactMap { line -> Int? in if case .task = line.kind { return line.range.location }; return nil })
+        markdown = LiveMarkdown.parse(string, skippingLinesAt: objects.subtracting(taskLines))
+        let selection = isEditing ? selectedRanges.map(\.rangeValue) : []
 
         storage.beginEditing()
         storage.setAttributes(base, range: NSRange(location: 0, length: ns.length))
+        decorations = LiveMarkdown.style(storage, tokens: markdown, font: font, color: theme.text, selection: selection, lineSpacing: spacing,
+                                         headingFont: { [config = style.config] size, _ in SideTheme.font(config, size: size, bold: true) })
+        markdownReveal = LiveMarkdown.revealedSignature(markdown, selection: selection)
+        // Rounded faces have no italic; slant them instead.
+        for token in markdown where token.kind == .italic && NSMaxRange(token.content) <= storage.length && token.content.length > 0 {
+            if let used = storage.attribute(.font, at: token.content.location, effectiveRange: nil) as? NSFont,
+               !NSFontManager.shared.traits(of: used).contains(.italicFontMask) {
+                storage.addAttribute(.obliqueness, value: 0.18, range: token.content)
+            }
+        }
+
         for (index, line) in lines.enumerated() {
             guard line.range.length > 0 else { continue }
             // The paragraph includes the newline, so its style applies to the whole line.
             let paragraphRange = ns.paragraphRange(for: line.range)
             let shows = revealed.contains(index)
-            let level = CGFloat(line.indent / 2)
             func hide(_ range: NSRange) { storage.addAttributes(hidden, range: range) }
-            func indent(first: CGFloat, rest: CGFloat) {
-                storage.addAttribute(.paragraphStyle, value: paragraph { $0.firstLineHeadIndent = first; $0.headIndent = rest }, range: paragraphRange)
-            }
-            let leading = NSRange(location: line.range.location, length: line.indent + line.marker)
             switch line.kind {
-            case .heading(let depth):
-                let size = font.pointSize * [1.45, 1.27, 1.12, 1.05, 1.0, 1.0][min(depth, 6) - 1]
-                storage.addAttribute(.font, value: SideTheme.font(style.config, size: size, bold: true), range: line.range)
-                if shows { storage.addAttribute(.foregroundColor, value: theme.secondary, range: line.markerRange) } else { hide(leading) }
             case .task(let done):
-                hide(leading)
-                let x = level * 16 + boxSide + 7
-                indent(first: x, rest: x)
+                hide(NSRange(location: line.range.location, length: line.indent + line.marker))
+                let x = CGFloat(line.indent / 2) * 16 + boxSide + 7
+                storage.addAttribute(.paragraphStyle, value: paragraph { $0.firstLineHeadIndent = x; $0.headIndent = x }, range: paragraphRange)
                 if done, line.content.length > 0 {
                     storage.addAttributes([.foregroundColor: theme.secondary, .strikethroughStyle: NSUnderlineStyle.single.rawValue,
                                            .strikethroughColor: theme.secondary], range: line.content)
                 }
-            case .bullet:
-                hide(leading)
-                let x = level * 16 + 15
-                indent(first: x, rest: x)
-            case .numbered:
-                let prefix = ns.substring(with: NSRange(location: line.range.location, length: line.indent + line.marker))
-                indent(first: 0, rest: (prefix as NSString).size(withAttributes: [.font: font]).width)
-                storage.addAttribute(.foregroundColor, value: theme.secondary, range: line.markerRange)
-            case .quote:
-                hide(leading)
-                indent(first: 12, rest: 12)
-                storage.addAttribute(.foregroundColor, value: theme.secondary, range: line.content)
             case .separator:
-                if shows { storage.addAttribute(.foregroundColor, value: theme.secondary, range: line.range) }
-                else { storage.addAttribute(.foregroundColor, value: NSColor.clear, range: line.range) }
-            case .codeFence:
-                storage.addAttributes([.font: mono, .foregroundColor: shows ? theme.secondary : .clear], range: line.range)
-                indent(first: 7, rest: 7)
-            case .code:
-                storage.addAttribute(.font, value: mono, range: line.range)
-                indent(first: 7, rest: 7)
+                storage.addAttribute(.foregroundColor, value: shows ? theme.secondary : NSColor.clear, range: line.range)
             case .image(_, let path):
                 hide(line.range)
                 let height = imageSize(path, width: width).height + 8
@@ -216,7 +218,7 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
             case .file:
                 hide(line.range)
                 storage.addAttribute(.paragraphStyle, value: paragraph { $0.minimumLineHeight = 34; $0.maximumLineHeight = 34 }, range: paragraphRange)
-            case .text:
+            default:
                 break
             }
         }
@@ -224,19 +226,17 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
         for (index, span) in spans.enumerated() {
             let shows = revealedSpans.contains(index)
             switch span.kind {
-            case .bold: addTrait(.boldFontMask, span.content, storage)
-            case .italic: addTrait(.italicFontMask, span.content, storage)
-            case .strike: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: span.content)
+            case .bold, .italic, .strike, .code:
+                continue   // `LiveMarkdown` has styled these.
             case .underline: storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: span.content)
             case .highlight: storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.32), range: span.content)
-            case .code: storage.addAttributes([.font: mono, .backgroundColor: theme.text.withAlphaComponent(0.09)], range: span.content)
             case .link(let target):
                 storage.addAttributes([.foregroundColor: theme.accent, .underlineStyle: NSUnderlineStyle.single.rawValue, .sideLink: target], range: span.content)
             case .color:
                 // Room after the code for its swatch.
                 storage.addAttribute(.kern, value: boxSide + 6, range: NSRange(location: NSMaxRange(span.range) - 1, length: 1))
+                continue
             }
-            if case .color = span.kind { continue }
             for mark in span.marks {
                 if shows { storage.addAttribute(.foregroundColor, value: theme.secondary, range: mark) } else { storage.addAttributes(hidden, range: mark) }
             }
@@ -260,24 +260,14 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
         window?.invalidateCursorRects(for: self)
     }
 
-    private func addTrait(_ trait: NSFontTraitMask, _ range: NSRange, _ storage: NSTextStorage) {
-        storage.enumerateAttribute(.font, in: range) { value, part, _ in
-            guard let font = value as? NSFont else { return }
-            var converted = NSFontManager.shared.convert(font, toHaveTrait: trait)
-            // System fonts with a design (rounded) have no italic face; slant them instead.
-            if trait == .italicFontMask, !NSFontManager.shared.traits(of: converted).contains(.italicFontMask) {
-                storage.addAttribute(.obliqueness, value: 0.18, range: part)
-                converted = font
-            }
-            storage.addAttribute(.font, value: converted, range: part)
-        }
-    }
-
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         guard !stillSelecting, !styling, !lines.isEmpty else { return }
         if selectedRange().length == 0 { hideToolbar() }
-        if linesWithCaret() != revealed || spansWithCaret() != revealedSpans { restyle() }
+        if linesWithCaret() != revealed || spansWithCaret() != revealedSpans
+            || LiveMarkdown.revealedSignature(markdown, selection: isEditing ? selectedRanges.map(\.rangeValue) : []) != markdownReveal {
+            restyle()
+        }
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -392,47 +382,14 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
 
     // MARK: Drawing
 
-    override func drawBackground(in dirtyRect: NSRect) {
-        super.drawBackground(in: dirtyRect)
-        let ink = style.theme.text
-        var block: NSRect?
-        func fill() {
-            guard let area = block else { return }
-            ink.withAlphaComponent(0.07).setFill()
-            NSBezierPath(roundedRect: NSRect(x: textContainerOrigin.x, y: area.minY, width: bounds.width - textContainerOrigin.x, height: area.height),
-                         xRadius: 7, yRadius: 7).fill()
-            block = nil
-        }
-        for line in lines {
-            switch line.kind {
-            case .code, .codeFence:
-                var row = line.range.length > 0 ? rect(of: line.range) : fragment(of: line)
-                row = row.union(fragment(of: line))
-                block = block.map { $0.union(row) } ?? row
-            default:
-                fill()
-            }
-        }
-        fill()
-    }
-
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let theme = style.theme
+        LiveMarkdown.draw(decorations, in: self, color: theme.text, font: baseFont, accent: theme.accent)
         for (index, line) in lines.enumerated() {
             switch line.kind {
             case .task(let done):
                 NoteCheckboxArt.draw(in: checkboxRect(line), value: animator.value(at: line.range.location, checked: done), tint: theme.accent, ink: theme.text)
-            case .bullet:
-                let row = fragment(of: line)
-                let dot = NSRect(x: textContainerOrigin.x + 5 + CGFloat(line.indent / 2) * 16,
-                                 y: row.minY + (baseFont.ascender - baseFont.descender) / 2 - 1.5, width: 4.5, height: 4.5)
-                theme.secondary.setFill()
-                NSBezierPath(ovalIn: dot).fill()
-            case .quote:
-                let area = rect(of: line.range)
-                theme.accent.withAlphaComponent(0.7).setFill()
-                NSBezierPath(roundedRect: NSRect(x: textContainerOrigin.x + 3, y: area.minY, width: 2.5, height: area.height), xRadius: 1.25, yRadius: 1.25).fill()
             case .separator where !revealed.contains(index):
                 let row = fragment(of: line)
                 theme.text.withAlphaComponent(0.2).setFill()
@@ -778,54 +735,52 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
 
     func run(_ command: Command) {
         let text = string, selection = selectedRange()
+        func wrap(_ mark: String, _ closing: String? = nil, _ placeholder: String) {
+            wrapSelection(prefix: mark, suffix: closing ?? mark, placeholder: placeholder)
+        }
         switch command {
-        case .bold: apply(SideMarkdown.wrap("**", in: text, selection: selection))
-        case .italic: apply(SideMarkdown.wrap("*", in: text, selection: selection))
-        case .underline: apply(SideMarkdown.wrap("<u>", closing: "</u>", in: text, selection: selection))
-        case .strike: apply(SideMarkdown.wrap("~~", in: text, selection: selection))
-        case .highlight: apply(SideMarkdown.wrap("==", in: text, selection: selection))
-        case .code: apply(SideMarkdown.wrap("`", in: text, selection: selection))
-        case .link: insertLink()
-        case .task: apply(SideMarkdown.set(.task, in: text, selection: selection))
-        case .bullet: apply(SideMarkdown.set(.bullet, in: text, selection: selection))
-        case .numbered: apply(SideMarkdown.set(.numbered, in: text, selection: selection))
-        case .quote: apply(SideMarkdown.set(.quote, in: text, selection: selection))
-        case .heading(let depth): apply(SideMarkdown.set(.heading(depth), in: text, selection: selection))
-        case .plain: apply(SideMarkdown.set(.plain, in: text, selection: selection))
+        case .bold: wrap("**", nil, "bold")
+        case .italic: wrap("*", nil, "italic")
+        case .underline: wrap("<u>", "</u>", "underline")
+        case .strike: wrap("~~", nil, "text")
+        case .highlight: wrap("==", nil, "highlight")
+        case .code: wrap("`", nil, "code")
+        case .link: makeLink()
+        case .task: toggleLinePrefix("- [ ] ")
+        case .bullet: toggleLinePrefix("- ")
+        case .numbered: toggleNumberedList()
+        case .quote: toggleLinePrefix("> ")
+        case .heading(let depth): setHeading(depth)
+        case .plain: setHeading(0)
+        case .separator: insertBlock("---", select: nil)
+        case .indent: indentLines(by: 1)
+        case .outdent: indentLines(by: -1)
         case .toggleDone: apply(SideMarkdown.toggleTask(in: text, at: selection.location, selection: selection))
         case .clearCompleted: apply(SideMarkdown.clearCompleted(text))
         case .clearFormatting: apply(SideMarkdown.clearFormatting(in: text, selection: selection))
-        case .indent: apply(SideMarkdown.indent(in: text, selection: selection, outward: false))
-        case .outdent: apply(SideMarkdown.indent(in: text, selection: selection, outward: true))
         case .moveUp: apply(SideMarkdown.moveLines(in: text, selection: selection, down: false))
         case .moveDown: apply(SideMarkdown.moveLines(in: text, selection: selection, down: true))
-        case .separator: apply(SideMarkdown.insertSeparator(in: text, selection: selection))
         }
         if selectedRange().length > 0 { showFormatToolbar() }
     }
 
-    /// Links the selection to the address on the clipboard, or leaves `url` selected to type over.
-    private func insertLink() {
-        let selection = selectedRange()
-        let words = (string as NSString).substring(with: selection)
-        let pasted = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let address = Self.isAddress(pasted) ? pasted : "url"
-        let replacement = "[\(words.isEmpty ? "link" : words)](\(address))"
-        let after = address == "url"
-            ? NSRange(location: selection.location + (replacement as NSString).length - 4, length: 3)
-            : NSRange(location: selection.location + (replacement as NSString).length, length: 0)
-        apply(SideMarkdown.Edit(range: selection, replacement: replacement, selection: after))
-    }
-
-    private static func isAddress(_ text: String) -> Bool {
-        !text.contains(where: \.isWhitespace) && ["http://", "https://", "mailto:", "fluence://", "file://"].contains { text.lowercased().hasPrefix($0) }
-    }
-
     // MARK: Keys
 
+    /// Lists and quotes continue as in the Markdown tool; a bare `[ ]` to-do (no dash) is continued here.
     override func insertNewline(_ sender: Any?) {
         let selection = selectedRange()
-        if let edit = SideMarkdown.returnEdit(in: string, selection: selection) { apply(edit) } else { super.insertNewline(sender) }
+        let all = SideMarkdown.lines(string)
+        if selection.length == 0, let line = all.last(where: { $0.range.location <= selection.location }), case .task = line.kind,
+           selection.location >= NSMaxRange(line.markerRange), (string as NSString).substring(with: line.markerRange).hasPrefix("[") {
+            if line.content.length == 0 {
+                apply(SideMarkdown.Edit(range: line.range, replacement: "", selection: NSRange(location: line.range.location, length: 0)))
+            } else {
+                let added = "\n" + (string as NSString).substring(with: NSRange(location: line.range.location, length: line.indent)) + "[ ] "
+                apply(SideMarkdown.Edit(range: selection, replacement: added, selection: NSRange(location: selection.location + (added as NSString).length, length: 0)))
+            }
+            return
+        }
+        super.insertNewline(sender)
     }
 
     override func deleteBackward(_ sender: Any?) {
@@ -849,20 +804,6 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
         }
         super.insertText(insertString, replacementRange: replacementRange)
     }
-
-    private var onListLine: Bool {
-        guard !lines.isEmpty else { return false }
-        switch lines[lineIndex(at: selectedRange().location)].kind {
-        case .task, .bullet, .numbered: return true
-        default: return false
-        }
-    }
-
-    override func insertTab(_ sender: Any?) {
-        if onListLine || selectedRange().length > 0 { run(.indent) } else { super.insertTab(sender) }
-    }
-
-    override func insertBacktab(_ sender: Any?) { run(.outdent) }
 
     override func cancelOperation(_ sender: Any?) {
         if toolbar != nil { hideToolbar(); selectedImageLine = nil; needsDisplay = true }
@@ -913,18 +854,10 @@ final class SideNoteTextView: NSTextView, NSTextViewDelegate {
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.fileURL, .png, .tiff, .string] }
 
+    /// Files and pictures become lines of their own; text pastes as the Markdown tool pastes it (an address over a
+    /// selection makes a link).
     override func paste(_ sender: Any?) {
-        let board = NSPasteboard.general
-        let selection = selectedRange()
-        if selection.length > 0, let text = board.string(forType: .string), Self.isAddress(text) {
-            let words = (string as NSString).substring(with: selection)
-            if !words.contains("\n") {
-                let replacement = "[\(words)](\(text))"
-                apply(SideMarkdown.Edit(range: selection, replacement: replacement, selection: NSRange(location: selection.location + (replacement as NSString).length, length: 0)))
-                return
-            }
-        }
-        if !insertObjects(from: board, at: selection) { pasteAsPlainText(sender) }
+        if !insertObjects(from: .general, at: selectedRange()) { super.paste(sender) }
     }
 
     /// Files and pictures go in as lines of their own. False when the pasteboard holds only text.

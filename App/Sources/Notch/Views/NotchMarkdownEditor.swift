@@ -1,4 +1,5 @@
 import AppKit
+import FluenceTools
 import SwiftUI
 
 /// The notch scratchpad's text field. It renders Markdown live (headings, bold,
