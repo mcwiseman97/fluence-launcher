@@ -48,7 +48,7 @@ enum FRPreset: String, CaseIterable, Identifiable {
         case .namePictures: "“IMG_4821.HEIC” becomes “Golden retriever on the beach.HEIC”, with a searchable description."
         case .nameScreenshots: "Names each screenshot by what it shows, like “Xcode build failed with 3 errors”."
         case .nameDocuments: "Names PDFs and documents from their content, with the date when the document has one."
-        case .everything: "Renames pictures and documents where they sit, in this folder and all its subfolders. Good for iCloud folders."
+        case .everything: "Renames pictures, documents, recordings and videos where they sit, in this folder and all its subfolders. Good for iCloud folders."
         case .empty: "No rules yet: write your own."
         }
     }
@@ -72,6 +72,8 @@ enum FRPreset: String, CaseIterable, Identifiable {
                                     actions: [.rename("{ai.title}"), .comment("{ai.description}")])
         let docRule = FRRule(name: "Name documents", match: FRConditionGroup(mode: .all, conditions: [.kind(docs)]),
                              actions: [.rename("{ai.title}, {ai.date}"), .comment("{ai.description}")])
+        let mediaRule = FRRule(name: "Name recordings and videos", match: FRConditionGroup(mode: .all, conditions: [.kind([.audio, .video])]),
+                               actions: [.rename("{ai.title}"), .comment("{ai.description}")])
         func inside(_ name: String) -> String { (root as NSString).appendingPathComponent(name) }
         switch self {
         case .tidyDownloads:
@@ -90,7 +92,7 @@ enum FRPreset: String, CaseIterable, Identifiable {
         case .namePictures: return [pictureRule, screenshotRule]
         case .nameScreenshots: return [screenshotRule]
         case .nameDocuments: return [docRule]
-        case .everything: return [screenshotRule, pictureRule, docRule]
+        case .everything: return [screenshotRule, pictureRule, docRule, mediaRule]
         case .empty: return []
         }
     }

@@ -70,6 +70,10 @@ struct FRRuleEditor: View {
                 if rule.match.conditions.isEmpty {
                     Text("No conditions: the rule applies to every file.").font(.caption).foregroundStyle(WDStyle.secondary)
                 }
+                if rule.isTimeBased {
+                    Label("This rule depends on age, so it is also checked every hour and when the Mac wakes. Files that were here before you added the folder wait in Review.", systemImage: "clock")
+                        .font(.caption).foregroundStyle(WDStyle.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(rule.match.conditions.indices, id: \.self) { i in
                     HStack(alignment: .top, spacing: 8) {
                         FRConditionRow(condition: $rule.match.conditions[i])

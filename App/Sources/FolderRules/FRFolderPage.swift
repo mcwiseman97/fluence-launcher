@@ -220,7 +220,7 @@ struct FRFolderPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Files already here").font(.system(size: 13, weight: .semibold))
                     Text(store.scanCounts[folder.id].map { "\(wdPlural($0, "file")) sent to Review. Approve what you want changed." } ??
-                         "Rules only act on files that arrive from now on. Run them on what's already here to see the result in Review first.")
+                         "Rules act on files that arrive from now on (age rules also check older files, into Review). Run them on what's already here to see the result in Review first.")
                         .font(.caption).foregroundStyle(WDStyle.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()

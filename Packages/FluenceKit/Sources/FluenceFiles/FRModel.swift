@@ -293,6 +293,15 @@ public struct FRRule: Codable, Hashable, Sendable, Identifiable {
         self.actions = actions; self.keepChecking = keepChecking; self.confidenceFloor = confidenceFloor
     }
 
+    /// True when a file can start matching just because time passed ("older than 30 days"), so the rule has to be
+    /// checked on a schedule and not only when a file arrives.
+    public var isTimeBased: Bool {
+        match.conditions.contains { condition in
+            guard case .date(_, let op, _) = condition else { return false }
+            return match.mode == .none ? op == .within : op == .olderThan
+        }
+    }
+
     public var usesAI: Bool {
         match.conditions.contains { $0.cost == .ai } || actions.contains { action in
             switch action {

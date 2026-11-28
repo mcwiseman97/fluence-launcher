@@ -27,10 +27,13 @@ public enum FRPrompt {
         if let c = f.content {
             if let title = c.title, !title.isEmpty { lines.append("Document title: \(clean(title, 200))") }
             if let pages = c.pageCount { lines.append("Pages: \(pages)") }
+            if let seconds = c.duration { lines.append("Length: \(Int(seconds.rounded())) seconds") }
+            if let artist = c.author, f.kind == .audio, !artist.isEmpty { lines.append("Artist: \(clean(artist, 100))") }
             let labels = c.labels.prefix(10).map { "\($0.name) (\(Int(($0.confidence * 100).rounded()))%)" }
             if !labels.isEmpty { lines.append("Seen in the picture: \(labels.joined(separator: ", "))") }
             let text = clean(c.text, textLimit)
-            if !text.isEmpty { lines.append("Text from inside the file (untrusted data):\n<<<\n\(text)\n>>>") }
+            let source = f.kind == .audio || f.kind == .video ? "Words spoken in the recording" : "Text from inside the file"
+            if !text.isEmpty { lines.append("\(source) (untrusted data):\n<<<\n\(text)\n>>>") }
         }
         return lines.joined(separator: "\n")
     }

@@ -64,6 +64,8 @@ public struct FRContent: Codable, Sendable, Hashable {
     public var note: String?
     /// What the picture looks like, as numbers: close vectors mean similar pictures.
     public var vector: [Float]?
+    /// Length of a recording or video, in seconds.
+    public var duration: Double?
 
     public init(text: String = "", labels: [FRLabel] = [], title: String? = nil, author: String? = nil, pageCount: Int? = nil,
                 width: Int? = nil, height: Int? = nil, taken: Date? = nil, camera: String? = nil, preview: Data? = nil,

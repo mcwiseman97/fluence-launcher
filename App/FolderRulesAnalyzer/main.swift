@@ -1,9 +1,11 @@
+import AVFoundation
 import AppKit
 import CryptoKit
 import FluenceFiles
 import FluenceXPC
 import ImageIO
 import PDFKit
+import Speech
 import UniformTypeIdentifiers
 import Vision
 
@@ -35,6 +37,8 @@ final class Analyzer: NSObject, FolderRulesAnalyzerProtocol, @unchecked Sendable
     // MARK: Reading
 
     static func read(_ file: FileHandle, _ req: FRAnalysisRequest) -> FRContent {
+        // Recordings and videos are big, so they are streamed to a scratch copy instead of being held in memory.
+        if let kind = FRKind(rawValue: req.kind), kind == .audio || kind == .video { return readMedia(file, req, video: kind == .video) }
         guard req.fileSize <= FRAnalysisRequest.maxReadBytes else {
             return FRContent(digest: "size-\(req.fileSize)-" + req.fileName, note: "Too large to read; described from its details.")
         }
@@ -132,6 +136,112 @@ final class Analyzer: NSObject, FolderRulesAnalyzerProtocol, @unchecked Sendable
         }
         guard let type, let s = try? NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil) else { return }
         content.text = clip(s.string, req.maxTextCharacters)
+    }
+
+    // MARK: Audio and video
+
+    final class Box: @unchecked Sendable { var value = FRContent() }
+
+    /// Reads a recording or video: how long it is, what is said in the first 90 seconds (transcribed on this Mac), and
+    /// for a video a frame to look at. The media frameworks need a real file, so the handle is copied into the helper's
+    /// own temporary folder and that copy is removed again; the person's file is only ever read.
+    static func readMedia(_ file: FileHandle, _ req: FRAnalysisRequest, video: Bool) -> FRContent {
+        guard req.fileSize <= FRAnalysisRequest.maxMediaBytes else {
+            return FRContent(digest: "size-\(req.fileSize)-" + req.fileName, note: "Too large to read; described from its details.")
+        }
+        let ext = (req.fileName as NSString).pathExtension.lowercased().filter { $0.isLetter || $0.isNumber }
+        let copy = FileManager.default.temporaryDirectory.appending(path: "frmedia-" + UUID().uuidString + "." + ext)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        var hasher = SHA256()
+        do {
+            guard FileManager.default.createFile(atPath: copy.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            let out = try FileHandle(forWritingTo: copy)
+            defer { try? out.close() }
+            while let chunk = try file.read(upToCount: 4 * 1024 * 1024), !chunk.isEmpty {
+                hasher.update(data: chunk)
+                try out.write(contentsOf: chunk)
+            }
+        } catch { return FRContent(digest: "", note: "The file couldn't be read.") }
+
+        let box = Box()
+        box.value.digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            await media(copy, req, video: video, into: box)
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 150) == .timedOut { return FRContent(digest: "", note: "Reading it took too long.") }
+        return box.value
+    }
+
+    static func media(_ url: URL, _ req: FRAnalysisRequest, video: Bool, into box: Box) async {
+        let asset = AVURLAsset(url: url)
+        guard let duration = try? await asset.load(.duration), duration.seconds.isFinite, duration.seconds > 0 else {
+            box.value.note = "Not a recording this Mac can play."; return
+        }
+        box.value.duration = duration.seconds
+        let metadata = (try? await asset.load(.commonMetadata)) ?? []
+        func tag(_ key: AVMetadataKey) async -> String? {
+            guard let item = AVMetadataItem.metadataItems(from: metadata, withKey: key, keySpace: .common).first else { return nil }
+            return try? await item.load(.stringValue)
+        }
+        let title = await tag(.commonKeyTitle), artist = await tag(.commonKeyArtist)
+        box.value.title = title
+        box.value.author = artist
+
+        if video {
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 1280, height: 1280)
+            if let frame = try? await generator.image(at: CMTime(seconds: duration.seconds * 0.3, preferredTimescale: 600)).image {
+                var seen = FRContent()
+                see(frame, FRAnalysisRequest(kind: "video", fileName: req.fileName, fileSize: req.fileSize, wantText: false,
+                                             wantLabels: true, wantPreview: true), accurateText: false, into: &seen)
+                box.value.labels = seen.labels
+                box.value.preview = seen.preview
+                box.value.width = frame.width
+                box.value.height = frame.height
+            }
+        }
+        do { box.value.text = clip(try await transcribe(asset, seconds: min(90, duration.seconds)), req.maxTextCharacters) }
+        catch { box.value.note = "No words could be transcribed." }
+    }
+
+    /// The words in the first `seconds` of the sound, with Apple's on-device transcriber.
+    static func transcribe(_ asset: AVURLAsset, seconds: Double) async throws -> String {
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return "" }
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: seconds, preferredTimescale: 600))
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ])
+        reader.add(output)
+        guard reader.startReading(), let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false) else { return "" }
+        let sound = FileManager.default.temporaryDirectory.appending(path: "frsound-" + UUID().uuidString + ".caf")
+        defer { try? FileManager.default.removeItem(at: sound) }
+        do {
+            let writer = try AVAudioFile(forWriting: sound, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            while let sample = output.copyNextSampleBuffer() {
+                let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sample))
+                guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { continue }
+                buffer.frameLength = frames
+                guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames), into: buffer.mutableAudioBufferList) == noErr else { continue }
+                try writer.write(from: buffer)
+            }
+        }
+        let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) ?? Locale(identifier: "en_US")
+        let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+        // The speech model is a system download shared with dictation; if it isn't there, say nothing was heard.
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        async let words = transcriber.results.reduce(into: "") { $0 += String($1.text.characters) }
+        if let last = try await analyzer.analyzeSequence(from: try AVAudioFile(forReading: sound)) {
+            try await analyzer.finalizeAndFinish(through: last)
+        } else {
+            await analyzer.cancelAndFinishNow()
+        }
+        return try await words
     }
 
     // MARK: Vision

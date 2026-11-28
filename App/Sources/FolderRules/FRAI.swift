@@ -100,7 +100,9 @@ enum FRAI {
 
     /// The picture a model should look at: photos, screenshots, and PDFs with no text of their own.
     static func picture(of facts: FRFacts) -> Data? {
-        let isPicture = facts.kind == .image || facts.kind == .screenshot || (facts.kind == .pdf && (facts.content?.text.isEmpty ?? true))
+        // A video with little said in it is named from what it shows.
+        let quietVideo = facts.kind == .video && (facts.content?.text.split(whereSeparator: \.isWhitespace).count ?? 0) < 12
+        let isPicture = facts.kind == .image || facts.kind == .screenshot || quietVideo || (facts.kind == .pdf && (facts.content?.text.isEmpty ?? true))
         return isPicture ? facts.content?.preview : nil
     }
 
@@ -110,7 +112,15 @@ enum FRAI {
 
     // MARK: Titles
 
+    /// A recording with no words, no title and no picture gives a model nothing to go on, so it would only invent a name.
+    static func hasSomethingToName(_ facts: FRFacts) -> Bool {
+        guard facts.kind == .audio || facts.kind == .video else { return true }
+        let c = facts.content
+        return !(c?.text.isEmpty ?? true) || !(c?.title?.isEmpty ?? true) || c?.preview != nil
+    }
+
     static func describe(_ facts: FRFacts, policy: FRAIPolicy, floor: Double, settings: FRAISettings) async -> FRAIResult<FRInsight>? {
+        guard hasSomethingToName(facts) else { return nil }
         guard var result = await ladderDescribe(facts, policy: policy, floor: floor, settings: settings) else { return nil }
         // Models often lowercase real names; put back the capitals the file itself uses (Lisbon, iCloud, FRStore). Not
         // for pictures: stray words around a photo must not leak into its name.

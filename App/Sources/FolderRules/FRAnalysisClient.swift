@@ -34,7 +34,8 @@ final class FRAnalysisClient: @unchecked Sendable {
     }
 
     /// Reads one file's content. Nil when the helper failed, timed out or crashed; the caller then works from details.
-    func analyze(path: String, kind: FRKind, size: Int64, wantPreview: Bool, wantVector: Bool = false, timeout: TimeInterval = 60) async -> FRContent? {
+    func analyze(path: String, kind: FRKind, size: Int64, wantPreview: Bool, wantVector: Bool = false, timeout: TimeInterval? = nil) async -> FRContent? {
+        let timeout = timeout ?? (kind == .audio || kind == .video ? 180 : 60)
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
         let request = FRAnalysisRequest(kind: kind.rawValue, fileName: (path as NSString).lastPathComponent, fileSize: size,
                                         wantText: true, wantLabels: kind == .image || kind == .screenshot, wantPreview: wantPreview, wantVector: wantVector)

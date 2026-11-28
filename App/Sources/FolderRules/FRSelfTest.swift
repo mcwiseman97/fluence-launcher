@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import CoreText
 import SwiftUI
@@ -251,6 +252,65 @@ enum FRSelfTest {
         check(fm.fileExists(atPath: original) && fm.fileExists(atPath: inbox + "/Duplicates/report copy.txt"),
               "a duplicate is moved to Duplicates and the original stays")
 
+        // An age rule fires on a schedule, once, and only after the file is old enough.
+        let aging = home + "/Aging"
+        try? fm.createDirectory(atPath: aging, withIntermediateDirectories: true)
+        let longAgo = Date().addingTimeInterval(-40 * 86_400)
+        let old = text("old.txt", "An old note about the garden.", in: aging)
+        let fresh = text("fresh.txt", "A new note about the garden.", in: aging)
+        try? fm.setAttributes([.modificationDate: longAgo], ofItemAtPath: old)
+        let ageRule = FRRule(name: "Old files", match: FRConditionGroup(conditions: [.date(.modified, .olderThan, 30)]),
+                             actions: [.move(folder: aging + "/Old", subfolder: "", nested: .keepInPlace)])
+        let agingFolder = FRFolder(path: aging, mode: .automatic, aiPolicy: .localOnly, watchSince: .distantPast, rules: [ageRule])
+        await FREngine.shared.use(FRConfig(folders: [agingFolder]))
+        await FREngine.shared.runAgeRules()
+        await settle()
+        check(fm.fileExists(atPath: aging + "/Old/old.txt") && fm.fileExists(atPath: fresh), "an age rule moves the old file and leaves the new one")
+        // Put it back by hand: the rule has had its turn and must not take it again.
+        try? fm.moveItem(atPath: aging + "/Old/old.txt", toPath: old)
+        await FREngine.shared.runAgeRules()
+        await settle()
+        check(fm.fileExists(atPath: old), "the age rule does not act on the same file twice")
+        // A file that was there before the folder was watched only goes to Review.
+        let here = FRFolder(path: aging, mode: .automatic, aiPolicy: .localOnly, watchSince: Date().addingTimeInterval(3600),
+                            rules: [FRRule(name: "Old files again", match: ageRule.match, actions: ageRule.actions)])
+        await FREngine.shared.use(FRConfig(folders: [here]))
+        let mark = updates.count
+        await FREngine.shared.runAgeRules()
+        await settle()
+        let aged = updates.dropFirst(mark).compactMap { if case .pending(let p) = $0 { p } else { nil } }.flatMap { $0 }
+        check(fm.fileExists(atPath: old) && aged.contains { $0.path == old }, "an older file that was already there waits in Review")
+        await FREngine.shared.use(FRConfig(folders: [folder]))
+
+        // A voice memo and a silent video are named by what's in them.
+        let media = home + "/Media"
+        try? fm.createDirectory(atPath: media, withIntermediateDirectories: true)
+        let memo = media + "/New Recording 12.m4a"
+        let speak = Process()
+        speak.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+        speak.arguments = ["-o", media + "/memo.aiff", "Remember to call the contractor about the kitchen remodel budget. We want new cabinets and countertops."]
+        try? speak.run(); speak.waitUntilExit()
+        let convert = Process()
+        convert.executableURL = URL(fileURLWithPath: "/usr/bin/afconvert")
+        convert.arguments = ["-f", "m4af", "-d", "aac", media + "/memo.aiff", memo]
+        try? convert.run(); convert.waitUntilExit()
+        let size = FRFileFacts.stat(memo).size
+        if var facts = FRFileFacts.read(memo, root: media) {
+            facts.content = await FRAnalysisClient.shared.analyze(path: memo, kind: facts.kind, size: size, wantPreview: false)
+            lines.append("  memo heard: \(facts.content?.text ?? "nothing") \(facts.content?.note ?? "")")
+            check(facts.kind == .audio && facts.content?.text.lowercased().contains("kitchen") == true, "a voice memo is transcribed in the sandboxed helper")
+            let named = await FRAI.describe(facts, policy: .localOnly, floor: 0.7, settings: FRAISettings.current(cloudCallsToday: 0, cloud: false))
+            lines.append("  memo named: \(named?.value.title ?? "none")")
+            check(named?.value.title.lowercased().contains("kitchen") == true, "the memo is named after what is said")
+        } else { check(false, "the test recording was made") }
+        let video = media + "/clip.mov"
+        if await writeVideo(video), var facts = FRFileFacts.read(video, root: media) {
+            facts.content = await FRAnalysisClient.shared.analyze(path: video, kind: facts.kind, size: FRFileFacts.stat(video).size, wantPreview: true)
+            let named = await FRAI.describe(facts, policy: .localOnly, floor: 0.7, settings: FRAISettings.current(cloudCallsToday: 0, cloud: false))
+            lines.append("  video named: \(named?.value.title ?? "none") (preview \(facts.content?.preview?.count ?? 0) bytes, \(facts.content?.duration ?? 0) s) \(facts.content?.note ?? "")")
+            check(facts.kind == .video && facts.content?.preview != nil && named != nil, "a video is looked at and named")
+        } else { check(false, "the test video was made") }
+
         // The duplicate finder proposes, and keeps the oldest.
         let d1 = text("budget.txt", "Home budget: rent, food, power.", in: inbox + "/tidy")
         try? await Task.sleep(for: .seconds(1.2))
@@ -334,6 +394,35 @@ enum FRSelfTest {
     }
 
     // MARK: Fixtures
+
+    /// A two-second silent movie of a drawn sun over the sea.
+    private static func writeVideo(_ path: String) async -> Bool {
+        guard let writer = try? AVAssetWriter(outputURL: URL(fileURLWithPath: path), fileType: .mov) else { return false }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 480])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 480])
+        writer.add(input)
+        guard writer.startWriting() else { return false }
+        writer.startSession(atSourceTime: .zero)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_32ARGB, nil, &buffer)
+        guard let buffer else { return false }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) {
+            ctx.setFillColor(CGColor(red: 0.98, green: 0.6, blue: 0.3, alpha: 1)); ctx.fill(CGRect(x: 0, y: 180, width: 640, height: 300))
+            ctx.setFillColor(CGColor(red: 0.1, green: 0.3, blue: 0.55, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 640, height: 180))
+            ctx.setFillColor(CGColor(red: 1, green: 0.9, blue: 0.4, alpha: 1)); ctx.fillEllipse(in: CGRect(x: 250, y: 150, width: 140, height: 140))
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        for i in 0..<20 {
+            while !input.isReadyForMoreMediaData { try? await Task.sleep(for: .milliseconds(10)) }
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return writer.status == .completed
+    }
 
     /// Moves a staged fixture into place from another process, so the watcher sees it as a new arrival.
     private static func moveIn(_ from: String, _ to: String) {

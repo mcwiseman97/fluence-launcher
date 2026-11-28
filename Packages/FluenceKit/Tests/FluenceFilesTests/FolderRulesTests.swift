@@ -222,6 +222,20 @@ private func facts(_ name: String, kind: FRKind = .image, depth: Int = 0, path: 
     }
 }
 
+@Suite struct AgeRuleTests {
+    @Test func onlyRulesThatTimeCanSatisfyAreTimeBased() {
+        func rule(_ mode: FRMatchMode, _ op: FRDateOp) -> FRRule {
+            FRRule(name: "r", match: FRConditionGroup(mode: mode, conditions: [.date(.added, op, 30)]), actions: [.notify])
+        }
+        #expect(rule(.all, .olderThan).isTimeBased)
+        #expect(rule(.any, .olderThan).isTimeBased)
+        #expect(!rule(.all, .within).isTimeBased)
+        #expect(rule(.none, .within).isTimeBased)
+        #expect(!rule(.none, .olderThan).isTimeBased)
+        #expect(!FRRule(name: "k", match: FRConditionGroup(conditions: [.kind([.pdf])]), actions: [.notify]).isTimeBased)
+    }
+}
+
 @Suite struct GroupingTests {
     @Test func clustersSimilarVectors() {
         let v: [[Float]] = [[1, 0, 0], [0.98, 0.05, 0], [0.97, 0, 0.04], [0, 1, 0], [0, 0.99, 0.02], [0, 0, 1]]

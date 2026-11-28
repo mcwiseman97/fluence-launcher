@@ -31,8 +31,10 @@ As of Nov 28, 2026 these are built and installed. The sections below are the ori
 - Group Similar Files and Find Duplicates on a folder, both shown for approval first.
 - Sort from the Shelf, by Option-dropping on the notch, or by dropping on a folder's page.
 - Describe a rule in a sentence and check the draft in the editor.
+- Age rules are checked every hour and at wake; files that were there before only go to Review.
+- Audio and video are named from what is said (first 90 seconds, on this Mac) and what is shown.
 
-Not built: rules learned from your own moves, age-based archive templates, receipt and installer presets, the weekly digest, share-safe copies.
+Not built: zip-to-archive and Run Shortcut actions, rules learned from your own moves, age-based archive templates, receipt and installer presets, the weekly digest, share-safe copies.
 
 ## How it works
 

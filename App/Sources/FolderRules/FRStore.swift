@@ -67,6 +67,7 @@ final class FRStore {
     }
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var running = false
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var pendingNotice: [UUID: Int] = [:]
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
@@ -101,6 +102,13 @@ final class FRStore {
         guard !running else { return }
         running = true
         Task.detached(priority: .utility) { FRJournal.prune() }
+        // Timers don't run while the Mac sleeps, so age rules are checked again on waking.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            Task {
+                try? await Task.sleep(for: .seconds(30))
+                await FREngine.shared.runAgeRules()
+            }
+        }
         Task {
             await FREngine.shared.setUpdates { update in FRStore.shared.receive(update) }
             await FREngine.shared.apply(config, pausedAll: pausedAll)
@@ -110,6 +118,7 @@ final class FRStore {
     func stop() {
         guard running else { return }
         running = false
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver); self.wakeObserver = nil }
         Task { await FREngine.shared.stop() }
     }
 

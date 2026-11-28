@@ -33,4 +33,6 @@ public struct FRAnalysisRequest: Codable, Sendable {
 
     /// Files bigger than this are described from their details only; they are never read into memory.
     public static let maxReadBytes: Int64 = 250 * 1024 * 1024
+    /// Recordings and videos are streamed, so they may be bigger.
+    public static let maxMediaBytes: Int64 = 2 * 1024 * 1024 * 1024
 }
