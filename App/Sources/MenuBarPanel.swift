@@ -428,7 +428,7 @@ private struct FeaturesTab: View {
 
     /// Tools people switch on and off now and then keep their place; the rest fold under "More".
     private static let everyday: Set<String> = [
-        "clipboard", "snippets", "notes", "windows", "screenshot", "text-grab", "shelf", "hop", "jarvis", "ask-ai", "reminders", "timers",
+        "clipboard", "snippets", "notes", "side-notes", "windows", "screenshot", "text-grab", "shelf", "hop", "jarvis", "ask-ai", "reminders", "timers",
     ]
 
     private var toolSwitches: [FeatureSwitch] {
@@ -560,6 +560,7 @@ private struct FeaturesTab: View {
                 quick("Capture", symbol: "viewfinder", id: "screenshot-area")
                 quick("To Phone", symbol: "iphone.and.arrow.forward", id: "screenshot-phone")
                 quick("Windows", symbol: "square.on.square", id: "window-switcher")
+                quick("Notes", symbol: "sidebar.right", id: "side-notes")
             }
         }
     }

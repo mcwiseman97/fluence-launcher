@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeHookServer.shared.stop()
         WatchEngine.shared.saveNow()
         FRStore.shared.stop()
+        SideNotesStore.flushIfLoaded()
         if CanvasStore.shared.loaded { CanvasStore.shared.saveNow() }
         if JournalController.isLoaded { JournalController.shared.flush() }
         ReaderController.shared.library.saveNow()
@@ -221,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if enabled { ClipboardMonitor.shared.start() } else { ClipboardMonitor.shared.stop() }
             }
             if id == LauncherTool.hop.id { HopChord.shared.apply() }
+            if id == LauncherTool.sideNotes.id { SideNotesController.shared.apply() }
             if id == LauncherTool.webWatcher.id { if enabled { WatchEngine.shared.start() } else { WatchEngine.shared.stop() } }
             if id == LauncherTool.folderRules.id { if enabled { FRStore.shared.start() } else { FRStore.shared.stop() } }
             if id == LauncherTool.canvas.id { if enabled { CanvasStore.shared.applyBackgroundSetting() } else { CanvasNotifier.clearScheduled() } }
@@ -251,6 +253,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EdgeSliderService.shared.apply()
         SwipePadService.shared.seedShortcut()
         CheatsheetController.shared.seedShortcut()
+        SideNotesController.shared.seedShortcuts()
+        SideNotesController.shared.apply()
+        // Test runs: `--sidenotes-selftest <folder>` checks the panel, editor, export and automation on scratch notes (set
+        // FLUENCE_SIDENOTES_DIR to a folder inside it), writes a report and quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--sidenotes-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            SideNotesSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--show-sidenotes` opens the panel after launch.
+        if CommandLine.arguments.contains("--show-sidenotes") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { SideNotesController.shared.show() } }
+        }
         // Test runs: `--show-cheatsheet` opens the Cheatsheet once launch has finished.
         if CommandLine.arguments.contains("--show-cheatsheet") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { CheatsheetController.shared.show() } }
@@ -563,14 +576,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let script = CommandLine.arguments.firstIndex(of: "--smart-rename-script"), CommandLine.arguments.indices.contains(script + 1) { SmartRenameTestWindow.script(into: URL(fileURLWithPath: CommandLine.arguments[script + 1])) } } }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop(); SideNotesStore.flushIfLoaded() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop(); SideNotesStore.flushIfLoaded() }
                 exit(0)
             }
             source.resume()

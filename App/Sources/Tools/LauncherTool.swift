@@ -21,6 +21,8 @@ struct LauncherTool: Identifiable, Hashable {
     var listedInSearch = true
     /// False for helper entries (like the extra Screenshot actions) that are configured on another tool's page.
     var hasSettingsPage = true
+    /// For an extra entry of another tool: it is on only while that tool is.
+    var requires: String?
     let screen: @MainActor (_ dismiss: @escaping () -> Void) -> AnyView
     /// When set, choosing the tool runs this at once instead of opening its screen.
     var directAction: (@MainActor () -> Void)?
@@ -64,7 +66,9 @@ final class ToolSettings {
         overrides = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: Bool] ?? [:]
     }
 
-    func isEnabled(_ tool: LauncherTool) -> Bool { overrides[tool.id] ?? tool.defaultEnabled }
+    func isEnabled(_ tool: LauncherTool) -> Bool {
+        (overrides[tool.id] ?? tool.defaultEnabled) && (tool.requires.map { overrides[$0] ?? true } ?? true)
+    }
 
     func setEnabled(_ tool: LauncherTool, _ enabled: Bool) {
         overrides[tool.id] = enabled
@@ -95,12 +99,12 @@ enum ToolRegistry {
         set(.document, ["markdown"])
         set(.columns, ["clipboard"])
         set(.medium, ["keys"])
-        set(.slight, ["notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
+        set(.slight, ["notes", "side-note-search", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
         return sizes
     }()
 
     private static let definitions: [LauncherTool] = [
-        .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
+        .clipboard, .notes, .sideNotes, .sideNoteNew, .sideNoteClipboard, .sideNoteSearch, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
