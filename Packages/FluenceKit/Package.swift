@@ -17,6 +17,8 @@ let package = Package(
         .library(name: "FluenceAI", targets: ["FluenceAI"]),
         // A small real-time audio relay (C) used by the Audio Matrix dock widget.
         .library(name: "AudioRelay", targets: ["AudioRelay"]),
+        // Folder Rules: the rule model, condition checks, name templates and safety rules. Pure logic, no file changes.
+        .library(name: "FluenceFiles", targets: ["FluenceFiles"]),
     ],
     targets: [
         .target(name: "FluenceExtensions"),
@@ -31,5 +33,7 @@ let package = Package(
         .target(name: "AudioRelay", publicHeadersPath: "include", linkerSettings: [.linkedFramework("CoreAudio")]),
         .target(name: "FluenceAI"),
         .testTarget(name: "FluenceAITests", dependencies: ["FluenceAI"]),
+        .target(name: "FluenceFiles"),
+        .testTarget(name: "FluenceFilesTests", dependencies: ["FluenceFiles"]),
     ]
 )

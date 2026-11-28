@@ -180,7 +180,7 @@ struct FDQuickAction: Codable, Equatable, Identifiable {
 enum FDPinnedSort: String, FDChoice { case manual, aToZ
     var title: String { self == .manual ? "Manual" : "A to Z" } }
 
-struct FDSettings: Codable, Equatable {
+struct FDSettings: Codable, Equatable, Sendable {
     var enabled = false
     // Appearance
     var dockStyle: FDDockStyle = .floating

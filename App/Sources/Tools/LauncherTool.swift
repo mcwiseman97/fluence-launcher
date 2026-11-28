@@ -89,6 +89,7 @@ enum ToolRegistry {
         set(.wide, ["wd-css", "wd-html", "wd-js", "wd-api", "wd-responsive", "wd-mock", "wd-codeaudit", "wd-audit",
                     "wd-perf", "wd-images", "wd-svg", "wd-forms"])
         set(.wide, ["canvas"])
+        set(.medium, ["folder-rules"])
         set(.medium, ["web-dev-toolkit", "wd-ref", "wd-snippets", "wd-text", "wd-regex", "wd-json"])
         set(.wide, ["wd-demos"])
         set(.document, ["markdown"])
@@ -104,7 +105,7 @@ enum ToolRegistry {
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .keys, .keysWindow, .reader, .canvas,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .folderRules, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .keys, .keysWindow, .reader, .canvas,
         .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON, .wdDemos,
     ]
 

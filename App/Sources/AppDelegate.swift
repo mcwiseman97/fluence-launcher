@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         ClaudeHookServer.shared.stop()
         WatchEngine.shared.saveNow()
+        FRStore.shared.stop()
         if CanvasStore.shared.loaded { CanvasStore.shared.saveNow() }
         if JournalController.isLoaded { JournalController.shared.flush() }
         ReaderController.shared.library.saveNow()
@@ -221,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if id == LauncherTool.hop.id { HopChord.shared.apply() }
             if id == LauncherTool.webWatcher.id { if enabled { WatchEngine.shared.start() } else { WatchEngine.shared.stop() } }
+            if id == LauncherTool.folderRules.id { if enabled { FRStore.shared.start() } else { FRStore.shared.stop() } }
             if id == LauncherTool.canvas.id { if enabled { CanvasStore.shared.applyBackgroundSetting() } else { CanvasNotifier.clearScheduled() } }
             self?.syncHotKeys()
         }
@@ -235,6 +237,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { MemoryRelief.scheduleIdleTrim() }
         }
         if ToolSettings.shared.isEnabled(.webWatcher) { WatchEngine.shared.start() }
+        // Folder Rules watches only once there are folders; with none it costs nothing but this check.
+        if ToolSettings.shared.isEnabled(.folderRules), !CommandLine.arguments.contains("--folderrules-selftest") { FRStore.shared.start() }
         if ToolSettings.shared.isEnabled(.canvas), CanvasKeychain.hasToken { CanvasStore.shared.applyBackgroundSetting() }
         if ToolSettings.shared.isEnabled(.volumeMixer) {
             // Later, so a slow audio-permission check can never hold up the launch.
@@ -431,6 +435,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let id = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.openTool(id) } }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--folderrules-snapshot"), CommandLine.arguments.indices.contains(i + 1) {
+            let dir = CommandLine.arguments[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { FRSelfTest.snapshot(into: dir) } }
+        }
+        // Test runs: `--folderrules-window` opens Folder Rules in its own window.
+        if CommandLine.arguments.contains("--folderrules-window") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { FolderRulesWindow.show() } }
+        }
         // Test runs: `--canvas-window` opens Canvas in its own window.
         if CommandLine.arguments.contains("--canvas-window") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { CanvasWindow.show() } }
@@ -506,6 +518,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Test runs: `--file-actions-selftest <folder>` runs every file action on sample files made in that folder.
         if let index = CommandLine.arguments.firstIndex(of: "--file-actions-selftest"), CommandLine.arguments.indices.contains(index + 1) {
             FileActionsSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--folderrules-selftest <folder>` builds a fake folder tree there, runs Folder Rules end to end (helper,
+        // AI ladder with a stand-in answer, executor, undo, loop guard, iCloud-style paths), writes a report and quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--folderrules-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            FRSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
         // Test runs: `--smart-rename-selftest <folder>` exercises Smart Rename's engine, file operations and undo in that
         // folder (with its own journal there), then quits.
