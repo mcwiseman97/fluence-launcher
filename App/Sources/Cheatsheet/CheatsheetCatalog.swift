@@ -272,10 +272,18 @@ enum CheatsheetCatalog {
         var edgeGestures: [CheatGesture] = []
         if edges.topAction != .none { edgeGestures.append(CheatGesture(id: "edge-top", text: "Slide along the top edge: \(edges.topAction.title)", symbol: edges.topAction.symbol)) }
         if edges.bottomAction != .none { edgeGestures.append(CheatGesture(id: "edge-bottom", text: "Slide along the bottom edge: \(edges.bottomAction.title)", symbol: edges.bottomAction.symbol)) }
+        if !edges.isEnabled { edgeGestures = [] } else if edges.leftAction != .none { edgeGestures.append(CheatGesture(id: "edge-left", text: "Slide along the left edge: \(edges.leftAction.title)", symbol: edges.leftAction.symbol)) }
+        if edges.cornersEnabled {
+            for corner in TrackpadCorner.allCases {
+                let id = edges.cornerAction(corner)
+                let title = id == "toggle:mute" ? "Mute / Unmute" : RadialModel.shared.action(id)?.title
+                if let title { edgeGestures.append(CheatGesture(id: "corner-" + corner.rawValue, text: "Double-press the \(corner.title.lowercased()) corner: \(title)", symbol: "hand.tap")) }
+            }
+        }
         add(CheatEntry(
-            id: "gesture-edges", section: .gestures, title: "Trackpad edges", detail: "Slide one finger along the top or bottom edge of the trackpad to change volume or brightness.",
-            symbol: "rectangle.and.hand.point.up.left", tint: .red, gestures: edgeGestures, isOn: edges.isEnabled && !edgeGestures.isEmpty,
-            settingsPane: "trackpad-edges", searchTerms: ["volume", "brightness", "slider"]
+            id: "gesture-edges", section: .gestures, title: "Trackpad edges", detail: "Slide one finger along an edge of the trackpad to change a level, or double-press a corner to run an action.",
+            symbol: "rectangle.and.hand.point.up.left", tint: .red, gestures: edgeGestures, isOn: !edgeGestures.isEmpty,
+            settingsPane: "trackpad-edges", searchTerms: ["volume", "brightness", "slider", "keyboard", "corner", "mute"]
         ))
         add(CheatEntry(
             id: "gesture-green", section: .gestures, title: "Green button maximizes", detail: "Clicking a window's green button maximizes it instead of entering full screen. Hold ⇧ for full screen.",

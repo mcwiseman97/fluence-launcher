@@ -1,33 +1,25 @@
 {
   "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.30000,0.60000,1.00000,1.00000",
-      "display-p3:0.18000,0.14000,0.72000,1.00000"
-    ],
-    "orientation" : {
-      "start" : { "x" : 0.5, "y" : 0 },
-      "stop" : { "x" : 0.5, "y" : 1 }
-    }
+    "solid" : "display-p3:0.95000,0.34000,0.50000,1.00000"
   },
   "groups" : [
     {
-      "name" : "Mark",
+      "name" : "Bolt",
       "layers" : [
-        {
-          "image-name" : "mark.svg",
-          "name" : "mark",
-          "glass" : true
-        }
+        { "image-name" : "bolt.png", "name" : "bolt", "glass" : false }
       ],
-      "specular" : true,
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.45
-      },
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.5
-      }
+      "specular" : false,
+      "shadow" : { "kind" : "none", "opacity" : 0.5 },
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    },
+    {
+      "name" : "Background",
+      "layers" : [
+        { "image-name" : "background.png", "name" : "background", "glass" : false }
+      ],
+      "specular" : false,
+      "shadow" : { "kind" : "none", "opacity" : 0.5 },
+      "translucency" : { "enabled" : false, "value" : 0.5 }
     }
   ],
   "supported-platforms" : {

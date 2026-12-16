@@ -94,7 +94,7 @@ struct NotchSettingsData: Codable, Equatable, Sendable {
 
     // Media
     /// "" follows what's playing; "lofi", or a player's bundle id, pins the media page to it.
-    var mediaSource = ""
+    var mediaSource = NotchPlayerSource.musicPop
     var visualizer = NotchVisualizerStyle.bars
     /// Draw the visualizer from the playing app's real audio (needs the audio recording permission Audio Matrix uses).
     var liveAudioVisualizer = true
@@ -302,7 +302,15 @@ final class NotchPreferences {
         var loaded = UserDefaults.standard.data(forKey: Self.storageKey)
             .flatMap { try? JSONDecoder().decode(NotchSettingsData.self, from: $0) } ?? NotchSettingsData()
         loaded.clamp()
+        // MusicPop became the default player: settings saved before that move to it once, and later choices stick.
+        let migrated = "notchMusicPopDefaultApplied"
+        let migrate = !UserDefaults.standard.bool(forKey: migrated)
+        if migrate { loaded.mediaSource = NotchPlayerSource.musicPop }
         data = loaded
+        if migrate {
+            save()
+            UserDefaults.standard.set(true, forKey: migrated)
+        }
     }
 
     private func save() {

@@ -148,7 +148,7 @@ struct AppsSearchSettings: View {
                 }
                 LabeledContent("Launch history and learned picks") {
                     Button("Reset…") { confirmation = .resetHistory }
-                        .disabled(usage.snapshot.launchCounts.isEmpty && usage.snapshot.prefixPicks.isEmpty)
+                        .disabled(!usage.snapshot.hasHistory)
                         .accessibilityIdentifier("reset-history")
                 }
             } header: {

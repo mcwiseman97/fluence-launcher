@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Fluence Launcher Terminology">
+  <suite name="Fluence Dock" code="FDck" description="Control the Fluence Dock.">
+    <command name="switch dock profile" code="FDckSwPr" description="Make a dock profile the active one.">
+      <cocoa class="FDScriptSwitchProfile"/>
+      <direct-parameter description="The profile's name." type="text"/>
+      <result type="boolean" description="True if the profile exists and is now active."/>
+    </command>
+    <command name="next dock profile" code="FDckNxPr" description="Switch to the next dock profile.">
+      <cocoa class="FDScriptNextProfile"/>
+    </command>
+    <command name="list dock profiles" code="FDckLsPr" description="The names of the enabled dock profiles.">
+      <cocoa class="FDScriptListProfiles"/>
+      <result type="text" description="Profile names, one per line."/>
+    </command>
+    <command name="list dock windows" code="FDckLsWn" description="Open windows of running apps, one per line as App: Title.">
+      <cocoa class="FDScriptListWindows"/>
+      <result type="text"/>
+    </command>
+    <command name="hide active window" code="FDckHdAc" description="Hide the app that is in front.">
+      <cocoa class="FDScriptHideActive"/>
+    </command>
+    <command name="show window switcher" code="FDckShSw" description="Show the window switcher panel for all open windows.">
+      <cocoa class="FDScriptShowSwitcher"/>
+    </command>
+    <command name="toggle dock hidden" code="FDckTgHd" description="Slide the dock away or bring it back.">
+      <cocoa class="FDScriptToggleHidden"/>
+    </command>
+    <command name="open control center" code="FDckOpCC" description="Show or hide the Control Center.">
+      <cocoa class="FDScriptControlCenter"/>
+    </command>
+  </suite>
+  <suite name="Side Notes" code="FSnt" description="Notes in the panel at the edge of the screen.">
+    <command name="create side note" code="FSntMkNt" description="Add a note.">
+      <cocoa class="SNScriptCreateNote"/>
+      <direct-parameter description="The note's Markdown text." type="text"/>
+      <parameter name="in folder" code="Fldr" type="text" optional="yes" description="A folder's name; made if there is none.">
+        <cocoa key="folder"/>
+      </parameter>
+      <result type="text" description="The new note's link."/>
+    </command>
+    <command name="create side folder" code="FSntMkFd" description="Add a folder.">
+      <cocoa class="SNScriptCreateFolder"/>
+      <direct-parameter description="The folder's name." type="text"/>
+      <result type="boolean" description="False if there is already one with that name."/>
+    </command>
+    <command name="list side folders" code="FSntLsFd" description="The folder names, one per line.">
+      <cocoa class="SNScriptListFolders"/>
+      <result type="text"/>
+    </command>
+    <command name="search side notes" code="FSntSrch" description="Notes containing every word, one per line as link, tab, title.">
+      <cocoa class="SNScriptSearch"/>
+      <direct-parameter type="text" description="The words to look for."/>
+      <result type="text"/>
+    </command>
+    <command name="get side note" code="FSntGtNt" description="A note's text.">
+      <cocoa class="SNScriptGetNote"/>
+      <direct-parameter type="text" description="The note's title or link."/>
+      <result type="text"/>
+    </command>
+    <command name="change side note" code="FSntChNt" description="Replace or add to a note's text.">
+      <cocoa class="SNScriptChangeNote"/>
+      <direct-parameter type="text" description="The note's title or link."/>
+      <parameter name="to text" code="Text" type="text" description="The new text.">
+        <cocoa key="text"/>
+      </parameter>
+      <parameter name="appending" code="Apnd" type="boolean" optional="yes" description="Add to the end instead of replacing.">
+        <cocoa key="appending"/>
+      </parameter>
+      <result type="boolean" description="False if there is no such note."/>
+    </command>
+    <command name="show side notes" code="FSntShow" description="Open the side panel.">
+      <cocoa class="SNScriptShow"/>
+    </command>
+  </suite>
+</dictionary>

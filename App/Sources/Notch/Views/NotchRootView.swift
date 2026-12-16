@@ -55,8 +55,9 @@ struct NotchRootView: View {
             .contentShape(isPill ? NotchOutline(topRadius: 0, bottomRadius: 14, isPill: true) : NotchOutline(topRadius: 6, bottomRadius: 12))
             .onTapGesture { if presentation != .expanded { controller.expand(takeKeyboard: true) } }
             // Files dropped on the notch go on the Shelf, the same one the Dock widget and shake-to-open use.
+            // Holding Option while dropping sends them to Folder Rules instead.
             .onDrop(of: [.fileURL], isTargeted: $shelfTargeted) { providers in
-                ShelfDrop.accept(providers)
+                ShelfDrop.accept(providers, toFolderRules: NSEvent.modifierFlags.contains(.option))
                 return true
             }
             .overlay {

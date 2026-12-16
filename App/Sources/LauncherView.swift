@@ -154,9 +154,9 @@ struct LauncherView: View {
 /// One entry in the root results list. Identity comes from the app's path or
 /// the extension's identifier, never from list position, so a keystroke that
 /// keeps a result keeps its view.
-private enum LauncherResult: Identifiable, Hashable {
+enum LauncherResult: Identifiable, Hashable {
     case app(AppEntry)
-    case command(ExtensionManifest, ExtensionCommand, alias: String)
+    case command(ExtensionManifest, ExtensionCommand)
     /// Fallbacks, offered only when nothing else matches.
     case define(String)
     case openURL(URL)
@@ -164,10 +164,9 @@ private enum LauncherResult: Identifiable, Hashable {
     case webSearch(String)
     /// Start an AI chat with the typed text as the first question.
     case askAI(String)
-    /// A built-in tool, matched through one of its aliases.
-    case tool(LauncherTool, alias: String)
-    /// A system command such as Restart Computer, matched through one of its aliases.
-    case system(SystemCommand, alias: String)
+    case tool(LauncherTool)
+    /// A system command such as Restart Computer.
+    case system(SystemCommand)
     /// An answer to arithmetic or a unit conversion typed in the search field.
     case calculation(InlineResult)
     /// A reminder that is due soon, or one whose title matches the typed text.
@@ -175,33 +174,24 @@ private enum LauncherResult: Identifiable, Hashable {
     /// "remind me to …" typed in the search field: opens the add form with the text filled in.
     case newReminder(String)
     /// A script from the Scripts folder.
-    case script(ScriptCommand, alias: String)
+    case script(ScriptCommand)
     /// One of your Apple Shortcuts, found by typing its name.
     case shortcut(String)
     /// "> command" typed in the search field: runs the command in the default terminal.
     case shell(String)
 
-    /// The name the ranker matches against (an alias for built-in commands).
-    var rankName: String {
-        if case .tool(_, let alias) = self { return alias }
-        if case .system(_, let alias) = self { return alias }
-        if case .command(_, _, let alias) = self { return alias }
-        if case .script(_, let alias) = self { return alias }
-        return title
-    }
-
     var id: String {
         switch self {
-        case .tool(let tool, _): "tool:" + tool.id
-        case .system(let command, _): "system:" + command.id
+        case .tool(let tool): "tool:" + tool.id
+        case .system(let command): "system:" + command.id
         case .calculation(let result): "calc:" + result.display + "|" + result.caption
         case .reminder(let item): "reminder:" + item.id
         case .newReminder: "reminder:new"
-        case .script(let command, _): "script:" + command.id
+        case .script(let command): "script:" + command.id
         case .shortcut(let name): "shortcut:" + name
         case .shell: "shell:run"
         case .app(let app): app.launcherID
-        case .command(let manifest, let command, _):
+        case .command(let manifest, let command):
             command.id == ExtensionCommand.defaultID ? "command:" + manifest.id : "command:\(manifest.id):\(command.id)"
         case .define(let word): "fallback:define:" + word.lowercased()
         case .openURL(let url): "fallback:url:" + url.absoluteString
@@ -222,18 +212,32 @@ private enum LauncherResult: Identifiable, Hashable {
         }
     }
 
+    /// What ⌘K opens for a starred glyph: an app's full menu, or Open / Unstar for anything else.
+    var favoriteActionsTarget: ActionsTarget {
+        if case .app(let app) = self { return .app(app) }
+        return .favorite(id: id, title: title)
+    }
+
+    /// Whether a starred result can sit in the favorites ribbon (things you open, not answers or one-off rows).
+    var ribbonEligible: Bool {
+        switch self {
+        case .app, .command, .tool, .system, .script: true
+        default: false
+        }
+    }
+
     var title: String {
         switch self {
-        case .tool(let tool, _): tool.title
-        case .system(let command, _): command.title
+        case .tool(let tool): tool.title
+        case .system(let command): command.title
         case .calculation(let result): result.display
         case .reminder(let item): item.title
         case .newReminder(let text): "Add reminder: \(text)"
-        case .script(let command, _): command.title
+        case .script(let command): command.title
         case .shortcut(let name): name
         case .shell(let command): "Run in Terminal: \(command)"
         case .app(let app): app.name
-        case .command(_, let command, _): command.name
+        case .command(_, let command): command.name
         case .define(let word): "Define \u{201C}\(word)\u{201D}"
         case .openURL(let url): "Open " + url.absoluteString.replacingOccurrences(of: "https://", with: "")
         case .askAI(let text): "Ask AI: \(text)"
@@ -256,60 +260,29 @@ private struct LauncherRootView: View {
     /// finish indexing after the panel first appears).
     @State private var userMoved = false
     @State private var selectionQuery = ""
+    /// The favorites ribbon entry the keyboard is on (nil: the list has the keyboard).
+    @State private var ribbonFocus: RibbonEntry?
+    @State private var ribbonExpanded = false
+    @State private var search = LauncherSearch()
 
     private static let resultLimit = 8
     /// With nothing typed the list is the user's own ordering, so it shows more.
     private static let emptyQueryLimit = 150
 
-    /// Computed straight from the query on every keystroke: scoring a few
-    /// hundred names is far cheaper than a frame, so there is no debounce and
-    /// no intermediate empty state. Ordering (favorites, usage, learned picks)
-    /// is part of the same pass, so results never reshuffle after appearing.
-    private var results: [LauncherResult] {
+    /// Computed straight from the query on every keystroke: ranking the cached
+    /// catalog is far cheaper than a frame, so there is no debounce and no
+    /// intermediate empty state. Rows from other sources go after the ranked
+    /// ones or come straight from the typed text, so nothing that arrives late
+    /// pushes the top result out from under the cursor.
+    private var allResults: [LauncherResult] {
         if let command = TerminalCommand.parse(navigation.query) { return [.shell(command)] }
         let isEmpty = navigation.query.trimmingCharacters(in: .whitespaces).isEmpty
-        var candidates: [LauncherResult] = appIndex.apps.filter { !usage.isDisabled($0.launcherID) }.map(LauncherResult.app)
-        for manifest in extensions.extensions where !usage.isDisabled("command:" + manifest.id) {
-            for command in manifest.resolvedCommands {
-                // With nothing typed each command is listed once, under its own name.
-                let aliases = isEmpty ? [command.name] : [command.name] + (command.keywords ?? [])
-                for alias in aliases { candidates.append(.command(manifest, command, alias: alias)) }
-            }
-        }
-        for tool in ToolRegistry.tools where ToolSettings.shared.isEnabled(tool) {
-            let aliases = isEmpty ? [tool.title] : tool.searchAliases
-            candidates += aliases.map { LauncherResult.tool(tool, alias: $0) }
-        }
-        if ToolSettings.shared.isEnabled(.system) {
-            for command in SystemCommand.allCases where command.isShown {
-                let id = "system:" + command.id
-                // Power commands stay out of the browsing list until you use or favorite one; typing finds them.
-                if isEmpty, usage.snapshot.launchCounts[id, default: 0] == 0, !usage.snapshot.favorites.contains(id) { continue }
-                let aliases = isEmpty ? [command.title] : command.aliases
-                candidates += aliases.map { LauncherResult.system(command, alias: $0) }
-            }
-        }
-        ScriptLibrary.shared.refresh()
-        for command in ScriptLibrary.shared.commands {
-            let aliases = isEmpty ? [command.title] : [command.title] + command.keywords
-            candidates += aliases.map { LauncherResult.script(command, alias: $0) }
-        }
-        // Apple Shortcuts are found by typing their names; the full list lives in the Shortcuts tool.
-        if !isEmpty, ToolSettings.shared.isEnabled(.appleShortcuts) {
-            ShortcutsLibrary.shared.refresh()
-            candidates += ShortcutsLibrary.shared.names.map { LauncherResult.shortcut($0) }
-        }
-        var seen = Set<String>()
-        let ranked = ResultRanker.rank(
-            query: navigation.query,
-            items: candidates,
-            id: \.id,
-            name: \.rankName,
-            usage: usage.snapshot
+        let ranked = search.results(
+            for: navigation.query,
+            inputs: .current(apps: appIndex, extensions: extensions, disabled: usage.snapshot.disabled),
+            usage: usage.snapshot,
+            limit: isEmpty ? max(Self.emptyQueryLimit, usage.snapshot.favorites.count) : Self.resultLimit
         )
-        .filter { seen.insert($0.id).inserted }   // a command can match through several aliases
-        .prefix(isEmpty ? max(Self.emptyQueryLimit, usage.snapshot.favorites.count) : Self.resultLimit)
-        .map { $0 }
         // Reminders due in the next 24 hours sit above everything when the launcher opens.
         if isEmpty {
             guard RemindersStore.shared.access == .granted, RemindersSettings.showUpcoming else { return ranked }
@@ -342,123 +315,81 @@ private struct LauncherRootView: View {
         return fallbacks
     }
 
+    /// With nothing typed, starred items leave the list and sit in the ribbon on the header line (sorted by name, so
+    /// ⌘1–9 stays put). Typing searches everything, starred items included.
+    private var layout: (list: [LauncherResult], ribbon: [LauncherResult]) {
+        let all = allResults
+        guard navigation.query.trimmingCharacters(in: .whitespaces).isEmpty, !usage.snapshot.favorites.isEmpty else { return (all, []) }
+        let starred = usage.snapshot.favorites
+        let ribbon = all.filter { starred.contains($0.id) && $0.ribbonEligible }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        guard !ribbon.isEmpty else { return (all, []) }
+        let ids = Set(ribbon.map(\.id))
+        return (all.filter { !ids.contains($0.id) }, ribbon)
+    }
+
+    private var results: [LauncherResult] { layout.list }
+
+    /// Both libraries throttle themselves, so asking often is cheap.
+    private func refreshSources() {
+        ScriptLibrary.shared.refresh()
+        if !navigation.query.isEmpty, ToolSettings.shared.isEnabled(.appleShortcuts) { ShortcutsLibrary.shared.refresh() }
+    }
+
     var body: some View {
         @Bindable var navigation = navigation
-        let results = results
+        let layout = layout
+        let results = layout.list
+        let ribbon = layout.ribbon
+        let hasRibbon = !ribbon.isEmpty
 
         VStack(spacing: 12) {
             SearchField(prompt: "Search apps and commands", text: $navigation.query)
                 .focused($searchFocused)
                 // Read the results when the key is pressed, not the copy captured when this view
                 // last rendered: Return right after typing must act on what is on screen now.
-                .onSubmit { open(self.results) }
+                .onSubmit { submit() }
                 .onKeyPress(.downArrow) { moveSelection(by: 1, in: self.results) }
                 .onKeyPress(.upArrow) { moveSelection(by: -1, in: self.results) }
-                .onKeyPress(characters: ["d"], phases: .down) { press in
-                    guard press.modifiers == .command, let selection else { return .ignored }
-                    usage.toggleFavorite(selection)
-                    return .handled
-                }
-                .onKeyPress(characters: ["k"], phases: .down) { press in
-                    guard press.modifiers == .command,
-                          let target = results.first(where: { $0.id == selection })?.actionsTarget
-                    else { return .ignored }
-                    navigation.actionsTarget = target
-                    return .handled
-                }
+                .onKeyPress(.leftArrow) { moveRibbon(by: -1) }
+                .onKeyPress(.rightArrow) { moveRibbon(by: 1) }
+                .onKeyPress(.tab) { toggleRibbonFocus() }
+                .onKeyPress(characters: ["d"], phases: .down) { press in commandD(press) }
+                .onKeyPress(characters: ["k"], phases: .down) { press in commandK(press) }
+                // ⌘1–⌘9 open the Nth favorite straight from the search field.
+                .onKeyPress(characters: CharacterSet(charactersIn: "123456789"), phases: .down) { press in commandNumber(press) }
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    // Not lazy: the list is capped at a handful of rows, and lazy
-                    // realization would rebuild rows as the result set shifts.
-                    VStack(spacing: Theme.active.rowGap) {
-                        // Resting top: the first row sits just below the fade zone.
-                        Color.clear.frame(height: 14).id("list-top")
-                        if Theme.active.id != .current, !results.isEmpty {
-                            ThemeListLabel(text: navigation.query.isEmpty ? "Suggestions" : "Results", count: results.count)
-                                .padding(.bottom, 4)
-                        }
-                        ForEach(results) { result in
-                            Button { open(result) } label: {
-                                LauncherRow(
-                                    icon: icon(for: result),
-                                    title: result.title,
-                                    subtitle: subtitle(for: result),
-                                    isSelected: result.id == selection,
-                                    isFavorite: usage.isFavorite(result.id),
-                                    attention: { if case .reminder(let item) = result, item.isDueSoon { return item.dueBadge }; return nil }()
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(result.title)
-                            .accessibilityValue(usage.isFavorite(result.id) ? "Favorite" : "")
-                            .accessibilityAddTraits(result.id == selection ? .isSelected : [])
-                            .accessibilityIdentifier(result.id)
-                            .id(result.id)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    // Rest clear of the bottom fade zone, so nothing is faded until it scrolls under it.
-                    .padding(.bottom, 22)
-                }
-                // Keep the highlighted row on screen with the least movement: no
-                // anchor means it scrolls only when the row is cut off, and no
-                // animation, so it snaps rather than flickers.
-                .onChange(of: selection) { _, id in
-                    if let id { proxy.scrollTo(id) }
-                }
-                // New query or a fresh open starts again at the top.
-                .onChange(of: navigation.query) {
-                    proxy.scrollTo("list-top", anchor: .top)
-                }
-                .onChange(of: navigation.focusRequest) {
-                    proxy.scrollTo("list-top", anchor: .top)
-                }
-                .scrollIndicators(.never)
-            }
-            .mask(ListBottomFade())
-            .frame(maxWidth: .infinity)
-            .overlay {
-                if results.isEmpty {
-                    ThemedEmptyState(
-                        symbol: navigation.query.isEmpty ? "magnifyingglass" : "questionmark.circle",
-                        message: navigation.query.isEmpty ? "Type to search apps and commands" : "No results for “\(navigation.query)”"
-                    )
-                }
-            }
-            // Results change on every keystroke; they must snap, not animate.
-            .transaction { $0.animation = nil }
+            if hasRibbon { ribbonHeader(ribbon, count: results.count) }
 
-            Group {
-                if let notice = navigation.notice {
-                    Text(notice)
-                        .lineLimit(2)
-                        .accessibilityIdentifier("notice")
-                } else {
-                    // The hints follow the selected row: Return copies an answer and searches or asks for a typed
-                    // phrase, and those rows can't be favorites.
-                    let chosen = results.first { $0.id == selection }
-                    let transient: Bool = { switch chosen { case .calculation, .webSearch, .askAI, .shell: true; default: false } }()
-                    let verb: String = { switch chosen { case .calculation: "Copy"; case .webSearch: "Search"; case .askAI: "Ask"; case .shell: "Run"; default: "Open" } }()
-                    HStack(spacing: 16) {
-                        Label(verb, systemImage: "return")
-                        if !transient {
-                            Label("Favorite", systemImage: "command")
-                                .labelStyle(ShortcutLabelStyle(key: "D"))
-                        }
-                        Label("Actions", systemImage: "command")
-                            .labelStyle(ShortcutLabelStyle(key: "K"))
-                    }
-                }
-            }
-            .hintBar(hideable: navigation.notice == nil)
+            resultList(results, hasRibbon: hasRibbon)
+
+            footer(results)
         }
+
         .toolbar(.hidden)
         .onAppear { searchFocused = true; Task { await RemindersStore.shared.refresh() } }
+        .onChange(of: navigation.query, initial: true) { refreshSources() }
         .onChange(of: navigation.focusRequest) {
+            refreshSources()
             searchFocused = true
             Task { await RemindersStore.shared.refresh() }
         }
+        .modifier(RibbonLifecycle(
+            focusRequest: navigation.focusRequest,
+            query: navigation.query,
+            ribbonIDs: ribbon.map(\.id),
+            openRequest: navigation.openFavoriteRequest,
+            reset: { ribbonFocus = nil; ribbonExpanded = false },
+            clamp: { ids in
+                let entries = FavoritesRibbon.entries(count: ids.count, expanded: ribbonExpanded)
+                if ids.isEmpty { ribbonFocus = nil; ribbonExpanded = false }
+                else if let focus = ribbonFocus, !entries.contains(focus) { ribbonFocus = .glyph(ids.count - 1) }
+            },
+            openFavorite: { id in
+                navigation.openFavoriteRequest = nil
+                if let result = self.layout.ribbon.first(where: { $0.id == id }) { open(result) }
+            }
+        ))
         .onChange(of: !navigation.hasOverlay) { _, closed in
             if closed { searchFocused = true }
         }
@@ -484,6 +415,207 @@ private struct LauncherRootView: View {
         }
     }
 
+    private func resultList(_ results: [LauncherResult], hasRibbon: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // Not lazy: the list is capped at a handful of rows, and lazy
+                // realization would rebuild rows as the result set shifts.
+                VStack(spacing: Theme.active.rowGap) {
+                    // Resting top: the first row sits just below the fade zone.
+                    Color.clear.frame(height: hasRibbon ? 8 : 14).id("list-top")
+                    if Theme.active.id != .current, !results.isEmpty, !hasRibbon {
+                        ThemeListLabel(text: navigation.query.isEmpty ? "Suggestions" : "Results", count: results.count)
+                            .padding(.bottom, 4)
+                    }
+                    ForEach(results) { result in
+                        Button { open(result) } label: {
+                            LauncherRow(
+                                icon: icon(for: result),
+                                title: result.title,
+                                subtitle: subtitle(for: result),
+                                isSelected: result.id == selection && ribbonFocus == nil,
+                                isFavorite: usage.isFavorite(result.id),
+                                attention: { if case .reminder(let item) = result, item.isDueSoon { return item.dueBadge }; return nil }()
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(result.title)
+                        .accessibilityValue(usage.isFavorite(result.id) ? "Favorite" : "")
+                        .accessibilityAddTraits(result.id == selection && ribbonFocus == nil ? .isSelected : [])
+                        .accessibilityIdentifier(result.id)
+                        .id(result.id)
+                    }
+                }
+                .padding(.horizontal, 6)
+                // Rest clear of the bottom fade zone, so nothing is faded until it scrolls under it.
+                .padding(.bottom, 22)
+            }
+            // Keep the highlighted row on screen with the least movement: no
+            // anchor means it scrolls only when the row is cut off, and no
+            // animation, so it snaps rather than flickers.
+            .onChange(of: selection) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            // New query or a fresh open starts again at the top.
+            .onChange(of: navigation.query) {
+                proxy.scrollTo("list-top", anchor: .top)
+            }
+            .onChange(of: navigation.focusRequest) {
+                proxy.scrollTo("list-top", anchor: .top)
+            }
+            .scrollIndicators(.never)
+        }
+        .mask(ListBottomFade(top: hasRibbon ? 8 : 18))
+        .frame(maxWidth: .infinity)
+        .overlay {
+            if results.isEmpty, !hasRibbon {
+                ThemedEmptyState(
+                    symbol: navigation.query.isEmpty ? "magnifyingglass" : "questionmark.circle",
+                    message: navigation.query.isEmpty ? "Type to search apps and commands" : "No results for “\(navigation.query)”"
+                )
+            }
+        }
+        // Results change on every keystroke; they must snap, not animate.
+        .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder private func footer(_ results: [LauncherResult]) -> some View {
+        Group {
+            if let notice = navigation.notice {
+                Text(notice)
+                    .lineLimit(2)
+                    .accessibilityIdentifier("notice")
+            } else {
+                // The hints follow the selected row: Return copies an answer and searches or asks for a typed
+                // phrase, and those rows can't be favorites.
+                let chosen = results.first { $0.id == selection }
+                let transient: Bool = { switch chosen { case .calculation, .webSearch, .askAI, .shell: true; default: false } }()
+                let verb: String = { switch chosen { case .calculation: "Copy"; case .webSearch: "Search"; case .askAI: "Ask"; case .shell: "Run"; default: "Open" } }()
+                if let focus = ribbonFocus {
+                    ribbonHints(focus)
+                } else {
+                HStack(spacing: 16) {
+                    Label(verb, systemImage: "return")
+                    if !transient {
+                        Label("Favorite", systemImage: "command")
+                            .labelStyle(ShortcutLabelStyle(key: "D"))
+                    }
+                    Label("Actions", systemImage: "command")
+                        .labelStyle(ShortcutLabelStyle(key: "K"))
+                }
+                }
+            }
+        }
+        .hintBar(hideable: navigation.notice == nil)
+    }
+
+    private func ribbonHeader(_ ribbon: [LauncherResult], count: Int) -> some View {
+        HStack(spacing: 8) {
+            ThemeListLabel(text: "Suggestions", count: count)
+            FavoritesRibbon(
+                items: ribbon.map { FavoriteGlyph(id: $0.id, title: $0.title, icon: icon(for: $0)) },
+                focus: ribbonFocus,
+                expanded: ribbonExpanded,
+                open: { index in
+                    let ribbon = self.layout.ribbon
+                    if ribbon.indices.contains(index) { open(ribbon[index]) }
+                },
+                toggleMore: { ribbonExpanded.toggle() }
+            )
+        }
+        .padding(.horizontal, 6)
+        .padding(.trailing, Theme.active.rowPadH)
+        .padding(.bottom, -6)
+        .zIndex(2)
+    }
+
+    @ViewBuilder private func ribbonHints(_ focus: RibbonEntry) -> some View {
+        HStack(spacing: 16) {
+            if focus == .more {
+                Label(ribbonExpanded ? "Hide" : "Show more", systemImage: "return")
+            } else {
+                Label("Open", systemImage: "return")
+                Label("Unstar", systemImage: "command").labelStyle(ShortcutLabelStyle(key: "D"))
+                Label("Actions", systemImage: "command").labelStyle(ShortcutLabelStyle(key: "K"))
+            }
+            Label("Back", systemImage: "arrow.down")
+        }
+    }
+
+    private func submit() {
+        guard let focus = ribbonFocus else { open(results); return }
+        let ribbon = layout.ribbon
+        switch focus {
+        case .more: ribbonExpanded.toggle()
+        case .glyph(let index): if ribbon.indices.contains(index) { open(ribbon[index]) }
+        }
+    }
+
+    /// ←/→ walk the ribbon while it has the keyboard; otherwise they move the text cursor as usual.
+    private func moveRibbon(by offset: Int) -> KeyPress.Result {
+        guard let focus = ribbonFocus else { return .ignored }
+        guard navigation.actionsTarget == nil else { return .handled }
+        let count = layout.ribbon.count
+        // Stepping right off "+N" opens the rest and lands on the first hidden favorite.
+        if focus == .more, offset > 0, !ribbonExpanded { ribbonExpanded = true }
+        let entries = FavoritesRibbon.entries(count: count, expanded: ribbonExpanded)
+        guard let index = entries.firstIndex(of: focus) else { return .handled }
+        ribbonFocus = entries[min(max(index + offset, 0), entries.count - 1)]
+        return .handled
+    }
+
+    /// Tab steps into the ribbon from the field, and back out again.
+    private func toggleRibbonFocus() -> KeyPress.Result {
+        guard navigation.actionsTarget == nil, !layout.ribbon.isEmpty else { return .ignored }
+        if ribbonFocus == nil { ribbonFocus = .glyph(0) } else { leaveRibbon() }
+        return .handled
+    }
+
+    private func leaveRibbon() {
+        ribbonFocus = nil
+        ribbonExpanded = false
+        userMoved = true
+        if let first = results.first, !results.contains(where: { $0.id == selection }) { selection = first.id }
+    }
+
+    private func unstar(_ id: String) {
+        usage.toggleFavorite(id)
+        // The glyph's row returns to the list; if that was the last favorite the ribbon is gone.
+        if layout.ribbon.isEmpty { ribbonFocus = nil; ribbonExpanded = false }
+    }
+
+    private func commandD(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers == .command else { return .ignored }
+        if case .glyph(let index)? = ribbonFocus {
+            let ribbon = layout.ribbon
+            if ribbon.indices.contains(index) { unstar(ribbon[index].id) }
+            return .handled
+        }
+        guard let selection else { return .ignored }
+        usage.toggleFavorite(selection)
+        return .handled
+    }
+
+    private func commandK(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers == .command else { return .ignored }
+        if case .glyph(let index)? = ribbonFocus {
+            let ribbon = layout.ribbon
+            if ribbon.indices.contains(index) { navigation.actionsTarget = ribbon[index].favoriteActionsTarget }
+            return .handled
+        }
+        guard let target = results.first(where: { $0.id == selection })?.actionsTarget else { return .ignored }
+        navigation.actionsTarget = target
+        return .handled
+    }
+
+    private func commandNumber(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers == .command, navigation.actionsTarget == nil, let number = Int(press.characters) else { return .ignored }
+        let ribbon = layout.ribbon
+        guard ribbon.indices.contains(number - 1) else { return .ignored }
+        open(ribbon[number - 1])
+        return .handled
+    }
+
     private func open(_ results: [LauncherResult]) {
         // Until the arrow keys move it, the highlight is the first result, whatever
         // `selection` still says from the previous keystroke.
@@ -498,7 +630,7 @@ private struct LauncherRootView: View {
             usage.recordLaunch(id: result.id, query: navigation.query)
             NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
             dismiss()
-        case .command(let manifest, let command, _):
+        case .command(let manifest, let command):
             usage.recordLaunch(id: result.id, query: navigation.query)
             navigation.path.append(.extensionCommand(manifest, command))
         case .define(let word):
@@ -511,7 +643,7 @@ private struct LauncherRootView: View {
         case .webSearch(let text):
             if let url = WebSearchSettings.engine.url(for: text) { WebOpener.open(url) }
             dismiss()
-        case .tool(let tool, _):
+        case .tool(let tool):
             usage.recordLaunch(id: result.id, query: navigation.query)
             if let action = tool.directAction {
                 dismiss()
@@ -520,14 +652,14 @@ private struct LauncherRootView: View {
             } else {
                 navigation.path.append(tool.route)
             }
-        case .system(let command, _):
+        case .system(let command):
             usage.recordLaunch(id: result.id, query: navigation.query)
             command.perform(navigation: navigation, dismiss: dismiss)
         case .reminder(let item):
             navigation.path.append(.reminder(item.id))
         case .newReminder(let text):
             navigation.path.append(.reminderForm(ReminderFormSeed(title: text)))
-        case .script(let command, _):
+        case .script(let command):
             usage.recordLaunch(id: result.id, query: navigation.query)
             navigation.path.append(.script(command.id))
         case .shortcut(let name):
@@ -547,6 +679,15 @@ private struct LauncherRootView: View {
     private func moveSelection(by offset: Int, in results: [LauncherResult]) -> KeyPress.Result {
         // Never move the list while a menu is open on top of it.
         guard navigation.actionsTarget == nil, navigation.uninstallPlan == nil else { return .handled }
+        if ribbonFocus != nil {
+            if offset > 0 { leaveRibbon() }
+            return .handled
+        }
+        // Up from the first row steps into the ribbon.
+        if offset < 0, !layout.ribbon.isEmpty, results.first?.id == selection {
+            ribbonFocus = .glyph(0)
+            return .handled
+        }
         userMoved = true
         guard let index = results.firstIndex(where: { $0.id == selection }) else { return .ignored }
         selection = results[min(max(index + offset, 0), results.count - 1)].id
@@ -556,17 +697,17 @@ private struct LauncherRootView: View {
     private func icon(for result: LauncherResult) -> RowIcon {
         switch result {
         case .app(let app): .image(AppIconCache.icon(for: app.url))
-        case .command(let manifest, let command, _): .symbol(command.icon ?? manifest.icon ?? "puzzlepiece.extension")
+        case .command(let manifest, let command): .symbol(command.icon ?? manifest.icon ?? "puzzlepiece.extension")
         case .define: .symbol("character.book.closed")
         case .openURL: .symbol("safari")
         case .webSearch: .symbol("magnifyingglass")
         case .askAI: .symbol("sparkles")
-        case .tool(let tool, _): .symbol(tool.symbol)
-        case .system(let command, _): .symbol(command.symbol)
+        case .tool(let tool): .symbol(tool.symbol)
+        case .system(let command): .symbol(command.symbol)
         case .calculation(let answer): .symbol(answer.symbol)
         case .reminder(let item): .symbol(item.isOverdue ? "exclamationmark.circle" : "checklist")
         case .newReminder: .symbol("plus.circle")
-        case .script(let command, _): .symbol(command.icon)
+        case .script(let command): .symbol(command.icon)
         case .shortcut: .symbol("square.stack.3d.up.fill")
         case .shell: .symbol("terminal.fill")
         }
@@ -575,20 +716,40 @@ private struct LauncherRootView: View {
     private func subtitle(for result: LauncherResult) -> String? {
         switch result {
         case .app: "Application"
-        case .command(let manifest, let command, _): command.summary ?? manifest.summary
+        case .command(let manifest, let command): command.summary ?? manifest.summary
         case .define: "Look up in the Dictionary"
         case .openURL: "Open in your default browser"
         case .webSearch: "Search the web in your browser"
         case .askAI: "Start an AI chat with this question"
-        case .tool(let tool, _): tool.summary
-        case .system(let command, _): command.summary
+        case .tool(let tool): tool.summary
+        case .system(let command): command.summary
         case .calculation(let answer): answer.caption + " · ↩ to copy"
         case .reminder(let item): item.summary
         case .newReminder: "Set the date, list and priority before saving"
-        case .script(let command, _): command.summary.isEmpty ? "Script command" : command.summary
+        case .script(let command): command.summary.isEmpty ? "Script command" : command.summary
         case .shortcut: "Apple Shortcut"
         case .shell: "Runs in \(TerminalCommand.terminalName) · ↩ to run"
         }
+    }
+}
+
+/// Keeps the ribbon's keyboard state honest: cleared when the panel reopens or the query changes, clamped when a
+/// favorite goes away, and the target of "Open" from a favorite's ⌘K menu.
+private struct RibbonLifecycle: ViewModifier {
+    let focusRequest: Int
+    let query: String
+    let ribbonIDs: [String]
+    let openRequest: String?
+    let reset: () -> Void
+    let clamp: ([String]) -> Void
+    let openFavorite: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: focusRequest) { reset() }
+            .onChange(of: query) { reset() }
+            .onChange(of: ribbonIDs) { _, ids in clamp(ids) }
+            .onChange(of: openRequest) { _, id in if let id { openFavorite(id) } }
     }
 }
 
@@ -752,10 +913,12 @@ private enum AppIconCache {
 /// Fades the first and last few points of a scrolling list to clear, so rows dissolve under the search
 /// field and the footer instead of being cut off. A mask doesn't affect scrolling or hit-testing.
 private struct ListBottomFade: View {
+    var top: CGFloat = 18
+
     var body: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                .frame(height: 18)
+                .frame(height: top)
             Rectangle().fill(.black)
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: 22)

@@ -12,7 +12,7 @@ enum ShelfDrop {
         var all: [URL] { lock.lock(); defer { lock.unlock() }; return urls }
     }
 
-    static func accept(_ providers: [NSItemProvider]) {
+    static func accept(_ providers: [NSItemProvider], toFolderRules: Bool = false) {
         let box = Box()
         let group = DispatchGroup()
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
@@ -26,6 +26,7 @@ enum ShelfDrop {
             MainActor.assumeIsolated {
                 let urls = box.all
                 guard !urls.isEmpty else { return }
+                if toFolderRules { FRSendToRules.choose(urls); return }
                 ShelfModel.shared.add(urls)
                 NotchActivityCenter.shared.flash(symbol: "tray.and.arrow.down.fill", text: String(localized: "Shelf: \(urls.count)"), tint: .blue)
             }
@@ -73,6 +74,14 @@ struct ShelfScreen: View {
             action("rename", "Smart Rename…", "Pattern, photo dates or text from scans, with a preview and undo", "pencil.and.list.clipboard") {
                 SmartRenameModel.shared.clear(); SmartRenameModel.shared.add(urls)
                 navigation.path.append(.tool(LauncherTool.smartRename.id))
+            }
+            if ToolSettings.shared.isEnabled(.folderRules) {
+                FRStore.shared.loadIfNeeded()
+                for folder in FRStore.shared.config.folders where !folder.rules.isEmpty {
+                    action("rules-" + folder.id.uuidString, "Sort with \(folder.name)'s rules", "Folder Rules shows what would change before anything does", "folder.badge.gearshape") {
+                        FRSendToRules.send(urls, to: folder)
+                    }
+                }
             }
             action("clear", "Clear the Shelf", "Forgets the files; nothing is deleted", "trash") { shelf.clear() }
             return rows

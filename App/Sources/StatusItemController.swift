@@ -59,7 +59,7 @@ final class StatusItemController: NSObject {
         let signature = "\(symbol)|\(caffeine.isActive)|\(caffeine.isActive ? caffeine.iconColor.rawValue : "")|\(Self.rightClickToggles)"
         guard signature != shown else { return }
         shown = signature
-        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Fluence Launcher")
+        var image = MenuBarIcon.image(symbol)
         if caffeine.isActive {
             // Orange while Caffeine is on. A colored symbol can't be a template, so the system won't recolor it.
             if let color = caffeine.iconColor.nsColor {

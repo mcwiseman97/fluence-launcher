@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The switches for Claude in the notch. Off until you turn it on in Settings.
+/// The switches for agents in the notch. Off until you turn it on in Settings.
 @MainActor
 @Observable
 final class ClaudeAgentSettings {
@@ -15,6 +15,9 @@ final class ClaudeAgentSettings {
     var sound: Bool { didSet { Self.defaults.set(sound, forKey: "claudeNotchSound") } }
     /// Hold Claude's Stop hook open for a short while so a reply typed in the notch can carry the turn on.
     var allowReplies: Bool { didSet { Self.defaults.set(allowReplies, forKey: "claudeNotchReplies") } }
+    /// List Codex and Cursor sessions too, read from their own files.
+    var codex: Bool { didSet { Self.defaults.set(codex, forKey: "agentsNotchCodex"); ClaudeAgentCenter.shared.apply() } }
+    var cursor: Bool { didSet { Self.defaults.set(cursor, forKey: "agentsNotchCursor"); ClaudeAgentCenter.shared.apply() } }
 
     private init() {
         let d = Self.defaults
@@ -22,6 +25,8 @@ final class ClaudeAgentSettings {
         alerts = d.object(forKey: "claudeNotchAlerts") as? Bool ?? true
         sound = d.object(forKey: "claudeNotchSound") as? Bool ?? false
         allowReplies = d.bool(forKey: "claudeNotchReplies")
+        codex = d.object(forKey: "agentsNotchCodex") as? Bool ?? true
+        cursor = d.object(forKey: "agentsNotchCursor") as? Bool ?? true
     }
 }
 

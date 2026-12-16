@@ -3,36 +3,44 @@ import Testing
 @testable import FluenceApps
 
 struct AppMatcherTests {
-    private func rank(_ query: String, _ names: [String]) -> [String] {
-        AppMatcher.rank(query: query, items: names, name: { $0 })
+    private func tier(_ query: String, _ name: String) -> MatchTier? {
+        AppMatcher.match(SearchQuery(query), SearchKey(name))?.tier
     }
 
-    @Test func ordersExactThenPrefixThenWordThenInitialsThenSubstring() {
-        let names = ["Notes Archive", "Safari Technology Preview", "Safari", "Web Safari Helper", "Super Awesome Fast App Reader", "Unsafariish"]
-        #expect(rank("safari", names) == ["Safari", "Safari Technology Preview", "Web Safari Helper", "Unsafariish"])
-        #expect(rank("saf", names).first == "Safari")
-        #expect(rank("sfri", ["Safari", "Notes"]) == ["Safari"])
+    @Test func tiersFromStrongestToWeakest() {
+        #expect(tier("safari", "Safari") == .exact)
+        #expect(tier("saf", "Safari") == .prefix)
+        #expect(tier("code", "Visual Studio Code") == .wordPrefix)
+        #expect(tier("code visual", "Visual Studio Code") == .wordPrefix)
+        #expect(tier("studio co", "Visual Studio Code") == .wordPrefix)
+        #expect(tier("vsc", "Visual Studio Code") == .acronym)
+        #expect(tier("vscode", "Visual Studio Code") == .acronym)
+        #expect(tier("wifi", "Wi-Fi Explorer") == .acronym)
+        #expect(tier("mirror", "iPhoneMirroring") == .boundary)
+        #expect(tier("phone", "iPhone") == .boundary)
+        #expect(tier("far", "Safari") == .substring)
+        #expect(tier("sfri", "Safari") == .fuzzy)
+        #expect(tier("zzz", "Safari") == nil)
+        #expect(tier("", "Safari") == nil)
     }
 
-    @Test func matchesInitials() {
-        #expect(rank("vsc", ["Visual Studio Code", "Voice Memos"]) == ["Visual Studio Code"])
+    @Test func noFuzzyOnOneOrTwoLetters() {
+        #expect(tier("sr", "Safari") == nil)
+        #expect(tier("sri", "Safari") == .fuzzy)
     }
 
-    @Test func ignoresCaseAndDiacritics() {
-        #expect(rank("CAFE", ["Café Manager", "Calendar"]) == ["Café Manager"])
+    @Test func fuzzyRejectsWidelySpreadLetters() {
+        #expect(tier("abc", "axxxxxxbxxxxxxc") == nil)
     }
 
-    @Test func emptyAndUnmatchedQueriesReturnNothing() {
-        #expect(rank("", ["Safari"]).isEmpty)
-        #expect(rank("zzz", ["Safari"]).isEmpty)
+    @Test func ignoresCaseDiacriticsAndAppSuffix() {
+        #expect(tier("CAFE", "Café Manager") == .prefix)
+        #expect(tier("safari", "Safari.app") == .exact)
     }
 
-    @Test func shorterNamesWinThenAlphabetical() {
-        #expect(rank("ma", ["Mail Merge Tool", "Maps", "Mail"]) == ["Mail", "Maps", "Mail Merge Tool"])
-    }
-
-    @Test func limitsResults() {
-        #expect(AppMatcher.rank(query: "a", items: ["Aa", "Ab", "Ac"], name: { $0 }, limit: 2).count == 2)
+    @Test func earlierWordsScoreHigherAndLengthDoesNotMatter() {
+        #expect(AppMatcher.score(query: "ma", name: "Mail") == AppMatcher.score(query: "ma", name: "Mail Merge Tool"))
+        #expect(AppMatcher.score(query: "co", name: "Visual Code")! > AppMatcher.score(query: "co", name: "Visual Studio Code")!)
     }
 }
 

@@ -82,11 +82,16 @@ enum PortedDockWidgets {
         )
     }()
 
+    /// The QuickNote model once its widget has been built; the dock reads it to see whether the stopwatch is running.
+    private(set) static var quickNoteModel: QuickNoteModel?
+    static var stopwatchRunning: Bool { quickNoteModel?.stopwatchStart != nil }
+
     static let quickNote: DockWidget = {
         // A Vehla QuickNote library is copied across once, so existing notes carry over. The original is left untouched.
         let context = DockWidgetContext.make(widgetID: "quicknote")
         migrateVehlaLibrary(into: context.dataDirectory)
         let model = QuickNoteModel()
+        quickNoteModel = model
         model.configure(context)
         @MainActor func surface(_ surface: DockWidgetSurface) -> AnyView {
             AnyView(QuickNoteRootView(surface: surface, model: model))

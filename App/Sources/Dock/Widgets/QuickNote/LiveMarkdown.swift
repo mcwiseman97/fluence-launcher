@@ -1,19 +1,5 @@
 import AppKit
-
-/// One piece of Markdown found in a note: a block marker (heading, quote, list
-/// item) or an inline span (bold, italic, strike, code).
-struct MarkdownToken: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
-        case heading(Int), quote, bullet, ordered, bold, italic, strike, code, fence, fenced
-    }
-    var kind: Kind
-    /// The line for block tokens, the whole span (markers included) for inline ones.
-    var range: NSRange
-    /// Characters that disappear once the token is formatted.
-    var markers: [NSRange]
-    /// The text those markers wrap.
-    var content: NSRange
-}
+import FluenceTools
 
 /// What the text view draws on top of the styled text: list bullets and the
 /// quote rule. These take the place of characters that stay in the note.
@@ -31,87 +17,8 @@ struct MarkdownDecoration: Equatable, Sendable {
 enum LiveMarkdown {
     // MARK: Parsing
 
-    private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#)
-    private static let quote = try! NSRegularExpression(pattern: #"^>[ \t]?"#)
-    private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(?!\[[ xX]?\](?:[ \t]|$))"#)
-    private static let ordered = try! NSRegularExpression(pattern: #"^([ \t]*)(\d{1,9}[.)])([ \t]+)"#)
-    private static let fence = try! NSRegularExpression(pattern: #"^[ \t]*(```|~~~)"#)
-    private static let code = try! NSRegularExpression(pattern: #"(?<!`)(`)([^`\n]+)(`)(?!`)"#)
-    private static let bold = try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)(?![*\w])"#)
-    private static let italicStar = try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*)(?=[^\s*])(.+?)(?<=[^\s*])(\*)(?![*\w])"#)
-    private static let italicUnderscore = try! NSRegularExpression(pattern: #"(?<![\\_\w])(_)(?=[^\s_])(.+?)(?<=[^\s_])(_)(?![_\w])"#)
-    private static let strike = try! NSRegularExpression(pattern: #"(?<![\\~])(~~)(?=\S)(.+?)(?<=\S)(~~)(?!~)"#)
-
-    /// `skip` holds the start offsets of lines in math or code sections, where
-    /// `*` and `#` mean something else.
     static func parse(_ text: String, skippingLinesAt skip: Set<Int> = []) -> [MarkdownToken] {
-        let source = text as NSString
-        guard source.length > 0 else { return [] }
-        var tokens: [MarkdownToken] = []
-        var inFence = false
-        var location = 0
-        while location < source.length {
-            if location & 0xFF == 0, Task.isCancelled { return [] }
-            let lineRange = source.lineRange(for: NSRange(location: location, length: 0))
-            location = NSMaxRange(lineRange)
-            var line = lineRange
-            while line.length > 0, [10, 13].contains(source.character(at: NSMaxRange(line) - 1)) { line.length -= 1 }
-            if skip.contains(line.location) { continue }
-            let content = source.substring(with: line)
-            let whole = NSRange(location: 0, length: (content as NSString).length)
-
-            if fence.firstMatch(in: content, range: whole) != nil {
-                inFence.toggle()
-                tokens.append(MarkdownToken(kind: .fence, range: line, markers: [], content: line))
-                continue
-            }
-            if inFence {
-                tokens.append(MarkdownToken(kind: .fenced, range: line, markers: [], content: line))
-                continue
-            }
-
-            var inline = line
-            func shifted(_ range: NSRange) -> NSRange { NSRange(location: line.location + range.location, length: range.length) }
-            if let match = heading.firstMatch(in: content, range: whole) {
-                let marks = NSRange(location: line.location, length: match.range(at: 1).length + match.range(at: 2).length)
-                let level = match.range(at: 1).length
-                tokens.append(MarkdownToken(kind: .heading(level), range: line, markers: [marks],
-                                            content: shifted(match.range(at: 3))))
-                inline = shifted(match.range(at: 3))
-            } else if let match = quote.firstMatch(in: content, range: whole) {
-                tokens.append(MarkdownToken(kind: .quote, range: line, markers: [shifted(match.range)],
-                                            content: NSRange(location: line.location + match.range.length, length: line.length - match.range.length)))
-                inline = NSRange(location: line.location + match.range.length, length: line.length - match.range.length)
-            } else if let match = bullet.firstMatch(in: content, range: whole) ?? ordered.firstMatch(in: content, range: whole) {
-                let isBullet = match.numberOfRanges > 2 && "-*+".contains((content as NSString).substring(with: match.range(at: 2)))
-                let marker = shifted(match.range(at: 2))
-                let end = match.range.location + match.range.length
-                tokens.append(MarkdownToken(kind: isBullet ? .bullet : .ordered, range: line, markers: [marker],
-                                            content: NSRange(location: line.location + end, length: line.length - end)))
-                inline = NSRange(location: line.location + end, length: line.length - end)
-            }
-            guard inline.length > 0 else { continue }
-
-            // Code spans win: nothing inside backticks is formatted.
-            var claimed: [NSRange] = []
-            var spans: [MarkdownToken] = []
-            func collect(_ regex: NSRegularExpression, _ kind: MarkdownToken.Kind, respecting claim: Bool) {
-                for match in regex.matches(in: text, range: inline) {
-                    guard match.range(at: 2).length > 0 else { continue }
-                    if claim, claimed.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { continue }
-                    spans.append(MarkdownToken(kind: kind, range: match.range,
-                                               markers: [match.range(at: 1), match.range(at: 3)], content: match.range(at: 2)))
-                }
-            }
-            collect(code, .code, respecting: false)
-            claimed = spans.map(\.range)
-            collect(bold, .bold, respecting: true)
-            collect(italicStar, .italic, respecting: true)
-            collect(italicUnderscore, .italic, respecting: true)
-            collect(strike, .strike, respecting: true)
-            tokens += spans
-        }
-        return tokens
+        MarkdownScanner.parse(text, skippingLinesAt: skip)
     }
 
     /// Tokens for a whole note: nothing for code notes, and math or code
@@ -147,7 +54,8 @@ enum LiveMarkdown {
     /// the base attributes. Returns what the view has to draw itself.
     @discardableResult
     static func style(_ storage: NSTextStorage, tokens: [MarkdownToken], font: NSFont, color: NSColor,
-                      selection: [NSRange], lineSpacing: CGFloat = 0) -> [MarkdownDecoration] {
+                      selection: [NSRange], lineSpacing: CGFloat = 0,
+                      headingFont: ((CGFloat, NSFont.Weight) -> NSFont)? = nil) -> [MarkdownDecoration] {
         var decorations: [MarkdownDecoration] = []
         func paragraphStyle() -> NSMutableParagraphStyle {
             let style = NSMutableParagraphStyle(); style.lineSpacing = lineSpacing; return style
@@ -178,7 +86,7 @@ enum LiveMarkdown {
             case .heading(let level):
                 let size = (font.pointSize * headingScale[min(max(level, 1), 6) - 1]).rounded()
                 let weight: NSFont.Weight = level <= 2 ? .bold : .semibold
-                storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: weight), range: token.range)
+                storage.addAttribute(.font, value: headingFont?(size, weight) ?? NSFont.systemFont(ofSize: size, weight: weight), range: token.range)
                 if level == 6 { storage.addAttribute(.foregroundColor, value: color.withAlphaComponent(0.7), range: token.content) }
                 if level <= 3, token.range.location > 0 {
                     let paragraph = paragraphStyle()
@@ -252,7 +160,7 @@ enum LiveMarkdown {
 
     // MARK: Drawing
 
-    static func draw(_ decorations: [MarkdownDecoration], in view: NSTextView, color: NSColor, font: NSFont) {
+    static func draw(_ decorations: [MarkdownDecoration], in view: NSTextView, color: NSColor, font: NSFont, accent: NSColor = .controlAccentColor) {
         guard !decorations.isEmpty, let manager = view.layoutManager, let container = view.textContainer else { return }
         let origin = view.textContainerOrigin
         let length = (view.string as NSString).length
@@ -272,7 +180,7 @@ enum LiveMarkdown {
                     top = min(top, rect.minY); bottom = max(bottom, rect.maxY)
                 }
                 guard bottom > top else { continue }
-                NSColor.controlAccentColor.withAlphaComponent(0.7).setFill()
+                accent.withAlphaComponent(0.7).setFill()
                 NSBezierPath(roundedRect: NSRect(x: origin.x + 1, y: top + origin.y + 1, width: 3, height: bottom - top - 2),
                              xRadius: 1.5, yRadius: 1.5).fill()
             }

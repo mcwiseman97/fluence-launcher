@@ -75,11 +75,47 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
+  # Folder Rules' analysis helper: decodes files (pictures, PDFs, documents) in a sandboxed process with no file or
+  # network access of its own, so a malformed download can never crash or reach the launcher. Exits when idle.
+  FolderRulesAnalyzer:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: App/FolderRulesAnalyzer
+        excludes:
+          - "*.entitlements"
+    dependencies:
+      - package: FluenceKit
+        product: FluenceXPC
+      - package: FluenceKit
+        product: FluenceFiles
+    info:
+      path: App/FolderRulesAnalyzer/Info.plist
+      properties:
+        CFBundleDisplayName: Folder Rules Analyzer
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcwiseman.FluenceLauncher.FolderRulesAnalyzer
+        PRODUCT_NAME: FolderRulesAnalyzer
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_ENTITLEMENTS: App/FolderRulesAnalyzer/FolderRulesAnalyzer.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: UHNE73C76E
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
   Fluence Launcher:
     type: application
     platform: macOS
     sources:
       - path: App/Sources
+      - path: App/Resources/FluenceDock.sdef
+        buildPhase: resources
       - path: App/Resources/Extensions
         type: folder
         buildPhase: resources
@@ -98,6 +134,10 @@ targets:
         buildPhase: resources
       # Swipe Pad's word list: the 20,000 most common English words, most frequent first (from the MIT-licensed google-10000-english project).
       - path: App/Resources/SwipePad
+        type: folder
+        buildPhase: resources
+      # Key sounds: Mechvibes' MIT-licensed switch recordings, repacked small (see ATTRIBUTION.md inside).
+      - path: App/Resources/KeySounds
         type: folder
         buildPhase: resources
       # Fluence Notch's screen page: KaTeX and marked (both MIT), run offline to render answers with formulas.
@@ -137,6 +177,11 @@ targets:
         product: FluenceAI
       - package: FluenceKit
         product: AudioRelay
+      - package: FluenceKit
+        product: FluenceFiles
+      - target: FolderRulesAnalyzer
+        embed: true
+        codeSign: true
       - target: ClipboardWatcher
         embed: true
         codeSign: true
@@ -154,6 +199,8 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
+        NSAppleScriptEnabled: true
+        OSAScriptingDefinition: FluenceDock.sdef
         # Packs small allocations tighter, which lowers the app's peak and settled memory (measured 20 to 30% lower
         # while busy). Unknown to older systems, where it is ignored.
         LSEnvironment:
@@ -203,3 +250,13 @@ targets:
         DEVELOPMENT_TEAM: UHNE73C76E
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
+
+schemes:
+  Fluence Launcher:
+    build:
+      targets:
+        Fluence Launcher: all
+    run:
+      config: Debug
+    archive:
+      config: Release

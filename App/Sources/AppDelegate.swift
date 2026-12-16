@@ -146,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         ClaudeHookServer.shared.stop()
         WatchEngine.shared.saveNow()
+        FRStore.shared.stop()
+        SideNotesStore.flushIfLoaded()
         if CanvasStore.shared.loaded { CanvasStore.shared.saveNow() }
         if JournalController.isLoaded { JournalController.shared.flush() }
         ReaderController.shared.library.saveNow()
@@ -178,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--webdev-selftest") { WDSelfTest.run() }
         if CommandLine.arguments.contains("--jsexamples-selftest") { WDDemoSelfTest.start() }
         if CommandLine.arguments.contains("--connections-selftest") { ConnectionSelfTest.run() }
+        if CommandLine.arguments.contains("--keys-selftest") { KeysSelfTest.run() }
         if CommandLine.arguments.contains("--journal-selftest") { JournalSelfTest.run() }
         if CommandLine.arguments.contains("--canvas-selftest") { CanvasSelfTest.run(live: CommandLine.arguments.contains("--canvas-live")) }
         // Test runs: `--reader-add <file>` (repeatable) adds books to the Reader library at launch.
@@ -219,7 +222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if enabled { ClipboardMonitor.shared.start() } else { ClipboardMonitor.shared.stop() }
             }
             if id == LauncherTool.hop.id { HopChord.shared.apply() }
+            if id == LauncherTool.sideNotes.id { SideNotesController.shared.apply() }
             if id == LauncherTool.webWatcher.id { if enabled { WatchEngine.shared.start() } else { WatchEngine.shared.stop() } }
+            if id == LauncherTool.folderRules.id { if enabled { FRStore.shared.start() } else { FRStore.shared.stop() } }
             if id == LauncherTool.canvas.id { if enabled { CanvasStore.shared.applyBackgroundSetting() } else { CanvasNotifier.clearScheduled() } }
             self?.syncHotKeys()
         }
@@ -234,6 +239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { MemoryRelief.scheduleIdleTrim() }
         }
         if ToolSettings.shared.isEnabled(.webWatcher) { WatchEngine.shared.start() }
+        // Folder Rules watches only once there are folders; with none it costs nothing but this check.
+        if ToolSettings.shared.isEnabled(.folderRules), !CommandLine.arguments.contains("--folderrules-selftest") { FRStore.shared.start() }
         if ToolSettings.shared.isEnabled(.canvas), CanvasKeychain.hasToken { CanvasStore.shared.applyBackgroundSetting() }
         if ToolSettings.shared.isEnabled(.volumeMixer) {
             // Later, so a slow audio-permission check can never hold up the launch.
@@ -246,6 +253,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EdgeSliderService.shared.apply()
         SwipePadService.shared.seedShortcut()
         CheatsheetController.shared.seedShortcut()
+        SideNotesController.shared.seedShortcuts()
+        SideNotesController.shared.apply()
+        // Test runs: `--sidenotes-selftest <folder>` checks the panel, editor, export and automation on scratch notes (set
+        // FLUENCE_SIDENOTES_DIR to a folder inside it), writes a report and quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--sidenotes-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            SideNotesSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--show-sidenotes` opens the panel after launch.
+        if CommandLine.arguments.contains("--show-sidenotes") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { SideNotesController.shared.show() } }
+        }
         // Test runs: `--show-cheatsheet` opens the Cheatsheet once launch has finished.
         if CommandLine.arguments.contains("--show-cheatsheet") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { CheatsheetController.shared.show() } }
@@ -277,6 +295,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // Test runs: `--edge-hardware-check` slides the left edge and runs the top-left corner twice, restoring both.
+        if CommandLine.arguments.contains("--edge-hardware-check") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                MainActor.assumeIsolated {
+                    let service = EdgeSliderService.shared
+                    let before = SystemLevels.keyboardBacklight ?? -1
+                    service.handle(.began(.left))
+                    service.handle(.moved(before > 0.5 ? -0.3 : 0.3))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        MainActor.assumeIsolated {
+                            let during = SystemLevels.keyboardBacklight ?? -1
+                            service.handle(.ended)
+                            SystemLevels.set(before, for: .keyboardBacklight)
+                            let muted = HAL.isOutputMuted()
+                            service.run(.topLeft)
+                            let flipped = HAL.isOutputMuted()
+                            service.run(.topLeft)
+                            NSLog("edge-hardware: running %d backlight %.2f -> %.2f; muted %@ -> %@ -> %@", service.isRunning ? 1 : 0, before, during, "\(String(describing: muted))", "\(String(describing: flipped))", "\(String(describing: HAL.isOutputMuted()))")
+                        }
+                    }
+                }
+            }
+        }
         if CommandLine.arguments.contains("--gesture-selftest") { GestureSelfTest.run() }
         if CommandLine.arguments.contains("--gesture-eval") { GestureSelfTest.evaluate() }
         ExternalDockWidgetHost.shared.reload()
@@ -290,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RedButtonQuit.shared.sync()
         TypingAssist.shared.sync()
         SmoothScroll.shared.sync()
+        KeySounds.shared.sync()
         LiveRates.shared.start()
         DragSnap.shared.sync()
         DisplayLayouts.shared.sync()
@@ -326,6 +368,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--smoothscroll-selftest") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { SmoothScroll.shared.selfTest() } }
+        }
+        // Test runs: `--keysounds-selftest <file>` checks every key-sound profile and the engine, and writes what it found.
+        if let index = CommandLine.arguments.firstIndex(of: "--keysounds-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            let report = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { KeySounds.shared.selfTest(report: report) } }
         }
         // Test runs: `--capture-probe` takes each kind of picture and logs its size, without saving or copying anything.
         if CommandLine.arguments.contains("--capture-probe") {
@@ -401,6 +448,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let id = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.openTool(id) } }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--folderrules-snapshot"), CommandLine.arguments.indices.contains(i + 1) {
+            let dir = CommandLine.arguments[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { FRSelfTest.snapshot(into: dir) } }
+        }
+        // Test runs: `--folderrules-window` opens Folder Rules in its own window.
+        if CommandLine.arguments.contains("--folderrules-window") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { FolderRulesWindow.show() } }
+        }
         // Test runs: `--canvas-window` opens Canvas in its own window.
         if CommandLine.arguments.contains("--canvas-window") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { CanvasWindow.show() } }
@@ -451,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         FluenceDockController.shared.apply()
+        FDController.shared.apply()
         if CommandLine.arguments.contains("--dock-hider-selftest") { AppleDockHider.selfTest() }
         if let index = CommandLine.arguments.firstIndex(of: "--clipboard-soak"), CommandLine.arguments.indices.contains(index + 1),
            let count = Int(CommandLine.arguments[index + 1]) {
@@ -475,6 +531,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Test runs: `--file-actions-selftest <folder>` runs every file action on sample files made in that folder.
         if let index = CommandLine.arguments.firstIndex(of: "--file-actions-selftest"), CommandLine.arguments.indices.contains(index + 1) {
             FileActionsSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+        }
+        // Test runs: `--folderrules-selftest <folder>` builds a fake folder tree there, runs Folder Rules end to end (helper,
+        // AI ladder with a stand-in answer, executor, undo, loop guard, iCloud-style paths), writes a report and quits.
+        if let index = CommandLine.arguments.firstIndex(of: "--folderrules-selftest"), CommandLine.arguments.indices.contains(index + 1) {
+            FRSelfTest.run(in: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
         // Test runs: `--smart-rename-selftest <folder>` exercises Smart Rename's engine, file operations and undo in that
         // folder (with its own journal there), then quits.
@@ -515,14 +576,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let script = CommandLine.arguments.firstIndex(of: "--smart-rename-script"), CommandLine.arguments.indices.contains(script + 1) { SmartRenameTestWindow.script(into: URL(fileURLWithPath: CommandLine.arguments[script + 1])) } } }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+            MainActor.assumeIsolated { HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop(); SideNotesStore.flushIfLoaded() }
         }
         // A plain `kill` would otherwise leave Caps Lock remapped, so release it on SIGTERM and SIGINT too.
         for signalNumber in [SIGTERM, SIGINT] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
             source.setEventHandler {
-                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop() }
+                MainActor.assumeIsolated { CrashLogger.shared.noteQuit(signalNumber == SIGTERM ? "SIGTERM (kill)" : "SIGINT (interrupt)"); HyperKeyService.shared.shutdown(); CommandTabService.shared.shutdown(); EdgeSliderService.shared.shutdown(); SwipePadService.shared.shutdown(); DockBarController.shared.shutdown(); FluenceDockController.shared.shutdown(); FDController.shared.shutdown(); ExternalDockWidgetHost.shared.shutdown(); CaffeineService.shared.shutdown(); NowPlayingService.shared.stop(); SideNotesStore.flushIfLoaded() }
                 exit(0)
             }
             source.resume()

@@ -22,7 +22,7 @@ final class CleanerModel {
     }
 
     static let screenshotChoices: [(label: String, days: Int?)] = [
-        ("Never", nil), ("After 7 days", 7), ("After 30 days", 30), ("After 90 days", 90),
+        ("Never", nil), ("After 7 days", 7), ("After 14 days", 14), ("After 30 days", 30), ("After 60 days", 60), ("After 90 days", 90),
     ]
 
     private(set) var stage = Stage.idle
@@ -39,26 +39,19 @@ final class CleanerModel {
         didSet { UserDefaults.standard.set(screenshotDays, forKey: "cleanerScreenshotDays") }
     }
 
-    /// Also look at things used in the last few days (closed apps' caches, fresh build files, recent logs).
-    var thorough: Bool {
-        didSet { UserDefaults.standard.set(thorough, forKey: "cleanerThorough") }
-    }
-
     @ObservationIgnored private var timer: Timer?
 
     private init() {
         let d = UserDefaults.standard
         schedule = Schedule(rawValue: d.string(forKey: "cleanerSchedule") ?? "") ?? .off
         screenshotDays = d.object(forKey: "cleanerScreenshotDays") as? Int ?? 30
-        thorough = d.bool(forKey: "cleanerThorough")
         if let last = d.object(forKey: "cleanerLastAutomatic") as? Date {
             lastAutomatic = "Last cleaned " + last.formatted(date: .abbreviated, time: .shortened)
         }
     }
 
     private var options: CleanerEngine.Options {
-        let days = screenshotDays > 0 ? screenshotDays : nil
-        return thorough ? .thorough(screenshotDays: days) : CleanerEngine.Options(screenshotDays: days, includeTrash: true)
+        CleanerEngine.Options(screenshotDays: screenshotDays > 0 ? screenshotDays : nil, includeTrash: true)
     }
 
     // MARK: Scanning and review
@@ -69,8 +62,8 @@ final class CleanerModel {
         Task {
             let found = await Task.detached(priority: .utility) { CleanerEngine.scan(options: options) }.value
             scan = found
-            // Only what is plainly safe is ticked; leftovers that might hold documents and the Trash are left to you.
-            selected = Set(found.items.filter { [.cache, .developer, .log, .screenshot].contains($0.kind) && !$0.mayHoldUserData }.map(\.id))
+            // Only what is cheap to rebuild or plainly dead is ticked; leftovers, backups, screenshots and the Trash are left to you.
+            selected = Set(found.items.filter(\.recommended).map(\.id))
             stage = .review
         }
     }
@@ -97,7 +90,7 @@ final class CleanerModel {
         let items = selectedItems
         stage = .working
         Task {
-            let result = await Task.detached(priority: .userInitiated) { CleanerEngine.remove(items) }.value
+            let result = await Task.detached(priority: .userInitiated) { CleanerEngine.remove(items, escalate: true) }.value
             outcome = result
             stage = .done
         }
@@ -121,14 +114,12 @@ final class CleanerModel {
         guard let interval = schedule.interval, stage != .working else { return }
         let last = UserDefaults.standard.object(forKey: "cleanerLastAutomatic") as? Date ?? .distantPast
         guard Date().timeIntervalSince(last) >= interval else { return }
-        let options = options
         Task {
             let result = await Task.detached(priority: .background) { () -> CleanerEngine.Outcome in
-                // Automatic runs always use the careful rules, whatever the manual scan is set to.
-                let found = CleanerEngine.scan(options: .init(screenshotDays: options.screenshotDays, includeTrash: false))
-                // Only caches, logs and old screenshots: never app data, never the Trash.
-                let safe = found.items.filter { [.cache, .developer, .log, .screenshot].contains($0.kind) && !$0.mayHoldUserData }
-                return CleanerEngine.remove(safe)
+                // An unattended run cleans exactly what a scan would tick: never app data, screenshots or the Trash,
+                // and it never asks for a password.
+                let found = CleanerEngine.scan(options: .init(screenshotDays: nil, includeTrash: false))
+                return CleanerEngine.remove(found.items.filter(\.recommended), escalate: false)
             }.value
             UserDefaults.standard.set(Date(), forKey: "cleanerLastAutomatic")
             lastAutomatic = "Last cleaned " + Date().formatted(date: .abbreviated, time: .shortened)

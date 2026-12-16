@@ -27,6 +27,8 @@ final class ToolWindow: NSObject, NSWindowDelegate {
         AppDelegate.shared?.hideLauncher()
         if window == nil { window = makeWindow() }
         guard let window else { return }
+        // Test copies open their windows behind everything, so a check never takes over the screen.
+        if ProcessInfo.processInfo.environment["FLUENCE_TEST_BACKGROUND"] == "1" { window.orderBack(nil); return }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }

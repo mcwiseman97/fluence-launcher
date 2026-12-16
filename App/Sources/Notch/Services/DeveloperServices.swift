@@ -28,7 +28,8 @@ final class BluetoothPower {
     var isAvailable: Bool { getter != nil && setter != nil }
 
     func refresh() {
-        guard let getter else { isOn = nil; return }
+        // Test copies set this so a fresh bundle id never waits on the Bluetooth permission prompt.
+        guard ProcessInfo.processInfo.environment["FLUENCE_TEST_NO_BLUETOOTH"] == nil, let getter else { isOn = nil; return }
         isOn = getter() != 0
     }
 

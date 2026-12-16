@@ -59,7 +59,7 @@ enum FluenceActions {
     // MARK: fluence:// links
 
     /// `fluence://tool/<id>`, `fluence://join-meeting`, `fluence://timer/<minutes>?label=…`, `fluence://script/<file>`,
-    /// `fluence://dock/on|off`.
+    /// `fluence://dock/on|off`, and Side Notes' links (see `SideNotesAutomation`).
     static func handle(_ url: URL) {
         guard url.scheme == "fluence" else { return }
         guard urlSchemeEnabled else {
@@ -83,6 +83,8 @@ enum FluenceActions {
             if let name = path.first { Task { _ = await runScript(named: name, source: source) } }
         case "dock":
             if let state = path.first { _ = setDock(state == "on", source: source) }
+        case "sidenotes", "sidenote", "sidefolder":
+            SideNotesAutomation.handle(host: host, path: path, query: items)
         default:
             break
         }

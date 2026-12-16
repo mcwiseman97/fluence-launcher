@@ -21,6 +21,8 @@ struct LauncherTool: Identifiable, Hashable {
     var listedInSearch = true
     /// False for helper entries (like the extra Screenshot actions) that are configured on another tool's page.
     var hasSettingsPage = true
+    /// For an extra entry of another tool: it is on only while that tool is.
+    var requires: String?
     let screen: @MainActor (_ dismiss: @escaping () -> Void) -> AnyView
     /// When set, choosing the tool runs this at once instead of opening its screen.
     var directAction: (@MainActor () -> Void)?
@@ -35,12 +37,6 @@ struct LauncherTool: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
     var aliases: [String] { [title] + keywords }
-    /// What the main list matches: the tool's names, plus the alias the user gave it.
-    @MainActor var searchAliases: [String] {
-        guard listedInSearch else { return [] }
-        let own = ShortcutStore.shared.alias(for: id)
-        return aliases + (own.isEmpty ? [] : [own])
-    }
     var route: LauncherRoute { .tool(id) }
 
     @MainActor var settingsPane: SettingsPane {
@@ -61,7 +57,8 @@ final class ToolSettings {
     static let shared = ToolSettings()
     private static let key = "toolEnabled"
 
-    private var overrides: [String: Bool]
+    /// Switches the user has changed from their defaults.
+    private(set) var overrides: [String: Bool]
     /// Called after a tool is switched, so background services can start or stop.
     @ObservationIgnored var onChange: ((String, Bool) -> Void)?
 
@@ -69,7 +66,9 @@ final class ToolSettings {
         overrides = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: Bool] ?? [:]
     }
 
-    func isEnabled(_ tool: LauncherTool) -> Bool { overrides[tool.id] ?? tool.defaultEnabled }
+    func isEnabled(_ tool: LauncherTool) -> Bool {
+        (overrides[tool.id] ?? tool.defaultEnabled) && (tool.requires.map { overrides[$0] ?? true } ?? true)
+    }
 
     func setEnabled(_ tool: LauncherTool, _ enabled: Bool) {
         overrides[tool.id] = enabled
@@ -94,21 +93,23 @@ enum ToolRegistry {
         set(.wide, ["wd-css", "wd-html", "wd-js", "wd-api", "wd-responsive", "wd-mock", "wd-codeaudit", "wd-audit",
                     "wd-perf", "wd-images", "wd-svg", "wd-forms"])
         set(.wide, ["canvas"])
+        set(.medium, ["folder-rules"])
         set(.medium, ["web-dev-toolkit", "wd-ref", "wd-snippets", "wd-text", "wd-regex", "wd-json"])
         set(.wide, ["wd-demos"])
         set(.document, ["markdown"])
         set(.columns, ["clipboard"])
-        set(.slight, ["notes", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
+        set(.medium, ["keys"])
+        set(.slight, ["notes", "side-note-search", "ask-ai", "snippets", "command-chain", "smart-rename", "screenshot-history", "gifs", "emoji"])
         return sizes
     }()
 
     private static let definitions: [LauncherTool] = [
-        .clipboard, .notes, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
+        .clipboard, .notes, .sideNotes, .sideNoteNew, .sideNoteClipboard, .sideNoteSearch, .snippets, .converter, .emoji, .colorPicker, .windows, .system,
         .gifs, .processes, .timers, .caffeine, .devTools, .network, .textGrab, .defineWord, .searchFiles,
         .askAI, .askAIHistory,
         .screenshot, .screenshotArea, .screenshotFullscreen, .screenshotWindow, .screenshotAnnotate, .screenshotToPhone,
         .screenshotText, .screenshotScroll, .screenshotRecord, .screenshotHistory,
-        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .reader, .canvas,
+        .textActions, .textFix, .reminders, .reminderAdd, .appleShortcuts, .windowSwitcher, .displays, .jarvis, .jarvisVoice, .jarvisVoiceSelection, .shelveSelection, .hop, .joinMeeting, .windowLayouts, .commandChain, .unifiedSearch, .shelf, .barber, .barberHiddenIcons, .smartRename, .folderRules, .diskExplorer, .whiteboard, .markdown, .volumeMixer, .connectionMonitor, .webWatcher, .journal, .keys, .keysWindow, .reader, .canvas,
         .cheatsheet, .webDevToolkit, .wdGit, .wdRunner, .wdCSS, .wdAPI, .wdHTML, .wdRef, .wdSnippets, .wdAudit, .wdCodeAudit, .wdPerf, .wdResponsive, .wdImages, .wdForms, .wdMock, .wdSVG, .wdText, .wdChecklist, .wdJS, .wdRegex, .wdJSON, .wdDemos,
     ]
 

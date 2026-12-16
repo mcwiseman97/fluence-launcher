@@ -6,24 +6,67 @@ import Observation
 public struct UsageSnapshot: Codable, Equatable, Sendable {
     /// Item identifiers the user starred.
     public var favorites: Set<String> = []
-    public var launchCounts: [String: Int] = [:]
-    public var lastUsed: [String: Date] = [:]
-    /// Typed query -> item identifier -> how many times that item was picked.
-    public var prefixPicks: [String: [String: Int]] = [:]
+    /// Item identifier -> how often and recently it was opened.
+    public var frecency: [String: Frecency] = [:]
+    /// What was chosen after typing each prefix.
+    public var picks = LearnedPicks()
     /// Item identifiers hidden from launcher results.
     public var disabled: Set<String> = []
+    /// Which rules the learned weights were written under; always the current one once loaded.
+    private var version = Self.currentVersion
+    /// 2: the latest choice wins, so older weights are capped on load.
+    private static let currentVersion = 2
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case favorites, frecency, picks, disabled, version
+    }
+
+    /// The keys of the first format: plain launch counts and per-query counts.
+    private enum LegacyKeys: String, CodingKey {
+        case launchCounts, lastUsed, prefixPicks
+    }
 
     // Written by hand so files saved before a field existed still load.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         favorites = try container.decodeIfPresent(Set<String>.self, forKey: .favorites) ?? []
-        launchCounts = try container.decodeIfPresent([String: Int].self, forKey: .launchCounts) ?? [:]
-        lastUsed = try container.decodeIfPresent([String: Date].self, forKey: .lastUsed) ?? [:]
-        prefixPicks = try container.decodeIfPresent([String: [String: Int]].self, forKey: .prefixPicks) ?? [:]
         disabled = try container.decodeIfPresent(Set<String>.self, forKey: .disabled) ?? []
+        if let saved = try container.decodeIfPresent([String: Frecency].self, forKey: .frecency) {
+            frecency = saved
+            picks = try container.decodeIfPresent(LearnedPicks.self, forKey: .picks) ?? LearnedPicks()
+        } else {
+            try migrate(from: decoder.container(keyedBy: LegacyKeys.self))
+        }
+        if try container.decodeIfPresent(Int.self, forKey: .version) ?? 0 < Self.currentVersion {
+            picks.limitCarriedOverWeights()
+        }
     }
+
+    /// Converts the first format. Saving afterwards writes `frecency`, so this happens once.
+    private mutating func migrate(from legacy: KeyedDecodingContainer<LegacyKeys>) throws {
+        let counts = try legacy.decodeIfPresent([String: Int].self, forKey: .launchCounts) ?? [:]
+        let lastUsed = try legacy.decodeIfPresent([String: Date].self, forKey: .lastUsed) ?? [:]
+        let queries = try legacy.decodeIfPresent([String: [String: Int]].self, forKey: .prefixPicks) ?? [:]
+        // An item with no recorded date is treated as one half-life old.
+        let unknown = Date(timeIntervalSinceNow: -Frecency.halfLife)
+        for (id, count) in counts where count > 0 {
+            frecency[id] = Frecency(value: Double(min(count, 20)), updated: lastUsed[id] ?? unknown)
+        }
+        for (query, ids) in queries.sorted(by: { $0.key < $1.key }) {
+            picks.importLegacy(query: query, picks: ids, lastUsed: lastUsed)
+        }
+        picks.evict()
+    }
+
+    /// Whether `data` is a file saved in the first format.
+    static func isLegacy(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["frecency"] == nil
+    }
+
+    public var hasHistory: Bool { !frecency.isEmpty || !picks.isEmpty }
 }
 
 public protocol UsageStorage: Sendable {
@@ -46,6 +89,12 @@ public struct FileUsageStorage: UsageStorage {
         guard let data = try? Data(contentsOf: url),
               let snapshot = try? JSONDecoder().decode(UsageSnapshot.self, from: data)
         else { return UsageSnapshot() }
+        if UsageSnapshot.isLegacy(data) {
+            // Keep the original beside the new file, then rewrite in the new format.
+            let backup = url.deletingPathExtension().appendingPathExtension("legacy.json")
+            if !FileManager.default.fileExists(atPath: backup.path) { try? data.write(to: backup, options: .atomic) }
+            save(snapshot)
+        }
         return snapshot
     }
 
@@ -90,12 +139,10 @@ public final class UsageStore {
         storage.save(snapshot)
     }
 
-    /// Forgets launch counts, recent use and learned picks. Favorites and
-    /// disabled items are kept.
+    /// Forgets launch history and learned picks. Favorites and disabled items are kept.
     public func resetHistory() {
-        snapshot.launchCounts = [:]
-        snapshot.lastUsed = [:]
-        snapshot.prefixPicks = [:]
+        snapshot.frecency = [:]
+        snapshot.picks = LearnedPicks()
         storage.save(snapshot)
     }
 
@@ -103,23 +150,19 @@ public final class UsageStore {
     public func forget(_ id: String) {
         snapshot.favorites.remove(id)
         snapshot.disabled.remove(id)
-        snapshot.launchCounts[id] = nil
-        snapshot.lastUsed[id] = nil
-        for (prefix, picks) in snapshot.prefixPicks {
-            var picks = picks
-            picks[id] = nil
-            snapshot.prefixPicks[prefix] = picks.isEmpty ? nil : picks
-        }
+        snapshot.frecency[id] = nil
+        snapshot.picks.forget(id)
         storage.save(snapshot)
     }
 
     /// Call when the user opens an item. `query` is what they had typed, so
     /// the pick can be learned for next time.
     public func recordLaunch(id: String, query: String, now: Date = .now) {
-        snapshot.launchCounts[id, default: 0] += 1
-        snapshot.lastUsed[id] = now
-        let prefix = AppMatcher.normalized(query)
-        if !prefix.isEmpty { snapshot.prefixPicks[prefix, default: [:]][id, default: 0] += 1 }
+        var history = snapshot.frecency[id] ?? Frecency(value: 0, updated: now)
+        history.recordUse(at: now)
+        snapshot.frecency[id] = history
+        let typed = SearchText.normalized(query)
+        if !typed.isEmpty { snapshot.picks.record(id, query: typed, now: now) }
         storage.save(snapshot)
     }
 }

@@ -33,18 +33,20 @@ public enum FileRanker {
     /// Best name match first (exact, prefix, word prefix, substring), then the
     /// most recently used, then folders before files, then path for a stable order.
     public static func rank(_ hits: [FileHit], query: String, limit: Int) -> [FileHit] {
-        let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let tokens = query.split(whereSeparator: \.isWhitespace).map { SearchQuery(String($0)) }
+        let phraseQuery = SearchQuery(query)
         var scored: [(hit: FileHit, score: Int)] = []
         scored.reserveCapacity(hits.count)
         for hit in hits {
             // Multi-word queries match each word separately (the weakest word
             // counts), but matching the whole phrase, as in "Fluence Launcher"
             // for a file of that name, is better than either.
+            let key = SearchKey(hit.name)
             var score = Int.max
             for token in tokens {
-                score = min(score, AppMatcher.score(query: token, name: hit.name) ?? 100)
+                score = min(score, AppMatcher.match(token, key)?.score ?? 100)
             }
-            if tokens.count > 1, let phrase = AppMatcher.score(query: tokens.joined(separator: " "), name: hit.name) {
+            if tokens.count > 1, let phrase = AppMatcher.match(phraseQuery, key)?.score {
                 score = max(score, phrase)
             }
             scored.append((hit, tokens.isEmpty ? 0 : score))

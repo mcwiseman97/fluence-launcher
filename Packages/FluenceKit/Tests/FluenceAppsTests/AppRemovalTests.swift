@@ -125,7 +125,7 @@ struct AppRemovalTests {
             store.setDisabled("app:B", true)
             store.recordLaunch(id: "app:A", query: "a")
             store.resetHistory()
-            #expect(store.snapshot.launchCounts.isEmpty && store.snapshot.lastUsed.isEmpty && store.snapshot.prefixPicks.isEmpty)
+            #expect(!store.snapshot.hasHistory)
             #expect(store.isFavorite("app:A") && store.isDisabled("app:B"))
             store.clearFavorites()
             #expect(!store.isFavorite("app:A") && store.isDisabled("app:B"))

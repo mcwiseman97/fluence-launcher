@@ -450,6 +450,6 @@ extension SettingsPane {
     @MainActor static let fluenceDock = SettingsPane(
         id: "fluence-dock", title: "Fluence Dock", symbol: "dock.arrow.up.rectangle", tint: .teal,
         subtitle: "Your own dock: profiles, styles and a dock for each display.",
-        content: { AnyView(FluenceDockSettings()) }
+        content: { AnyView(FDLauncherPane()) }
     )
 }
