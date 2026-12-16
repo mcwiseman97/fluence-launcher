@@ -41,7 +41,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -54,7 +54,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSEnvironment</key>
@@ -90,6 +90,20 @@
 	<string>Fluence Launcher turns what you say to Jarvis into text using Apple's on-device speech recognition.</string>
 	<key>OSAScriptingDefinition</key>
 	<string>FluenceDock.sdef</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/mcwiseman97/fluence-launcher/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>XU1DEw3kGMNYg/kwIg9BZ6a69IdG6ple2o4h7EguUxI=</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

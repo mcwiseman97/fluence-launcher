@@ -19,6 +19,9 @@ KEYS=(
   "com.mcwiseman.FluenceLauncher.giphy|giphy-api-key"
   "com.mcwiseman.FluenceLauncher.wallhaven|wallhaven-api-key"
   "com.mcwiseman.FlowDock.ai|gemini"
+  # The private key that signs Fluence's Sparkle updates (Scripts/release.sh). Without it, installed copies can't
+  # take a new update; they would have to be reinstalled by hand.
+  "https://sparkle-project.org|fluence-launcher"
 )
 SSL=/usr/bin/openssl   # ships with macOS, still there after a reset
 
@@ -56,7 +59,8 @@ backup() {
     for k in $KEYS; do
       local svc=${k%%|*} acct=${k##*|} v
       if v=$(security find-generic-password -s "$svc" -a "$acct" -w 2>/dev/null); then
-        print -rn -- "$v" | base64 > "$stage/keychain/$svc|$acct"
+        # A service may be a URL; its slashes are stored as %2F so it stays one file name.
+        print -rn -- "$v" | base64 > "$stage/keychain/${svc//\//%2F}|$acct"
       else
         print "  (skipped $svc: not found)"
       fi
@@ -100,6 +104,7 @@ restore() {
   if [[ -z ${FB_SKIP_KEYCHAIN:-} ]]; then
     for f in "$stage"/keychain/*(N); do
       local name=${f:t} svc=${${f:t}%%|*} acct=${${f:t}##*|}
+      svc=${svc//\%2F/\/}
       local acl=()
       [[ $svc == *FlowDock* && -d "/Applications/Flow Dock.app" ]] && acl=(-T "/Applications/Flow Dock.app")
       [[ $svc == *FluenceLauncher* && -d "/Applications/Fluence Launcher.app" ]] && acl=(-T "/Applications/Fluence Launcher.app")

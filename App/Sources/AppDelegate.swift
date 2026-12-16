@@ -175,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CrashLogger.shared.start()
         if CommandLine.arguments.contains("--quit-guard-selftest") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { Self.quitGuardSelfTest() } } }
         UpdateService.shared.start()
+        AppUpdater.shared.start()
         AppearanceMode.migrateLegacy()
         if CommandLine.arguments.contains("--chain-selftest") { CommandChain.selfTest() }
         if CommandLine.arguments.contains("--webdev-selftest") { WDSelfTest.run() }

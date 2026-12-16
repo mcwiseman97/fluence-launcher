@@ -163,12 +163,14 @@ enum CalculationAction: String {
 
 /// The gear button's menu.
 enum LauncherAction: String {
-    case about, settings, restart, quit
+    case about, checkForUpdates, settings, restart, quit
 
     var menuAction: MenuAction {
         switch self {
         case .about:
             MenuAction(id: rawValue, title: "About Fluence Launcher", symbol: "info.circle", chip: "")
+        case .checkForUpdates:
+            MenuAction(id: rawValue, title: "Check for Updates…", symbol: "arrow.down.circle", chip: "")
         case .settings:
             MenuAction(id: rawValue, title: "Settings…", symbol: "gearshape", chip: "⌘,",
                        shortcut: KeyboardShortcut(",", modifiers: .command))
@@ -225,7 +227,7 @@ enum ActionsTarget: Equatable {
         case .file:
             [FileAction.open.menuAction, FileAction.showInFinder.menuAction, FileAction.copyPath.menuAction]
         case .launcher:
-            [LauncherAction.about, .settings, .restart, .quit].map(\.menuAction)
+            (AppUpdater.shared.isAvailable ? [LauncherAction.about, .checkForUpdates, .settings, .restart, .quit] : [LauncherAction.about, .settings, .restart, .quit]).map(\.menuAction)
         case .clipboard(let id):
             ClipboardActions.entry(id).map(ClipboardActions.menu(for:)) ?? []
         case .calculation: CalculationAction.menu
@@ -544,6 +546,9 @@ struct AppActionRunner {
             case .about:
                 dismiss()
                 AppDelegate.shared?.showAbout()
+            case .checkForUpdates:
+                dismiss()
+                AppUpdater.shared.checkForUpdates()
             case .settings:
                 dismiss()
                 openSettings()

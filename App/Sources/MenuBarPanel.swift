@@ -99,6 +99,7 @@ struct MenuBarPanelView: View {
     var body: some View {
         VStack(spacing: 14) {
             header
+            if let update = AppUpdater.shared.pending { updateBanner(update) }
             tabBar
             Group {
                 switch tab {
@@ -205,6 +206,37 @@ struct MenuBarPanelView: View {
         }
         .padding(4)
         .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// The daily check found a new version of Fluence: one click shows it in Sparkle's window.
+    private func updateBanner(_ update: AppUpdater.Pending) -> some View {
+        Button {
+            close()
+            AppUpdater.shared.checkForUpdates()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Fluence \(update.version) is available").font(.system(size: 13, weight: .semibold))
+                    Text(update.downloaded ? "Downloaded. Install and relaunch" : "See what's new and install it")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Fluence \(update.version) is available. Show the update.")
+        .accessibilityIdentifier("menubar-update-banner")
     }
 
     private var footer: some View {
